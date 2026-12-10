@@ -23,6 +23,7 @@ extension Portfolio {
         taxReserveGBP = NSDecimalNumber.zero
         baseCurrencyCode = "GBP"
         isActive = true
+        isArchived = false
     }
 
     var availableCashGBP: Decimal {
@@ -31,11 +32,44 @@ extension Portfolio {
     }
 
     func makeActive(in context: NSManagedObjectContext) throws {
+        guard !isArchived else { return }
+
         let request = NSFetchRequest<Portfolio>(entityName: "Portfolio")
         let portfolios = try context.fetch(request)
 
         for item in portfolios {
-            item.isActive = item.objectID == objectID
+            item.isActive = !item.isArchived && item.objectID == objectID
         }
+    }
+
+    /// Archives this portfolio without deleting any financial records.
+    /// If it was active, the most recently created available portfolio becomes active.
+    func archive(in context: NSManagedObjectContext) throws {
+        guard !isArchived else { return }
+
+        let wasActive = isActive
+        isArchived = true
+        isActive = false
+
+        guard wasActive else { return }
+
+        let request = NSFetchRequest<Portfolio>(entityName: "Portfolio")
+        request.predicate = NSPredicate(format: "isArchived == NO")
+        request.sortDescriptors = [
+            NSSortDescriptor(key: "createdAt", ascending: false)
+        ]
+
+        let availablePortfolios = try context.fetch(request)
+        let nextActive = availablePortfolios.first
+
+        for item in availablePortfolios {
+            item.isActive = item.objectID == nextActive?.objectID
+        }
+    }
+
+    /// Restores an archived portfolio but does not automatically make it active.
+    func restoreFromArchive() {
+        isArchived = false
+        isActive = false
     }
 }
