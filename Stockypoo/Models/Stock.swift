@@ -13,7 +13,8 @@ extension Stock {
         countryCode: String,
         currencyCode: String,
         providerInstrumentID: String = "",
-        assetType: AssetType = .stock
+        assetType: AssetType = .stock,
+        isWatchlisted: Bool = false
     ) {
         self.init(context: context)
         id = UUID()
@@ -25,6 +26,7 @@ extension Stock {
         self.providerInstrumentID = providerInstrumentID
         assetTypeRawValue = assetType.rawValue
         isActive = true
+        self.isWatchlisted = isWatchlisted
     }
 
     var assetType: AssetType {
