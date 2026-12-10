@@ -1,0 +1,158 @@
+import Foundation
+import XCTest
+import CoreData
+@testable import Stockypoo
+
+final class MarketDataSyncServiceTests: XCTestCase {
+
+    func testFirstSyncDownloadsRequestedHistoryAndStoresCoverage() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let provider = StubMarketDataProvider(points: [
+            pricePoint(on: utcDate(year: 2026, month: 12, day: 8)),
+            pricePoint(on: utcDate(year: 2026, month: 12, day: 9))
+        ])
+        let start = utcDate(year: 2026, month: 1, day: 1)
+        let end = utcDate(year: 2026, month: 12, day: 10)
+
+        let result = try await MarketDataSyncService().synchronise(
+            stock: stock,
+            from: start,
+            through: end,
+            using: provider,
+            in: context
+        )
+
+        XCTAssertEqual(provider.requestedRanges.count, 1)
+        XCTAssertEqual(provider.requestedRanges[0].start, start)
+        XCTAssertEqual(provider.requestedRanges[0].end, end)
+        XCTAssertEqual(result.imported.insertedCount, 2)
+
+        let stateRequest = NSFetchRequest<MarketDataSyncState>(
+            entityName: "MarketDataSyncState"
+        )
+        let states = try context.fetch(stateRequest)
+        XCTAssertEqual(states.count, 1)
+        XCTAssertEqual(states.first?.coveredFromDate, start)
+        XCTAssertEqual(states.first?.coveredThroughDate, end)
+    }
+
+    func testNextSyncFetchesOnlyNewPeriodWithCorrectionOverlap() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let provider = StubMarketDataProvider(points: [])
+        let service = MarketDataSyncService(correctionLookbackDays: 7)
+        let start = utcDate(year: 2026, month: 1, day: 1)
+        let firstEnd = utcDate(year: 2026, month: 12, day: 1)
+        let nextEnd = utcDate(year: 2026, month: 12, day: 10)
+
+        _ = try await service.synchronise(
+            stock: stock,
+            from: start,
+            through: firstEnd,
+            using: provider,
+            in: context
+        )
+        provider.requestedRanges.removeAll()
+
+        _ = try await service.synchronise(
+            stock: stock,
+            from: start,
+            through: nextEnd,
+            using: provider,
+            in: context
+        )
+
+        XCTAssertEqual(provider.requestedRanges.count, 1)
+        XCTAssertEqual(
+            provider.requestedRanges[0].start,
+            utcDate(year: 2026, month: 11, day: 24)
+        )
+        XCTAssertEqual(provider.requestedRanges[0].end, nextEnd)
+    }
+
+    func testRequestForAlreadyCoveredHistoricalRangeDoesNotDownloadAgain() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let provider = StubMarketDataProvider(points: [])
+        let service = MarketDataSyncService()
+        let start = utcDate(year: 2026, month: 1, day: 1)
+        let end = utcDate(year: 2026, month: 12, day: 1)
+
+        _ = try await service.synchronise(
+            stock: stock,
+            from: start,
+            through: end,
+            using: provider,
+            in: context
+        )
+        provider.requestedRanges.removeAll()
+
+        let result = try await service.synchronise(
+            stock: stock,
+            from: utcDate(year: 2026, month: 3, day: 1),
+            through: utcDate(year: 2026, month: 9, day: 1),
+            using: provider,
+            in: context
+        )
+
+        XCTAssertTrue(provider.requestedRanges.isEmpty)
+        XCTAssertEqual(result.requestedRangeCount, 0)
+    }
+
+    private func makeStock(in context: NSManagedObjectContext) -> Stock {
+        Stock(
+            context: context,
+            symbol: "VOD",
+            companyName: "Vodafone Group",
+            exchangeCode: "LSE",
+            countryCode: "GB",
+            currencyCode: "GBP"
+        )
+    }
+
+    private func pricePoint(on date: Date) -> MarketDataPricePoint {
+        MarketDataPricePoint(
+            tradingDate: date,
+            openPrice: 70,
+            highPrice: 72,
+            lowPrice: 69,
+            closePrice: 71,
+            adjustedClosePrice: nil,
+            volume: 1000,
+            currencyCode: "GBP"
+        )
+    }
+
+    private func utcDate(year: Int, month: Int, day: Int) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar.date(
+            from: DateComponents(year: year, month: month, day: day)
+        )!
+    }
+}
+
+private final class StubMarketDataProvider: MarketDataProvider {
+    let identifier = "sync-test-provider"
+    let points: [MarketDataPricePoint]
+    var requestedRanges: [(start: Date, end: Date)] = []
+
+    init(points: [MarketDataPricePoint]) {
+        self.points = points
+    }
+
+    func fetchDailyPrices(
+        for instrument: MarketDataInstrument,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataPricePoint] {
+        requestedRanges.append((startDate, endDate))
+        return points.filter {
+            $0.tradingDate >= startDate && $0.tradingDate <= endDate
+        }
+    }
+}
