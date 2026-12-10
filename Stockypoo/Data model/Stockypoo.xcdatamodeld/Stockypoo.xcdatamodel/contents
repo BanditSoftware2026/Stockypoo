@@ -1,19 +1,93 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0" lastSavedToolsVersion="21513" systemVersion="21H1320" minimumToolsVersion="Automatic" sourceLanguage="Swift" userDefinedModelVersionIdentifier="">
-    <entity name="Holding" representedClassName="Holding" syncable="YES" codeGenerationType="class"/>
     <entity name="Portfolio" representedClassName="Portfolio" syncable="YES" codeGenerationType="class">
-        <attribute name="cashBalanceGBP" attributeType="Decimal" defaultValueString="0.0"/>
-        <attribute name="createdAt" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
         <attribute name="name" attributeType="String"/>
+        <attribute name="notes" attributeType="String" defaultValueString=""/>
+        <attribute name="createdAt" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="startingCapitalGBP" attributeType="Decimal" defaultValueString="100000"/>
+        <attribute name="cashBalanceGBP" attributeType="Decimal" defaultValueString="100000"/>
+        <attribute name="taxReserveGBP" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="baseCurrencyCode" attributeType="String" defaultValueString="GBP"/>
+        <attribute name="isActive" attributeType="Boolean" defaultValueString="YES"/>
+        <relationship name="holdings" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="Holding" inverseName="portfolio" inverseEntity="Holding"/>
+        <relationship name="tradeTransactions" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="TradeTransaction" inverseName="portfolio" inverseEntity="TradeTransaction"/>
+        <relationship name="banditBankEntries" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="BanditBankEntry" inverseName="portfolio" inverseEntity="BanditBankEntry"/>
+        <relationship name="taxTransactions" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="TaxTransaction" inverseName="portfolio" inverseEntity="TaxTransaction"/>
+        <relationship name="dividendRecords" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="DividendRecord" inverseName="portfolio" inverseEntity="DividendRecord"/>
     </entity>
     <entity name="Stock" representedClassName="Stock" syncable="YES" codeGenerationType="class">
-        <attribute name="createdAt" attributeType="Date" usesScalarValueType="NO"/>
-        <attribute name="currency" attributeType="String"/>
-        <attribute name="exchange" attributeType="String"/>
         <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
-        <attribute name="instrumentType" optional="YES" attributeType="String"/>
-        <attribute name="name" attributeType="String"/>
         <attribute name="symbol" attributeType="String"/>
+        <attribute name="companyName" attributeType="String"/>
+        <attribute name="exchangeCode" attributeType="String"/>
+        <attribute name="countryCode" attributeType="String"/>
+        <attribute name="currencyCode" attributeType="String" defaultValueString="USD"/>
+        <attribute name="providerInstrumentID" attributeType="String" defaultValueString=""/>
+        <attribute name="assetTypeRawValue" attributeType="String" defaultValueString="stock"/>
+        <attribute name="isActive" attributeType="Boolean" defaultValueString="YES"/>
+        <relationship name="holdings" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="Holding" inverseName="stock" inverseEntity="Holding"/>
+        <relationship name="tradeTransactions" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="TradeTransaction" inverseName="stock" inverseEntity="TradeTransaction"/>
+        <relationship name="dividendRecords" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="DividendRecord" inverseName="stock" inverseEntity="DividendRecord"/>
+    </entity>
+    <entity name="Holding" representedClassName="Holding" syncable="YES" codeGenerationType="class">
+        <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="quantity" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="averageCostPerShareGBP" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="totalCostBasisGBP" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="updatedAt" attributeType="Date" usesScalarValueType="NO"/>
+        <relationship name="portfolio" optional="NO" maxCount="1" deletionRule="Nullify" destinationEntity="Portfolio" inverseName="holdings" inverseEntity="Portfolio"/>
+        <relationship name="stock" optional="NO" maxCount="1" deletionRule="Nullify" destinationEntity="Stock" inverseName="holdings" inverseEntity="Stock"/>
+    </entity>
+    <entity name="TradeTransaction" representedClassName="TradeTransaction" syncable="YES" codeGenerationType="class">
+        <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="tradeTypeRawValue" attributeType="String" defaultValueString="buy"/>
+        <attribute name="quantity" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="pricePerShare" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="tradeCurrencyCode" attributeType="String" defaultValueString="USD"/>
+        <attribute name="exchangeRateToGBP" attributeType="Decimal" defaultValueString="1"/>
+        <attribute name="grossValueGBP" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="banditFeeGBP" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="cashChangeGBP" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="statusRawValue" attributeType="String" defaultValueString="completed"/>
+        <attribute name="executedAt" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="marketPriceAsOf" attributeType="Date" usesScalarValueType="NO"/>
+        <relationship name="portfolio" optional="NO" maxCount="1" deletionRule="Nullify" destinationEntity="Portfolio" inverseName="tradeTransactions" inverseEntity="Portfolio"/>
+        <relationship name="stock" optional="NO" maxCount="1" deletionRule="Nullify" destinationEntity="Stock" inverseName="tradeTransactions" inverseEntity="Stock"/>
+        <relationship name="banditBankEntry" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="BanditBankEntry" inverseName="transaction" inverseEntity="BanditBankEntry"/>
+        <relationship name="taxTransactions" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="TaxTransaction" inverseName="relatedTransaction" inverseEntity="TaxTransaction"/>
+    </entity>
+    <entity name="BanditBankEntry" representedClassName="BanditBankEntry" syncable="YES" codeGenerationType="class">
+        <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="transactionID" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="transactionValueGBP" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="feeRate" attributeType="Decimal" defaultValueString="0.005"/>
+        <attribute name="feeAmountGBP" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="createdAt" attributeType="Date" usesScalarValueType="NO"/>
+        <relationship name="portfolio" optional="NO" maxCount="1" deletionRule="Nullify" destinationEntity="Portfolio" inverseName="banditBankEntries" inverseEntity="Portfolio"/>
+        <relationship name="transaction" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="TradeTransaction" inverseName="banditBankEntry" inverseEntity="TradeTransaction"/>
+    </entity>
+    <entity name="TaxTransaction" representedClassName="TaxTransaction" syncable="YES" codeGenerationType="class">
+        <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="relatedTransactionID" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="eventTypeRawValue" attributeType="String" defaultValueString="capitalGain"/>
+        <attribute name="taxableAmountGBP" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="estimatedTaxGBP" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="taxYear" attributeType="String"/>
+        <attribute name="taxRulesVersion" attributeType="String" defaultValueString=""/>
+        <attribute name="createdAt" attributeType="Date" usesScalarValueType="NO"/>
+        <relationship name="portfolio" optional="NO" maxCount="1" deletionRule="Nullify" destinationEntity="Portfolio" inverseName="taxTransactions" inverseEntity="Portfolio"/>
+        <relationship name="relatedTransaction" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="TradeTransaction" inverseName="taxTransactions" inverseEntity="TradeTransaction"/>
+    </entity>
+    <entity name="DividendRecord" representedClassName="DividendRecord" syncable="YES" codeGenerationType="class">
+        <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="sharesHeld" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="grossAmountGBP" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="withholdingTaxGBP" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="estimatedDividendTaxGBP" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="netAmountGBP" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="paymentDate" attributeType="Date" usesScalarValueType="NO"/>
+        <relationship name="portfolio" optional="NO" maxCount="1" deletionRule="Nullify" destinationEntity="Portfolio" inverseName="dividendRecords" inverseEntity="Portfolio"/>
+        <relationship name="stock" optional="NO" maxCount="1" deletionRule="Nullify" destinationEntity="Stock" inverseName="dividendRecords" inverseEntity="Stock"/>
     </entity>
 </model>
