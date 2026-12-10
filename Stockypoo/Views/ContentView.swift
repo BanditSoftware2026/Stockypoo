@@ -71,18 +71,42 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private var activePortfolios: [Portfolio] {
+        portfolios.filter { !$0.isArchived }
+    }
+
+    private var archivedPortfolios: [Portfolio] {
+        portfolios.filter { $0.isArchived }
+    }
+
     private var portfolioList: some View {
         List {
-            Section {
-                ForEach(portfolios, id: \.objectID) { portfolio in
-                    NavigationLink(
-                        destination: PortfolioDetailView(portfolio: portfolio)
-                    ) {
-                        PortfolioRow(portfolio: portfolio)
+            if !activePortfolios.isEmpty {
+                Section("Active portfolios") {
+                    ForEach(activePortfolios, id: \.objectID) { portfolio in
+                        NavigationLink(
+                            destination: PortfolioDetailView(portfolio: portfolio)
+                        ) {
+                            PortfolioRow(portfolio: portfolio)
+                        }
                     }
                 }
-            } header: {
-                Text("Your portfolios")
+            }
+
+            if !archivedPortfolios.isEmpty {
+                Section {
+                    ForEach(archivedPortfolios, id: \.objectID) { portfolio in
+                        NavigationLink(
+                            destination: PortfolioDetailView(portfolio: portfolio)
+                        ) {
+                            PortfolioRow(portfolio: portfolio)
+                        }
+                    }
+                } header: {
+                    Text("Archived")
+                } footer: {
+                    Text("Archived portfolios are kept for reference and can be restored at any time.")
+                }
             }
         }
         .listStyle(.insetGrouped)
@@ -105,7 +129,12 @@ private struct PortfolioRow: View {
 
                 Spacer()
 
-                if portfolio.isActive {
+                if portfolio.isArchived {
+                    Text("ARCHIVED")
+                        .font(.caption2)
+                        .fontWeight(.bold)
+                        .foregroundColor(.secondary)
+                } else if portfolio.isActive {
                     Text("ACTIVE")
                         .font(.caption2)
                         .fontWeight(.bold)
