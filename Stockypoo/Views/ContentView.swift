@@ -12,6 +12,7 @@ struct ContentView: View {
     private var portfolios: FetchedResults<Portfolio>
 
     @State private var showingCreatePortfolio = false
+    @State private var showingStockCatalogue = false
 
     var body: some View {
         NavigationView {
@@ -24,6 +25,13 @@ struct ContentView: View {
             }
             .navigationTitle("Portfolios")
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button {
+                        showingStockCatalogue = true
+                    } label: {
+                        Label("Stocks", systemImage: "chart.line.uptrend.xyaxis")
+                    }
+                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         showingCreatePortfolio = true
@@ -32,6 +40,12 @@ struct ContentView: View {
                     }
                     .accessibilityHint("Create a new investment portfolio")
                 }
+            }
+            .sheet(isPresented: $showingStockCatalogue) {
+                NavigationView {
+                    StockCatalogueView()
+                }
+                .navigationViewStyle(.stack)
             }
             .sheet(isPresented: $showingCreatePortfolio) {
                 NavigationView {
