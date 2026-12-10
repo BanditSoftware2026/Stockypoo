@@ -35,7 +35,10 @@ struct PortfolioDetailView: View {
             sortDescriptors: [
                 NSSortDescriptor(key: "executedAt", ascending: false)
             ],
-            predicate: portfolioPredicate,
+            predicate: NSCompoundPredicate(andPredicateWithSubpredicates: [
+                portfolioPredicate,
+                NSPredicate(format: "statusRawValue == %@", TransactionStatus.completed.rawValue)
+            ]),
             animation: .default
         )
     }
