@@ -145,7 +145,10 @@ private struct PortfolioRow: View {
                     .foregroundColor(.secondary)
                 Text("Started")
                     .foregroundColor(.secondary)
-                Text((portfolio.startDate ?? portfolio.createdAt).formatted(date: .abbreviated, time: .omitted))
+                Text(
+                    (portfolio.startDate ?? portfolio.createdAt ?? Date())
+                        .formatted(date: .abbreviated, time: .omitted)
+                )
                     .foregroundColor(.secondary)
             }
             .font(.caption)
