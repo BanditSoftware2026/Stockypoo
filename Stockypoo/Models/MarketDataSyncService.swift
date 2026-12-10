@@ -24,9 +24,9 @@ struct MarketDataSyncSummary {
 
 /// Coordinates provider downloads, import validation and persisted coverage.
 ///
-/// Coverage records represent date ranges successfully requested from a provider,
-/// not a claim that every calendar day contains a trading session. This avoids
-/// repeatedly requesting weekends and exchange holidays.
+/// Coverage records represent continuous date ranges successfully requested
+/// from a provider, not a claim that every calendar day contains a trading
+/// session. This avoids repeatedly requesting weekends and exchange holidays.
 struct MarketDataSyncService {
     private let importer: MarketDataImportService
     private let correctionLookbackDays: Int
@@ -58,43 +58,62 @@ struct MarketDataSyncService {
             throw MarketDataSyncError.invalidDateRange
         }
 
-        guard let stockID = stock.id,
-              let symbol = stock.symbol, !symbol.isEmpty,
-              let exchangeCode = stock.exchangeCode, !exchangeCode.isEmpty,
-              let currencyCode = stock.currencyCode, !currencyCode.isEmpty else {
-            throw MarketDataSyncError.missingStockIdentity
+        let stockObjectID = stock.objectID
+        let providerIdentifier = provider.identifier
+
+        // Read Core Data objects on their context queue, then carry only value
+        // types across the provider's asynchronous network requests.
+        let setup = try await context.perform {
+            guard let storedStock = try context.existingObject(with: stockObjectID) as? Stock,
+                  let stockID = storedStock.id,
+                  let symbol = storedStock.symbol, !symbol.isEmpty,
+                  let exchangeCode = storedStock.exchangeCode, !exchangeCode.isEmpty,
+                  let currencyCode = storedStock.currencyCode, !currencyCode.isEmpty else {
+                throw MarketDataSyncError.missingStockIdentity
+            }
+
+            let instrument = MarketDataInstrument(
+                stockID: stockID,
+                symbol: symbol,
+                exchangeCode: exchangeCode,
+                currencyCode: currencyCode,
+                providerInstrumentID: storedStock.providerInstrumentID ?? ""
+            )
+
+            let stateRequest = NSFetchRequest<MarketDataSyncState>(
+                entityName: "MarketDataSyncState"
+            )
+            stateRequest.predicate = NSPredicate(
+                format: "stock == %@ AND providerIdentifier == %@",
+                storedStock,
+                providerIdentifier
+            )
+            stateRequest.fetchLimit = 1
+
+            let state = try context.fetch(stateRequest).first
+            let coverage: CoverageSnapshot?
+
+            if let from = state?.coveredFromDate,
+               let through = state?.coveredThroughDate {
+                coverage = CoverageSnapshot(from: from, through: through)
+            } else {
+                coverage = nil
+            }
+
+            return (instrument, coverage)
         }
 
-        let instrument = MarketDataInstrument(
-            stockID: stockID,
-            symbol: symbol,
-            exchangeCode: exchangeCode,
-            currencyCode: currencyCode,
-            providerInstrumentID: stock.providerInstrumentID ?? ""
-        )
-
-        let stateRequest = NSFetchRequest<MarketDataSyncState>(
-            entityName: "MarketDataSyncState"
-        )
-        stateRequest.predicate = NSPredicate(
-            format: "stock == %@ AND providerIdentifier == %@",
-            stock,
-            provider.identifier
-        )
-        stateRequest.fetchLimit = 1
-
-        let existingState = try context.fetch(stateRequest).first
-        let ranges = try fetchRanges(
+        let ranges = fetchRanges(
             requestedStartDate: requestedStartDate,
             requestedEndDate: requestedEndDate,
-            existingState: existingState
+            existingCoverage: setup.1
         )
 
         var downloadedPoints: [MarketDataPricePoint] = []
 
         for range in ranges {
             let points = try await provider.fetchDailyPrices(
-                for: instrument,
+                for: setup.0,
                 from: range.start,
                 through: range.end
             )
@@ -103,87 +122,103 @@ struct MarketDataSyncService {
 
         // Import only after every provider request succeeds. A failed later
         // request therefore cannot leave a partially imported historical range.
-        var importSummary = MarketDataImportSummary(
-            insertedCount: 0,
-            updatedCount: 0
-        )
+        return try await context.perform {
+            guard let storedStock = try context.existingObject(with: stockObjectID) as? Stock else {
+                throw MarketDataSyncError.missingStockIdentity
+            }
 
-        if !downloadedPoints.isEmpty {
-            importSummary = try importer.importDailyPrices(
-                downloadedPoints,
-                for: stock,
-                sourceIdentifier: provider.identifier,
-                in: context,
-                fetchedAt: fetchedAt
+            var importSummary = MarketDataImportSummary(
+                insertedCount: 0,
+                updatedCount: 0
             )
-        }
 
-        let coveredFrom = min(
-            existingState?.coveredFromDate ?? requestedStartDate,
-            requestedStartDate
-        )
-        let coveredThrough = max(
-            existingState?.coveredThroughDate ?? requestedEndDate,
-            requestedEndDate
-        )
+            if !downloadedPoints.isEmpty {
+                importSummary = try importer.importDailyPrices(
+                    downloadedPoints,
+                    for: storedStock,
+                    sourceIdentifier: providerIdentifier,
+                    in: context,
+                    fetchedAt: fetchedAt
+                )
+            }
 
-        if let state = existingState {
-            state.coveredFromDate = coveredFrom
-            state.coveredThroughDate = coveredThrough
-            state.lastSyncedAt = fetchedAt
-        } else {
-            _ = MarketDataSyncState(
-                context: context,
-                stock: stock,
-                providerIdentifier: provider.identifier,
+            let stateRequest = NSFetchRequest<MarketDataSyncState>(
+                entityName: "MarketDataSyncState"
+            )
+            stateRequest.predicate = NSPredicate(
+                format: "stock == %@ AND providerIdentifier == %@",
+                storedStock,
+                providerIdentifier
+            )
+            stateRequest.fetchLimit = 1
+
+            let state = try context.fetch(stateRequest).first
+            let coveredFrom = min(
+                state?.coveredFromDate ?? requestedStartDate,
+                requestedStartDate
+            )
+            let coveredThrough = max(
+                state?.coveredThroughDate ?? requestedEndDate,
+                requestedEndDate
+            )
+
+            if let state = state {
+                state.coveredFromDate = coveredFrom
+                state.coveredThroughDate = coveredThrough
+                state.lastSyncedAt = fetchedAt
+            } else {
+                _ = MarketDataSyncState(
+                    context: context,
+                    stock: storedStock,
+                    providerIdentifier: providerIdentifier,
+                    coveredFromDate: coveredFrom,
+                    coveredThroughDate: coveredThrough,
+                    lastSyncedAt: fetchedAt
+                )
+            }
+
+            return MarketDataSyncSummary(
+                requestedRangeCount: ranges.count,
+                imported: importSummary,
                 coveredFromDate: coveredFrom,
-                coveredThroughDate: coveredThrough,
-                lastSyncedAt: fetchedAt
+                coveredThroughDate: coveredThrough
             )
         }
-
-        return MarketDataSyncSummary(
-            requestedRangeCount: ranges.count,
-            imported: importSummary,
-            coveredFromDate: coveredFrom,
-            coveredThroughDate: coveredThrough
-        )
     }
 
     private func fetchRanges(
         requestedStartDate: Date,
         requestedEndDate: Date,
-        existingState: MarketDataSyncState?
-    ) throws -> [DateRange] {
+        existingCoverage: CoverageSnapshot?
+    ) -> [DateRange] {
 
-        guard let state = existingState,
-              let coveredFrom = state.coveredFromDate,
-              let coveredThrough = state.coveredThroughDate else {
+        guard let coverage = existingCoverage else {
             return [DateRange(start: requestedStartDate, end: requestedEndDate)]
         }
 
         var ranges: [DateRange] = []
 
-        // Extend historical coverage backwards when an earlier start is requested.
-        if requestedStartDate < coveredFrom {
-            let end = min(requestedEndDate, coveredFrom)
-            if requestedStartDate <= end {
-                ranges.append(DateRange(start: requestedStartDate, end: end))
-            }
+        // Extend backwards. If the newly requested range sits wholly before
+        // existing coverage, include the intervening dates to keep coverage
+        // continuous rather than incorrectly marking an unrequested gap covered.
+        if requestedStartDate < coverage.from {
+            let end = max(requestedEndDate, coverage.from)
+            ranges.append(DateRange(start: requestedStartDate, end: end))
         }
 
-        // Extend forwards, deliberately re-fetching a short overlap so providers
-        // can correct recently published bars without duplicating Core Data rows.
-        if requestedEndDate >= coveredThrough {
+        // Extend forwards, re-fetching a short overlap so providers can correct
+        // recently published bars. If the requested start is beyond current
+        // coverage, begin at the overlap to fill the gap between the two ranges.
+        if requestedEndDate >= coverage.through {
             let overlapStart = utcCalendar.date(
                 byAdding: .day,
                 value: -correctionLookbackDays,
-                to: coveredThrough
-            ) ?? coveredThrough
-            let start = max(requestedStartDate, overlapStart)
-            if start <= requestedEndDate {
-                ranges.append(DateRange(start: start, end: requestedEndDate))
-            }
+                to: coverage.through
+            ) ?? coverage.through
+            let start = requestedStartDate > coverage.through
+                ? overlapStart
+                : max(requestedStartDate, overlapStart)
+            ranges.append(DateRange(start: start, end: requestedEndDate))
         }
 
         return merge(ranges)
@@ -216,6 +251,11 @@ struct MarketDataSyncService {
         result.append(current)
         return result
     }
+}
+
+private struct CoverageSnapshot {
+    let from: Date
+    let through: Date
 }
 
 private struct DateRange {
