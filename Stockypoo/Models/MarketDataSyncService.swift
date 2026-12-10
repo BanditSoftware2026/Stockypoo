@@ -31,6 +31,12 @@ struct MarketDataSyncService {
     private let importer: MarketDataImportService
     private let correctionLookbackDays: Int
 
+    private var utcCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar
+    }
+
     init(
         importer: MarketDataImportService = MarketDataImportService(),
         correctionLookbackDays: Int = 7
@@ -169,7 +175,7 @@ struct MarketDataSyncService {
         // Extend forwards, deliberately re-fetching a short overlap so providers
         // can correct recently published bars without duplicating Core Data rows.
         if requestedEndDate >= coveredThrough {
-            let overlapStart = Calendar(identifier: .gregorian).date(
+            let overlapStart = utcCalendar.date(
                 byAdding: .day,
                 value: -correctionLookbackDays,
                 to: coveredThrough
@@ -190,7 +196,7 @@ struct MarketDataSyncService {
         var result: [DateRange] = []
 
         for next in sorted.dropFirst() {
-            let dayAfterCurrent = Calendar(identifier: .gregorian).date(
+            let dayAfterCurrent = utcCalendar.date(
                 byAdding: .day,
                 value: 1,
                 to: current.end
