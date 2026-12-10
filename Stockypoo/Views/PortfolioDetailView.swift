@@ -11,6 +11,7 @@ struct PortfolioDetailView: View {
 
     @State private var showingError = false
     @State private var errorMessage = ""
+    @State private var showingEditPortfolio = false
 
     private let currencyCode: String
 
@@ -73,6 +74,13 @@ struct PortfolioDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
+                Button {
+                    showingEditPortfolio = true
+                } label: {
+                    Label("Edit", systemImage: "pencil")
+                }
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
                 if !portfolio.isActive {
                     Button("Make Active") {
                         makeActive()
@@ -83,6 +91,13 @@ struct PortfolioDetailView: View {
                         .foregroundColor(.green)
                 }
             }
+        }
+        .sheet(isPresented: $showingEditPortfolio) {
+            NavigationView {
+                PortfolioEditView(portfolio: portfolio, canEditStartDate: transactions.isEmpty)
+                    .environment(\.managedObjectContext, context)
+            }
+            .navigationViewStyle(.stack)
         }
         .alert("Unable to change active portfolio", isPresented: $showingError) {
             Button("OK", role: .cancel) { }
@@ -483,5 +498,100 @@ private struct InformationRow: View {
                 .fontWeight(.medium)
         }
         .font(.subheadline)
+    }
+}
+
+
+private struct PortfolioEditView: View {
+
+    @Environment(\.managedObjectContext) private var context
+    @Environment(\.dismiss) private var dismiss
+
+    @ObservedObject var portfolio: Portfolio
+    let canEditStartDate: Bool
+
+    @State private var name: String
+    @State private var notes: String
+    @State private var startDate: Date
+    @State private var showingError = false
+    @State private var errorMessage = ""
+
+    init(portfolio: Portfolio, canEditStartDate: Bool) {
+        self.portfolio = portfolio
+        self.canEditStartDate = canEditStartDate
+        _name = State(initialValue: portfolio.name ?? "")
+        _notes = State(initialValue: portfolio.notes ?? "")
+        _startDate = State(initialValue: portfolio.startDate ?? portfolio.createdAt ?? Date())
+    }
+
+    private var trimmedName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Portfolio name", text: $name)
+                    .textInputAutocapitalization(.words)
+                TextField("Notes (optional)", text: $notes, axis: .vertical)
+                    .lineLimit(2...5)
+            } header: {
+                Text("Portfolio details")
+            }
+
+            Section {
+                DatePicker("Simulation start date", selection: $startDate, displayedComponents: .date)
+                    .disabled(!canEditStartDate)
+                if !canEditStartDate {
+                    Label("The start date is locked because this portfolio already has completed trades.", systemImage: "lock.fill")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } header: {
+                Text("Simulation period")
+            }
+
+            Section {
+                LabeledContent("Starting capital", value: (portfolio.startingCapitalGBP ?? .zero).decimalValue.formatted(.currency(code: portfolio.baseCurrencyCode ?? "GBP")))
+                LabeledContent("Base currency", value: portfolio.baseCurrencyCode ?? "GBP")
+            } header: {
+                Text("Financial settings")
+            } footer: {
+                Text("Starting capital and base currency cannot be changed here. This protects the portfolio's financial history.")
+            }
+        }
+        .navigationTitle("Edit Portfolio")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") { dismiss() }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Save") { saveChanges() }
+                    .disabled(trimmedName.isEmpty)
+            }
+        }
+        .alert("Unable to save changes", isPresented: $showingError) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(errorMessage)
+        }
+    }
+
+    private func saveChanges() {
+        portfolio.name = trimmedName
+        portfolio.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        if canEditStartDate {
+            portfolio.startDate = startDate
+        }
+        do {
+            try context.save()
+            dismiss()
+        } catch {
+            context.rollback()
+            errorMessage = error.localizedDescription
+            showingError = true
+        }
     }
 }
