@@ -140,6 +140,16 @@ private struct PortfolioRow: View {
                 }
             }
 
+            HStack(spacing: 5) {
+                Image(systemName: "calendar")
+                    .foregroundColor(.secondary)
+                Text("Started")
+                    .foregroundColor(.secondary)
+                Text((portfolio.startDate ?? portfolio.createdAt).formatted(date: .abbreviated, time: .omitted))
+                    .foregroundColor(.secondary)
+            }
+            .font(.caption)
+
             if let notes = portfolio.notes, !notes.isEmpty {
                 Text(notes)
                     .font(.footnote)
@@ -160,6 +170,7 @@ private struct NewPortfolioView: View {
     @State private var name = ""
     @State private var notes = ""
     @State private var startingCapitalText = "100000"
+    @State private var startDate = Date()
     @State private var showingAlert = false
     @State private var alertMessage = ""
 
@@ -193,6 +204,16 @@ private struct NewPortfolioView: View {
                     .foregroundColor(.secondary)
             } header: {
                 Text("Starting capital")
+            }
+
+            Section {
+                DatePicker(
+                    "Portfolio start date",
+                    selection: $startDate,
+                    displayedComponents: .date
+                )
+            } header: {
+                Text("Simulation period")
             }
 
             Section {
@@ -248,7 +269,8 @@ private struct NewPortfolioView: View {
             context: context,
             name: trimmedName,
             notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
-            startingCapitalGBP: startingCapital
+            startingCapitalGBP: startingCapital,
+            startDate: startDate
         )
 
         do {
