@@ -1,0 +1,484 @@
+import SwiftUI
+import CoreData
+
+struct PortfolioDetailView: View {
+
+    @Environment(\.managedObjectContext) private var context
+    @ObservedObject var portfolio: Portfolio
+
+    @FetchRequest private var holdings: FetchedResults<Holding>
+    @FetchRequest private var transactions: FetchedResults<TradeTransaction>
+
+    @State private var showingError = false
+    @State private var errorMessage = ""
+
+    private let currencyCode: String
+
+    init(portfolio: Portfolio) {
+        self.portfolio = portfolio
+        currencyCode = portfolio.baseCurrencyCode ?? "GBP"
+
+        let portfolioPredicate = NSPredicate(format: "portfolio == %@", portfolio)
+
+        _holdings = FetchRequest(
+            sortDescriptors: [
+                NSSortDescriptor(key: "updatedAt", ascending: false)
+            ],
+            predicate: NSCompoundPredicate(andPredicateWithSubpredicates: [
+                portfolioPredicate,
+                NSPredicate(format: "quantity > 0")
+            ]),
+            animation: .default
+        )
+
+        _transactions = FetchRequest(
+            sortDescriptors: [
+                NSSortDescriptor(key: "executedAt", ascending: false)
+            ],
+            predicate: portfolioPredicate,
+            animation: .default
+        )
+    }
+
+    private var investedCostGBP: Decimal {
+        holdings.reduce(Decimal.zero) { total, holding in
+            total + (holding.totalCostBasisGBP ?? .zero).decimalValue
+        }
+    }
+
+    private var taxReserveGBP: Decimal {
+        (portfolio.taxReserveGBP ?? .zero).decimalValue
+    }
+
+    private var startingCapitalGBP: Decimal {
+        (portfolio.startingCapitalGBP ?? .zero).decimalValue
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                portfolioHeader
+                summarySection
+                holdingsSection
+                activitySection
+                portfolioInformation
+            }
+            .padding()
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle(portfolio.name ?? "Portfolio")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if !portfolio.isActive {
+                    Button("Make Active") {
+                        makeActive()
+                    }
+                } else {
+                    Label("Active", systemImage: "checkmark.circle.fill")
+                        .font(.caption)
+                        .foregroundColor(.green)
+                }
+            }
+        }
+        .alert("Unable to change active portfolio", isPresented: $showingError) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(errorMessage)
+        }
+    }
+
+    private var portfolioHeader: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: "chart.pie.fill")
+                    .font(.title2)
+                    .foregroundColor(.accentColor)
+
+                Text(portfolio.name ?? "Untitled Portfolio")
+                    .font(.title2)
+                    .fontWeight(.bold)
+
+                Spacer()
+
+                if portfolio.isActive {
+                    Text("ACTIVE")
+                        .font(.caption2)
+                        .fontWeight(.bold)
+                        .foregroundColor(.green)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color.green.opacity(0.12))
+                        .clipShape(Capsule())
+                }
+            }
+
+            HStack(spacing: 6) {
+                Image(systemName: "calendar")
+                    .foregroundColor(.secondary)
+                Text("Simulation started")
+                    .foregroundColor(.secondary)
+                Text(
+                    (portfolio.startDate ?? portfolio.createdAt ?? Date())
+                        .formatted(date: .long, time: .omitted)
+                )
+                .fontWeight(.medium)
+            }
+            .font(.footnote)
+
+            if let notes = portfolio.notes, !notes.isEmpty {
+                Text(notes)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+
+    private var summarySection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Portfolio summary")
+                .font(.headline)
+
+            LazyVGrid(
+                columns: [GridItem(.flexible()), GridItem(.flexible())],
+                spacing: 12
+            ) {
+                SummaryMetric(
+                    title: "Available cash",
+                    value: portfolio.availableCashGBP,
+                    currencyCode: currencyCode,
+                    symbol: "banknote"
+                )
+
+                SummaryMetric(
+                    title: "Invested cost",
+                    value: investedCostGBP,
+                    currencyCode: currencyCode,
+                    symbol: "chart.line.uptrend.xyaxis"
+                )
+
+                SummaryMetric(
+                    title: "Tax reserve",
+                    value: taxReserveGBP,
+                    currencyCode: currencyCode,
+                    symbol: "building.columns"
+                )
+
+                SummaryMetric(
+                    title: "Starting capital",
+                    value: startingCapitalGBP,
+                    currencyCode: currencyCode,
+                    symbol: "flag"
+                )
+            }
+
+            Text("Invested cost is the recorded cost basis of your holdings. Market value and performance will appear when market prices are available.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var holdingsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Holdings")
+                    .font(.headline)
+
+                Spacer()
+
+                Text("\(holdings.count)")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+            }
+
+            if holdings.isEmpty {
+                EmptyPortfolioSection(
+                    image: "briefcase",
+                    title: "No investments yet",
+                    message: "When you simulate your first purchase, it will appear here."
+                )
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(holdings, id: \.objectID) { holding in
+                        HoldingDetailRow(
+                            holding: holding,
+                            currencyCode: currencyCode
+                        )
+
+                        if holding.objectID != holdings.last?.objectID {
+                            Divider()
+                                .padding(.leading, 52)
+                        }
+                    }
+                }
+                .padding(.horizontal, 14)
+                .background(Color(.secondarySystemGroupedBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+            }
+        }
+    }
+
+    private var activitySection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Recent activity")
+                    .font(.headline)
+
+                Spacer()
+
+                Text("\(transactions.count) trades")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+            }
+
+            if transactions.isEmpty {
+                EmptyPortfolioSection(
+                    image: "clock",
+                    title: "No activity yet",
+                    message: "Simulated purchases and sales will be recorded here."
+                )
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(transactions.prefix(5)), id: \.objectID) { transaction in
+                        TransactionDetailRow(
+                            transaction: transaction,
+                            currencyCode: currencyCode
+                        )
+
+                        if transaction.objectID != transactions.prefix(5).last?.objectID {
+                            Divider()
+                                .padding(.leading, 52)
+                        }
+                    }
+                }
+                .padding(.horizontal, 14)
+                .background(Color(.secondarySystemGroupedBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+            }
+        }
+    }
+
+    private var portfolioInformation: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Portfolio information")
+                .font(.headline)
+
+            InformationRow(
+                title: "Base currency",
+                value: currencyCode
+            )
+
+            InformationRow(
+                title: "Created",
+                value: (portfolio.createdAt ?? Date())
+                    .formatted(date: .abbreviated, time: .omitted)
+            )
+
+            InformationRow(
+                title: "Simulation start",
+                value: (portfolio.startDate ?? portfolio.createdAt ?? Date())
+                    .formatted(date: .abbreviated, time: .omitted)
+            )
+        }
+        .padding(16)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func makeActive() {
+        do {
+            try portfolio.makeActive(in: context)
+            try context.save()
+        } catch {
+            context.rollback()
+            errorMessage = error.localizedDescription
+            showingError = true
+        }
+    }
+}
+
+private struct SummaryMetric: View {
+
+    let title: String
+    let value: Decimal
+    let currencyCode: String
+    let symbol: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Image(systemName: symbol)
+                .font(.title3)
+                .foregroundColor(.accentColor)
+
+            Text(title)
+                .font(.caption)
+                .foregroundColor(.secondary)
+
+            Text(value, format: .currency(code: currencyCode))
+                .font(.title3)
+                .fontWeight(.semibold)
+                .monospacedDigit()
+                .minimumScaleFactor(0.75)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, minHeight: 94, alignment: .leading)
+        .padding(14)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+private struct HoldingDetailRow: View {
+
+    let holding: Holding
+    let currencyCode: String
+
+    private var quantity: Decimal {
+        (holding.quantity ?? .zero).decimalValue
+    }
+
+    private var costBasis: Decimal {
+        (holding.totalCostBasisGBP ?? .zero).decimalValue
+    }
+
+    private var averageCost: Decimal {
+        (holding.averageCostPerShareGBP ?? .zero).decimalValue
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "chart.bar.xaxis")
+                .font(.title3)
+                .foregroundColor(.accentColor)
+                .frame(width: 36, height: 36)
+                .background(Color.accentColor.opacity(0.10))
+                .clipShape(RoundedRectangle(cornerRadius: 9))
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(holding.stock?.companyName ?? "Unknown investment")
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+
+                Text(holding.stock?.symbol ?? "—")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
+                Text("\(quantity.formatted(.number.precision(.fractionLength(0...4)))) shares · Avg. cost \(averageCost.formatted(.currency(code: currencyCode)))")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+
+            Spacer(minLength: 8)
+
+            Text(costBasis, format: .currency(code: currencyCode))
+                .font(.subheadline)
+                .fontWeight(.semibold)
+                .monospacedDigit()
+        }
+        .padding(.vertical, 12)
+    }
+}
+
+private struct TransactionDetailRow: View {
+
+    let transaction: TradeTransaction
+    let currencyCode: String
+
+    private var isBuy: Bool {
+        transaction.tradeType == .buy
+    }
+
+    private var quantity: Decimal {
+        (transaction.quantity ?? .zero).decimalValue
+    }
+
+    private var grossValue: Decimal {
+        (transaction.grossValueGBP ?? .zero).decimalValue
+    }
+
+    private var fee: Decimal {
+        (transaction.banditFeeGBP ?? .zero).decimalValue
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: isBuy ? "arrow.down.left.circle.fill" : "arrow.up.right.circle.fill")
+                .font(.title2)
+                .foregroundColor(isBuy ? .blue : .orange)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(isBuy ? "Bought" : "Sold") \(transaction.stock?.symbol ?? "investment")")
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+
+                Text("\(quantity.formatted(.number.precision(.fractionLength(0...4)))) shares · \((transaction.executedAt ?? Date()).formatted(date: .abbreviated, time: .omitted))")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
+                Text("Bandit Bank fee: \(fee.formatted(.currency(code: currencyCode)))")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
+
+            Spacer(minLength: 8)
+
+            Text(grossValue, format: .currency(code: currencyCode))
+                .font(.subheadline)
+                .fontWeight(.semibold)
+                .monospacedDigit()
+        }
+        .padding(.vertical, 12)
+    }
+}
+
+private struct EmptyPortfolioSection: View {
+
+    let image: String
+    let title: String
+    let message: String
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: image)
+                .font(.title)
+                .foregroundColor(.secondary)
+
+            Text(title)
+                .font(.subheadline)
+                .fontWeight(.semibold)
+
+            Text(message)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(22)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+private struct InformationRow: View {
+
+    let title: String
+    let value: String
+
+    var body: some View {
+        HStack {
+            Text(title)
+                .foregroundColor(.secondary)
+            Spacer()
+            Text(value)
+                .fontWeight(.medium)
+        }
+        .font(.subheadline)
+    }
+}
