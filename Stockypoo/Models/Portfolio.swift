@@ -9,13 +9,15 @@ extension Portfolio {
         context: NSManagedObjectContext,
         name: String,
         notes: String = "",
-        startingCapitalGBP: Decimal = 100_000
+        startingCapitalGBP: Decimal = 100_000,
+        startDate: Date = Date()
     ) {
         self.init(context: context)
         id = UUID()
         self.name = name
         self.notes = notes
         createdAt = Date()
+        self.startDate = startDate
         self.startingCapitalGBP = NSDecimalNumber(decimal: startingCapitalGBP)
         cashBalanceGBP = NSDecimalNumber(decimal: startingCapitalGBP)
         taxReserveGBP = NSDecimalNumber.zero
