@@ -21,7 +21,19 @@
 		95BD441030CAB86700C6662A /* TaxTransaction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD440830CAB86700C6662A /* TaxTransaction.swift */; };
 		95BD441330CAB87100C6662A /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD441230CAB87100C6662A /* ContentView.swift */; };
 		95E0FEE630CAE1D400F7251E /* Stockypoo.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = 95BD441430CABE0900C6662A /* Stockypoo.xcdatamodeld */; };
+		95E0FEEE30CAE6CF00F7251E /* StockypooTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95E0FEED30CAE6CF00F7251E /* StockypooTests.swift */; };
+		95E0FEF530CAE74500F7251E /* PersistenceControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95E0FEF430CAE74500F7251E /* PersistenceControllerTests.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		95E0FEEF30CAE6CF00F7251E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 95BD43E230CAB82500C6662A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 95BD43E930CAB82500C6662A;
+			remoteInfo = Stockypoo;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		95BD43EA30CAB82500C6662A /* Stockypoo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Stockypoo.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -39,10 +51,20 @@
 		95BD440830CAB86700C6662A /* TaxTransaction.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TaxTransaction.swift; sourceTree = "<group>"; };
 		95BD441230CAB87100C6662A /* ContentView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		95BD441530CABE0900C6662A /* Stockypoo.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = Stockypoo.xcdatamodel; sourceTree = "<group>"; };
+		95E0FEEB30CAE6CE00F7251E /* StockypooTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StockypooTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		95E0FEED30CAE6CF00F7251E /* StockypooTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockypooTests.swift; sourceTree = "<group>"; };
+		95E0FEF430CAE74500F7251E /* PersistenceControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceControllerTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		95BD43E730CAB82500C6662A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		95E0FEE830CAE6CE00F7251E /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -56,6 +78,7 @@
 			isa = PBXGroup;
 			children = (
 				95BD43EC30CAB82500C6662A /* Stockypoo */,
+				95E0FEEC30CAE6CE00F7251E /* StockypooTests */,
 				95BD43EB30CAB82500C6662A /* Products */,
 			);
 			sourceTree = "<group>";
@@ -64,6 +87,7 @@
 			isa = PBXGroup;
 			children = (
 				95BD43EA30CAB82500C6662A /* Stockypoo.app */,
+				95E0FEEB30CAE6CE00F7251E /* StockypooTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -129,6 +153,15 @@
 			path = "Data model";
 			sourceTree = "<group>";
 		};
+		95E0FEEC30CAE6CE00F7251E /* StockypooTests */ = {
+			isa = PBXGroup;
+			children = (
+				95E0FEED30CAE6CF00F7251E /* StockypooTests.swift */,
+				95E0FEF430CAE74500F7251E /* PersistenceControllerTests.swift */,
+			);
+			path = StockypooTests;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -149,6 +182,24 @@
 			productReference = 95BD43EA30CAB82500C6662A /* Stockypoo.app */;
 			productType = "com.apple.product-type.application";
 		};
+		95E0FEEA30CAE6CE00F7251E /* StockypooTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 95E0FEF130CAE6CF00F7251E /* Build configuration list for PBXNativeTarget "StockypooTests" */;
+			buildPhases = (
+				95E0FEE730CAE6CE00F7251E /* Sources */,
+				95E0FEE830CAE6CE00F7251E /* Frameworks */,
+				95E0FEE930CAE6CE00F7251E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				95E0FEF030CAE6CF00F7251E /* PBXTargetDependency */,
+			);
+			name = StockypooTests;
+			productName = StockypooTests;
+			productReference = 95E0FEEB30CAE6CE00F7251E /* StockypooTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -161,6 +212,10 @@
 				TargetAttributes = {
 					95BD43E930CAB82500C6662A = {
 						CreatedOnToolsVersion = 14.2;
+					};
+					95E0FEEA30CAE6CE00F7251E = {
+						CreatedOnToolsVersion = 14.2;
+						TestTargetID = 95BD43E930CAB82500C6662A;
 					};
 				};
 			};
@@ -178,6 +233,7 @@
 			projectRoot = "";
 			targets = (
 				95BD43E930CAB82500C6662A /* Stockypoo */,
+				95E0FEEA30CAE6CE00F7251E /* StockypooTests */,
 			);
 		};
 /* End PBXProject section */
@@ -189,6 +245,13 @@
 			files = (
 				95BD43F530CAB82600C6662A /* Preview Assets.xcassets in Resources */,
 				95BD43F230CAB82600C6662A /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		95E0FEE930CAE6CE00F7251E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -214,7 +277,24 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		95E0FEE730CAE6CE00F7251E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				95E0FEF530CAE74500F7251E /* PersistenceControllerTests.swift in Sources */,
+				95E0FEEE30CAE6CF00F7251E /* StockypooTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		95E0FEF030CAE6CF00F7251E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 95BD43E930CAB82500C6662A /* Stockypoo */;
+			targetProxy = 95E0FEEF30CAE6CF00F7251E /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		95BD43F630CAB82600C6662A /* Debug */ = {
@@ -389,6 +469,42 @@
 			};
 			name = Release;
 		};
+		95E0FEF230CAE6CF00F7251E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = KJ32R2EN9Q;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = uk.banditsoftware.StockypooTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Stockypoo.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Stockypoo";
+			};
+			name = Debug;
+		};
+		95E0FEF330CAE6CF00F7251E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = KJ32R2EN9Q;
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = uk.banditsoftware.StockypooTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Stockypoo.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Stockypoo";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -406,6 +522,15 @@
 			buildConfigurations = (
 				95BD43F930CAB82600C6662A /* Debug */,
 				95BD43FA30CAB82600C6662A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		95E0FEF130CAE6CF00F7251E /* Build configuration list for PBXNativeTarget "StockypooTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				95E0FEF230CAE6CF00F7251E /* Debug */,
+				95E0FEF330CAE6CF00F7251E /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
