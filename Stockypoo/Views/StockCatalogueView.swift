@@ -3,6 +3,7 @@ import CoreData
 
 struct StockCatalogueView: View {
     @Environment(\.managedObjectContext) private var context
+    @Environment(\.dismiss) private var dismiss
     @FetchRequest(
         sortDescriptors: [NSSortDescriptor(key: "companyName", ascending: true)],
         predicate: NSPredicate(format: "isActive == YES"),
@@ -55,7 +56,13 @@ struct StockCatalogueView: View {
         .navigationTitle("Stock Catalogue")
         .searchable(text: $searchText, prompt: "Company, ticker or exchange")
         .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Done") {
+                    dismiss()
+                }
+                .accessibilityHint("Return to portfolios")
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
                     showingWatchlistOnly.toggle()
                 } label: {
