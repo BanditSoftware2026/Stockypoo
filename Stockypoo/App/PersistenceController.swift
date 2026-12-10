@@ -17,6 +17,12 @@ final class PersistenceController {
             container.persistentStoreDescriptions = [description]
         }
 
+        // Allow existing stores to adopt additive model changes such as isArchived.
+        container.persistentStoreDescriptions.forEach { description in
+            description.shouldMigrateStoreAutomatically = true
+            description.shouldInferMappingModelAutomatically = true
+        }
+
         container.loadPersistentStores { _, error in
             guard let error = error else { return }
             fatalError("Unable to load Stockypoo Core Data store: \(error)")
