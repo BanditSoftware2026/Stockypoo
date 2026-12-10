@@ -136,6 +136,43 @@ final class MarketDataSyncServiceTests: XCTestCase {
         XCTAssertEqual(provider.requestedRanges[0].end, originalStart)
     }
 
+
+    func testLaterDisjointRangeFetchesInterveningCoverageGap() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let provider = StubMarketDataProvider(points: [])
+        let service = MarketDataSyncService()
+        let originalStart = utcDate(year: 2026, month: 1, day: 1)
+        let originalEnd = utcDate(year: 2026, month: 12, day: 1)
+        let laterStart = utcDate(year: 2026, month: 12, day: 20)
+        let laterEnd = utcDate(year: 2027, month: 1, day: 15)
+
+        _ = try await service.synchronise(
+            stock: stock,
+            from: originalStart,
+            through: originalEnd,
+            using: provider,
+            in: context
+        )
+        provider.requestedRanges.removeAll()
+
+        _ = try await service.synchronise(
+            stock: stock,
+            from: laterStart,
+            through: laterEnd,
+            using: provider,
+            in: context
+        )
+
+        XCTAssertEqual(provider.requestedRanges.count, 1)
+        XCTAssertEqual(
+            provider.requestedRanges[0].start,
+            utcDate(year: 2026, month: 11, day: 24)
+        )
+        XCTAssertEqual(provider.requestedRanges[0].end, laterEnd)
+    }
+
     private func makeStock(in context: NSManagedObjectContext) -> Stock {
         Stock(
             context: context,
