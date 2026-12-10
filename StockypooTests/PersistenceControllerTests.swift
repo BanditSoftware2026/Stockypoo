@@ -138,4 +138,36 @@ final class PersistenceControllerTests: XCTestCase {
         XCTAssertTrue(current.isActive)
     }
 
+    func testStockCanBeCreatedSavedAndFetchedWithWatchlistState() throws {
+
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+
+        let stock = Stock(
+            context: context,
+            symbol: "VOD",
+            companyName: "Vodafone Group",
+            exchangeCode: "LSE",
+            countryCode: "GB",
+            currencyCode: "GBP",
+            assetType: .stock,
+            isWatchlisted: true
+        )
+
+        try persistence.save()
+
+        let request = NSFetchRequest<Stock>(entityName: "Stock")
+        request.predicate = NSPredicate(format: "symbol == %@", "VOD")
+        let fetched = try XCTUnwrap(context.fetch(request).first)
+
+        XCTAssertEqual(fetched.companyName, "Vodafone Group")
+        XCTAssertEqual(fetched.exchangeCode, "LSE")
+        XCTAssertEqual(fetched.countryCode, "GB")
+        XCTAssertEqual(fetched.currencyCode, "GBP")
+        XCTAssertEqual(fetched.assetType, .stock)
+        XCTAssertTrue(fetched.isWatchlisted)
+        XCTAssertEqual(stock.objectID, fetched.objectID)
+    }
+
+
 }
