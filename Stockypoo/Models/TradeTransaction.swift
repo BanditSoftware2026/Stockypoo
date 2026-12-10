@@ -1,29 +1,13 @@
 import Foundation
 import CoreData
 
-@objc(TradeTransaction)
-final class TradeTransaction: NSManagedObject {
-
-    @NSManaged var id: UUID
-    @NSManaged var portfolioID: UUID
-    @NSManaged var stockID: UUID
-    @NSManaged var tradeTypeRawValue: String
-    @NSManaged var quantity: NSDecimalNumber
-    @NSManaged var pricePerShare: NSDecimalNumber
-    @NSManaged var tradeCurrencyCode: String
-    @NSManaged var exchangeRateToGBP: NSDecimalNumber
-    @NSManaged var grossValueGBP: NSDecimalNumber
-    @NSManaged var banditFeeGBP: NSDecimalNumber
-    // Negative for a buy; positive for a sell. Includes the Bandit Bank fee.
-    @NSManaged var cashChangeGBP: NSDecimalNumber
-    @NSManaged var statusRawValue: String
-    @NSManaged var executedAt: Date
-    @NSManaged var marketPriceAsOf: Date
+// Core Data generates the TradeTransaction NSManagedObject subclass.
+extension TradeTransaction {
 
     convenience init(
         context: NSManagedObjectContext,
-        portfolioID: UUID,
-        stockID: UUID,
+        portfolio: Portfolio,
+        stock: Stock,
         tradeType: TradeType,
         quantity: Decimal,
         pricePerShare: Decimal,
@@ -37,10 +21,10 @@ final class TradeTransaction: NSManagedObject {
 
         let grossValueGBP = quantity * pricePerShare * exchangeRateToGBP
 
-        self.id = UUID()
-        self.portfolioID = portfolioID
-        self.stockID = stockID
-        self.tradeTypeRawValue = tradeType.rawValue
+        id = UUID()
+        self.portfolio = portfolio
+        self.stock = stock
+        tradeTypeRawValue = tradeType.rawValue
         self.quantity = NSDecimalNumber(decimal: quantity)
         self.pricePerShare = NSDecimalNumber(decimal: pricePerShare)
         self.tradeCurrencyCode = tradeCurrencyCode
@@ -52,8 +36,8 @@ final class TradeTransaction: NSManagedObject {
             ? -(grossValueGBP + banditFeeGBP)
             : grossValueGBP - banditFeeGBP
 
-        self.cashChangeGBP = NSDecimalNumber(decimal: cashChange)
-        self.statusRawValue = TransactionStatus.completed.rawValue
+        cashChangeGBP = NSDecimalNumber(decimal: cashChange)
+        statusRawValue = TransactionStatus.completed.rawValue
         self.executedAt = executedAt
         self.marketPriceAsOf = marketPriceAsOf
     }
