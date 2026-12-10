@@ -1,40 +1,273 @@
 import SwiftUI
-
-
-import SwiftUI
+import CoreData
 
 struct ContentView: View {
+
+    @FetchRequest(
+        sortDescriptors: [
+            NSSortDescriptor(key: "createdAt", ascending: false)
+        ],
+        animation: .default
+    )
+    private var portfolios: FetchedResults<Portfolio>
+
+    @State private var showingCreatePortfolio = false
+
     var body: some View {
         NavigationView {
-            VStack(spacing: 16) {
-                Image(systemName: "chart.line.uptrend.xyaxis")
-                    .font(.system(size: 48))
-                    .foregroundColor(.blue)
-
-                Text("Welcome to Stockypoo")
-                    .font(.title2)
-                    .fontWeight(.semibold)
-
-                Text("Your investment simulator is ready to be built.")
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-
-                Text("Create your first portfolio in the next development step.")
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 8)
+            Group {
+                if portfolios.isEmpty {
+                    emptyState
+                } else {
+                    portfolioList
+                }
             }
-            .padding()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .navigationTitle("Stockypoo")
+            .navigationTitle("Portfolios")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        showingCreatePortfolio = true
+                    } label: {
+                        Label("New Portfolio", systemImage: "plus")
+                    }
+                    .accessibilityHint("Create a new investment portfolio")
+                }
+            }
+            .sheet(isPresented: $showingCreatePortfolio) {
+                NavigationView {
+                    NewPortfolioView()
+                }
+            }
         }
         .navigationViewStyle(.stack)
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "chart.line.uptrend.xyaxis")
+                .font(.system(size: 54))
+                .foregroundColor(.accentColor)
+
+            Text("Your portfolios")
+                .font(.title2)
+                .fontWeight(.semibold)
+
+            Text("Create your first portfolio and give it some starting capital. You can then use it to simulate buying and selling investments.")
+                .multilineTextAlignment(.center)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button {
+                showingCreatePortfolio = true
+            } label: {
+                Label("Create Portfolio", systemImage: "plus")
+                    .font(.headline)
+                    .frame(maxWidth: 280)
+            }
+            .buttonStyle(.borderedProminent)
+            .padding(.top, 6)
+        }
+        .padding(28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var portfolioList: some View {
+        List {
+            Section {
+                ForEach(portfolios, id: \.objectID) { portfolio in
+                    PortfolioRow(portfolio: portfolio)
+                }
+            } header: {
+                Text("Your portfolios")
+            }
+        }
+        .listStyle(.insetGrouped)
+    }
+}
+
+private struct PortfolioRow: View {
+
+    let portfolio: Portfolio
+
+    private var currencyCode: String {
+        portfolio.baseCurrencyCode ?? "GBP"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(portfolio.name ?? "Untitled Portfolio")
+                    .font(.headline)
+
+                Spacer()
+
+                if portfolio.isActive {
+                    Text("ACTIVE")
+                        .font(.caption2)
+                        .fontWeight(.bold)
+                        .foregroundColor(.green)
+                }
+            }
+
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Available cash")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+
+                    Text(
+                        portfolio.availableCashGBP,
+                        format: .currency(code: currencyCode)
+                    )
+                    .font(.title3)
+                    .fontWeight(.semibold)
+                    .monospacedDigit()
+                }
+
+                Spacer()
+
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text("Starting capital")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+
+                    Text(
+                        (portfolio.startingCapitalGBP ?? .zero).decimalValue,
+                        format: .currency(code: currencyCode)
+                    )
+                    .font(.subheadline)
+                    .monospacedDigit()
+                }
+            }
+
+            if let notes = portfolio.notes, !notes.isEmpty {
+                Text(notes)
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                    .lineLimit(2)
+            }
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct NewPortfolioView: View {
+
+    @Environment(\.managedObjectContext) private var context
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var name = ""
+    @State private var notes = ""
+    @State private var startingCapitalText = "100000"
+    @State private var showingAlert = false
+    @State private var alertMessage = ""
+
+    private var trimmedName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Portfolio name", text: $name)
+                    .textInputAutocapitalization(.words)
+
+                TextField("Notes (optional)", text: $notes, axis: .vertical)
+                    .lineLimit(2...4)
+            } header: {
+                Text("Portfolio details")
+            }
+
+            Section {
+                HStack {
+                    Text("£")
+                        .foregroundColor(.secondary)
+
+                    TextField("Starting capital", text: $startingCapitalText)
+                        .keyboardType(.decimalPad)
+                }
+
+                Text("Your portfolio will start with this amount of simulated cash. No real money is involved.")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+            } header: {
+                Text("Starting capital")
+            }
+
+            Section {
+                HStack {
+                    Text("Base currency")
+                    Spacer()
+                    Text("GBP (£)")
+                        .foregroundColor(.secondary)
+                }
+            }
+        }
+        .navigationTitle("New Portfolio")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") {
+                    dismiss()
+                }
+            }
+
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Create") {
+                    createPortfolio()
+                }
+                .disabled(trimmedName.isEmpty)
+            }
+        }
+        .alert("Unable to create portfolio", isPresented: $showingAlert) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(alertMessage)
+        }
+    }
+
+    private func createPortfolio() {
+        let cleanedAmount = startingCapitalText
+            .replacingOccurrences(of: ",", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        guard
+            let startingCapital = Decimal(
+                string: cleanedAmount,
+                locale: Locale(identifier: "en_GB")
+            ),
+            startingCapital > .zero
+        else {
+            alertMessage = "Enter a valid starting amount greater than zero."
+            showingAlert = true
+            return
+        }
+
+        let portfolio = Portfolio(
+            context: context,
+            name: trimmedName,
+            notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
+            startingCapitalGBP: startingCapital
+        )
+
+        do {
+            try context.save()
+            dismiss()
+        } catch {
+            context.delete(portfolio)
+            alertMessage = error.localizedDescription
+            showingAlert = true
+        }
     }
 }
 
 struct ContentView_Previews: PreviewProvider {
     static var previews: some View {
         ContentView()
+            .environment(
+                \.managedObjectContext,
+                PersistenceController.shared.container.viewContext
+            )
     }
 }
