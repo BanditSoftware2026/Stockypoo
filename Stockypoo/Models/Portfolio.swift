@@ -29,5 +29,13 @@ extension Portfolio {
         (cashBalanceGBP ?? .zero).decimalValue
             - (taxReserveGBP ?? .zero).decimalValue
     }
-    
+
+    func makeActive(in context: NSManagedObjectContext) throws {
+        let request = NSFetchRequest<Portfolio>(entityName: "Portfolio")
+        let portfolios = try context.fetch(request)
+
+        for item in portfolios {
+            item.isActive = item.objectID == objectID
+        }
+    }
 }
