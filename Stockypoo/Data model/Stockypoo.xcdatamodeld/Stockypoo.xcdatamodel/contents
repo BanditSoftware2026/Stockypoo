@@ -36,7 +36,6 @@
         <attribute name="createdAt" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
         <attribute name="isActive" attributeType="Boolean" defaultValueString="YES"/>
-        <attribute name="isWatchlisted" attributeType="Boolean" defaultValueString="NO"/>
         <attribute name="isArchived" attributeType="Boolean" defaultValueString="NO"/>
         <attribute name="name" attributeType="String"/>
         <attribute name="notes" attributeType="String" defaultValueString=""/>
@@ -50,6 +49,7 @@
         <relationship name="tradeTransactions" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="TradeTransaction" inverseName="portfolio" inverseEntity="TradeTransaction"/>
     </entity>
     <entity name="Stock" representedClassName="Stock" syncable="YES" codeGenerationType="class">
+        <attribute name="isWatchlisted" attributeType="Boolean" defaultValueString="NO"/>
         <attribute name="assetTypeRawValue" attributeType="String" defaultValueString="stock"/>
         <attribute name="companyName" attributeType="String"/>
         <attribute name="countryCode" attributeType="String"/>
