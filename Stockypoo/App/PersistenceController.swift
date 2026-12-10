@@ -92,7 +92,7 @@ final class PersistenceController {
                 attribute("transactionID", .UUIDAttributeType),
                 attribute("portfolioID", .UUIDAttributeType),
                 attribute("transactionValueGBP", .decimalAttributeType, defaultValue: NSDecimalNumber.zero),
-                attribute("feeRate", .decimalAttributeType, defaultValue: NSDecimalNumber(string: "0.005")!),
+                attribute("feeRate", .decimalAttributeType, defaultValue: NSDecimalNumber(string: "0.005")),
                 attribute("feeAmountGBP", .decimalAttributeType, defaultValue: NSDecimalNumber.zero),
                 attribute("createdAt", .dateAttributeType)
             ]),
