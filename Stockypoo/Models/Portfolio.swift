@@ -1,18 +1,9 @@
 import Foundation
 import CoreData
 
-@objc(Portfolio)
-final class Portfolio: NSManagedObject {
-
-    @NSManaged var id: UUID
-    @NSManaged var name: String
-    @NSManaged var notes: String
-    @NSManaged var createdAt: Date
-    @NSManaged var startingCapitalGBP: NSDecimalNumber
-    @NSManaged var cashBalanceGBP: NSDecimalNumber
-    @NSManaged var taxReserveGBP: NSDecimalNumber
-    @NSManaged var baseCurrencyCode: String
-    @NSManaged var isActive: Bool
+// Core Data generates the Portfolio NSManagedObject subclass from
+// Stockypoo.xcdatamodeld. This extension contains app-specific behaviour.
+extension Portfolio {
 
     convenience init(
         context: NSManagedObjectContext,
@@ -21,15 +12,15 @@ final class Portfolio: NSManagedObject {
         startingCapitalGBP: Decimal = 100_000
     ) {
         self.init(context: context)
-        self.id = UUID()
+        id = UUID()
         self.name = name
         self.notes = notes
-        self.createdAt = Date()
+        createdAt = Date()
         self.startingCapitalGBP = NSDecimalNumber(decimal: startingCapitalGBP)
-        self.cashBalanceGBP = NSDecimalNumber(decimal: startingCapitalGBP)
-        self.taxReserveGBP = NSDecimalNumber.zero
-        self.baseCurrencyCode = "GBP"
-        self.isActive = true
+        cashBalanceGBP = NSDecimalNumber(decimal: startingCapitalGBP)
+        taxReserveGBP = NSDecimalNumber.zero
+        baseCurrencyCode = "GBP"
+        isActive = true
     }
 
     var availableCashGBP: Decimal {
