@@ -2,17 +2,9 @@ import Foundation
 import CoreData
 
 /// Managed-object class for a simulated dividend payment.
+/// Core Data generates the @NSManaged properties for this class.
 @objc(DividendRecord)
 class DividendRecord: NSManagedObject {
-    @NSManaged var id: UUID?
-    @NSManaged var sharesHeld: NSDecimalNumber?
-    @NSManaged var grossAmountGBP: NSDecimalNumber?
-    @NSManaged var withholdingTaxGBP: NSDecimalNumber?
-    @NSManaged var estimatedDividendTaxGBP: NSDecimalNumber?
-    @NSManaged var netAmountGBP: NSDecimalNumber?
-    @NSManaged var paymentDate: Date?
-    @NSManaged var portfolio: Portfolio?
-    @NSManaged var stock: Stock?
 }
 
 extension DividendRecord {
