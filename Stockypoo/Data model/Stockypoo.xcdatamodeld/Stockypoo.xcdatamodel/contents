@@ -64,6 +64,7 @@
         <relationship name="tradeTransactions" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="TradeTransaction" inverseName="stock" inverseEntity="TradeTransaction"/>
         <relationship name="dailyPriceBars" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="DailyPriceBar" inverseName="stock" inverseEntity="DailyPriceBar"/>
         <relationship name="marketDividendEvents" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="MarketDividendEvent" inverseName="stock" inverseEntity="MarketDividendEvent"/>
+        <relationship name="marketDataSyncStates" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="MarketDataSyncState" inverseName="stock" inverseEntity="MarketDataSyncState"/>
     </entity>
     <entity name="DailyPriceBar" representedClassName="DailyPriceBar" syncable="YES" codeGenerationType="class">
         <attribute name="adjustedClosePrice" optional="YES" attributeType="Decimal"/>
@@ -128,5 +129,13 @@
         <relationship name="portfolio" maxCount="1" deletionRule="Nullify" destinationEntity="Portfolio" inverseName="tradeTransactions" inverseEntity="Portfolio"/>
         <relationship name="stock" maxCount="1" deletionRule="Nullify" destinationEntity="Stock" inverseName="tradeTransactions" inverseEntity="Stock"/>
         <relationship name="taxTransactions" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="TaxTransaction" inverseName="relatedTransaction" inverseEntity="TaxTransaction"/>
+    </entity>
+    <entity name="MarketDataSyncState" representedClassName="MarketDataSyncState" syncable="YES" codeGenerationType="class">
+        <attribute name="coveredFromDate" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="coveredThroughDate" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="lastSyncedAt" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="providerIdentifier" attributeType="String"/>
+        <relationship name="stock" maxCount="1" deletionRule="Nullify" destinationEntity="Stock" inverseName="marketDataSyncStates" inverseEntity="Stock"/>
     </entity>
 </model>

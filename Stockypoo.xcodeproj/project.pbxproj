@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A60000000000000000000001 /* MarketDataSyncState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000002 /* MarketDataSyncState.swift */; };
+		A60000000000000000000003 /* MarketDataSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000004 /* MarketDataSyncService.swift */; };
+		A60000000000000000000005 /* MarketDataSyncServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000006 /* MarketDataSyncServiceTests.swift */; };
 		A50000000000000000000001 /* MarketDataImportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50000000000000000000002 /* MarketDataImportService.swift */; };
 		A50000000000000000000003 /* MarketDataImportServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50000000000000000000004 /* MarketDataImportServiceTests.swift */; };
 		A40000000000000000000001 /* MarketDataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = A40000000000000000000002 /* MarketDataProvider.swift */; };
@@ -42,6 +45,9 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A60000000000000000000002 /* MarketDataSyncState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataSyncState.swift; sourceTree = "<group>"; };
+		A60000000000000000000004 /* MarketDataSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataSyncService.swift; sourceTree = "<group>"; };
+		A60000000000000000000006 /* MarketDataSyncServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataSyncServiceTests.swift; sourceTree = "<group>"; };
 		A50000000000000000000002 /* MarketDataImportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataImportService.swift; sourceTree = "<group>"; };
 		A50000000000000000000004 /* MarketDataImportServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataImportServiceTests.swift; sourceTree = "<group>"; };
 		A40000000000000000000002 /* MarketDataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataProvider.swift; sourceTree = "<group>"; };
@@ -148,6 +154,8 @@
 				A30000000000000000000002 /* MarketDataModels.swift */,
 				A40000000000000000000002 /* MarketDataProvider.swift */,
 				A50000000000000000000002 /* MarketDataImportService.swift */,
+				A60000000000000000000002 /* MarketDataSyncState.swift */,
+				A60000000000000000000004 /* MarketDataSyncService.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -176,6 +184,7 @@
 				95E0FEED30CAE6CF00F7251E /* StockypooTests.swift */,
 				95E0FEF430CAE74500F7251E /* PersistenceControllerTests.swift */,
 				A50000000000000000000004 /* MarketDataImportServiceTests.swift */,
+				A60000000000000000000006 /* MarketDataSyncServiceTests.swift */,
 			);
 			path = StockypooTests;
 			sourceTree = "<group>";
@@ -297,6 +306,8 @@
 				A30000000000000000000001 /* MarketDataModels.swift in Sources */,
 				A40000000000000000000001 /* MarketDataProvider.swift in Sources */,
 				A50000000000000000000001 /* MarketDataImportService.swift in Sources */,
+				A60000000000000000000001 /* MarketDataSyncState.swift in Sources */,
+				A60000000000000000000003 /* MarketDataSyncService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -306,6 +317,7 @@
 			files = (
 				95E0FEF530CAE74500F7251E /* PersistenceControllerTests.swift in Sources */,
 				A50000000000000000000003 /* MarketDataImportServiceTests.swift in Sources */,
+				A60000000000000000000005 /* MarketDataSyncServiceTests.swift in Sources */,
 				95E0FEEE30CAE6CF00F7251E /* StockypooTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
