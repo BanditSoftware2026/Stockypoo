@@ -12,6 +12,7 @@ struct PortfolioDetailView: View {
     @State private var showingError = false
     @State private var errorMessage = ""
     @State private var showingEditPortfolio = false
+    @State private var showingArchiveConfirmation = false
 
     private let currencyCode: String
 
@@ -81,15 +82,39 @@ struct PortfolioDetailView: View {
                 }
             }
             ToolbarItem(placement: .navigationBarTrailing) {
-                if !portfolio.isActive {
+                if !portfolio.isArchived && !portfolio.isActive {
                     Button("Make Active") {
                         makeActive()
                     }
-                } else {
+                } else if portfolio.isActive {
                     Label("Active", systemImage: "checkmark.circle.fill")
                         .font(.caption)
                         .foregroundColor(.green)
+                } else {
+                    Label("Archived", systemImage: "archivebox")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                 }
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Menu {
+                    if portfolio.isArchived {
+                        Button {
+                            restorePortfolio()
+                        } label: {
+                            Label("Restore Portfolio", systemImage: "tray.and.arrow.up")
+                        }
+                    } else {
+                        Button(role: .destructive) {
+                            showingArchiveConfirmation = true
+                        } label: {
+                            Label("Archive Portfolio", systemImage: "archivebox")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel("Portfolio actions")
             }
         }
         .sheet(isPresented: $showingEditPortfolio) {
@@ -99,7 +124,19 @@ struct PortfolioDetailView: View {
             }
             .navigationViewStyle(.stack)
         }
-        .alert("Unable to change active portfolio", isPresented: $showingError) {
+        .confirmationDialog(
+            "Archive this portfolio?",
+            isPresented: $showingArchiveConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Archive Portfolio", role: .destructive) {
+                archivePortfolio()
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("Its holdings, trades, tax records and Bandit Bank entries will be kept. The portfolio will no longer be available for new activity.")
+        }
+        .alert("Unable to update portfolio", isPresented: $showingError) {
             Button("OK", role: .cancel) { }
         } message: {
             Text(errorMessage)
@@ -119,7 +156,16 @@ struct PortfolioDetailView: View {
 
                 Spacer()
 
-                if portfolio.isActive {
+                if portfolio.isArchived {
+                    Text("ARCHIVED")
+                        .font(.caption2)
+                        .fontWeight(.bold)
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color.secondary.opacity(0.12))
+                        .clipShape(Capsule())
+                } else if portfolio.isActive {
                     Text("ACTIVE")
                         .font(.caption2)
                         .fontWeight(.bold)
@@ -312,6 +358,28 @@ struct PortfolioDetailView: View {
     private func makeActive() {
         do {
             try portfolio.makeActive(in: context)
+            try context.save()
+        } catch {
+            context.rollback()
+            errorMessage = error.localizedDescription
+            showingError = true
+        }
+    }
+
+    private func archivePortfolio() {
+        do {
+            try portfolio.archive(in: context)
+            try context.save()
+        } catch {
+            context.rollback()
+            errorMessage = error.localizedDescription
+            showingError = true
+        }
+    }
+
+    private func restorePortfolio() {
+        portfolio.restoreFromArchive()
+        do {
             try context.save()
         } catch {
             context.rollback()
