@@ -215,7 +215,7 @@ struct MarketDataSyncService {
         // Extend forwards, re-fetching a short overlap so providers can correct
         // recently published bars. If the requested start is beyond current
         // coverage, begin at the overlap to fill the gap between the two ranges.
-        if requestedEndDate >= coverage.through {
+        if requestedEndDate > coverage.through {
             let overlapStart = utcCalendar.date(
                 byAdding: .day,
                 value: -correctionLookbackDays,
