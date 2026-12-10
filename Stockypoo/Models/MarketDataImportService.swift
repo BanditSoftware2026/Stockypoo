@@ -189,11 +189,11 @@ struct MarketDataImportService {
                   point.highPrice >= point.lowPrice,
                   point.lowPrice <= point.openPrice,
                   point.lowPrice <= point.closePrice else {
-                throw MarketDataImportError.inconsistentOHLC(point.tradingDate)
+                throw MarketDataImportError.inconsistentOHLC(date: point.tradingDate)
             }
 
             guard point.volume >= 0 else {
-                throw MarketDataImportError.negativeVolume(point.tradingDate)
+                throw MarketDataImportError.negativeVolume(date: point.tradingDate)
             }
         }
     }
