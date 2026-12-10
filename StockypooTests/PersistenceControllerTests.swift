@@ -78,4 +78,64 @@ final class PersistenceControllerTests: XCTestCase {
         XCTAssertTrue(second.isActive)
         XCTAssertFalse(third.isActive)
     }
+    func testArchivingActivePortfolioActivatesMostRecentlyCreatedAvailablePortfolio() throws {
+
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+
+        let first = Portfolio(context: context, name: "First Portfolio")
+        first.createdAt = Calendar.current.date(from: DateComponents(year: 2026, month: 1, day: 1))
+
+        let active = Portfolio(context: context, name: "Active Portfolio")
+        active.createdAt = Calendar.current.date(from: DateComponents(year: 2026, month: 2, day: 1))
+
+        let next = Portfolio(context: context, name: "Next Portfolio")
+        next.createdAt = Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: 1))
+
+        try active.makeActive(in: context)
+        try active.archive(in: context)
+        try persistence.save()
+
+        XCTAssertTrue(active.isArchived)
+        XCTAssertFalse(active.isActive)
+        XCTAssertFalse(first.isActive)
+        XCTAssertFalse(first.isArchived)
+        XCTAssertTrue(next.isActive)
+        XCTAssertFalse(next.isArchived)
+    }
+
+    func testRestoringPortfolioDoesNotAutomaticallyMakeItActive() throws {
+
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+
+        let archived = Portfolio(context: context, name: "Archived Portfolio")
+        let current = Portfolio(context: context, name: "Current Portfolio")
+
+        try archived.archive(in: context)
+        archived.restoreFromArchive()
+        try persistence.save()
+
+        XCTAssertFalse(archived.isArchived)
+        XCTAssertFalse(archived.isActive)
+        XCTAssertTrue(current.isActive)
+    }
+
+    func testArchivedPortfolioCannotBeMadeActive() throws {
+
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+
+        let archived = Portfolio(context: context, name: "Archived Portfolio")
+        let current = Portfolio(context: context, name: "Current Portfolio")
+
+        try archived.archive(in: context)
+        try archived.makeActive(in: context)
+        try persistence.save()
+
+        XCTAssertTrue(archived.isArchived)
+        XCTAssertFalse(archived.isActive)
+        XCTAssertTrue(current.isActive)
+    }
+
 }
