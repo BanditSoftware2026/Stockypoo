@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A40000000000000000000001 /* MarketDataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = A40000000000000000000002 /* MarketDataProvider.swift */; };
 		A30000000000000000000001 /* MarketDataModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000002 /* MarketDataModels.swift */; };
 		A20000000000000000000001 /* StockCatalogueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* StockCatalogueView.swift */; };
 		95BD43F230CAB82600C6662A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 95BD43F130CAB82600C6662A /* Assets.xcassets */; };
@@ -39,6 +40,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A40000000000000000000002 /* MarketDataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataProvider.swift; sourceTree = "<group>"; };
 		A30000000000000000000002 /* MarketDataModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataModels.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* StockCatalogueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockCatalogueView.swift; sourceTree = "<group>"; };
 		95BD43EA30CAB82500C6662A /* Stockypoo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Stockypoo.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -140,6 +142,7 @@
 				95BD440730CAB86700C6662A /* DividendRecord.swift */,
 				95BD440830CAB86700C6662A /* TaxTransaction.swift */,
 				A30000000000000000000002 /* MarketDataModels.swift */,
+				A40000000000000000000002 /* MarketDataProvider.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -286,6 +289,7 @@
 				95BD440D30CAB86700C6662A /* InvestmentTypes.swift in Sources */,
 				95BD440F30CAB86700C6662A /* DividendRecord.swift in Sources */,
 				A30000000000000000000001 /* MarketDataModels.swift in Sources */,
+				A40000000000000000000001 /* MarketDataProvider.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
