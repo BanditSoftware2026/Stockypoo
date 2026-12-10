@@ -141,23 +141,41 @@ private struct StockDetailView: View {
 
     init(stock: Stock) {
         self.stock = stock
-        _priceBars = FetchRequest(
-            sortDescriptors: [NSSortDescriptor(key: "tradingDate", ascending: false)],
-            predicate: NSPredicate(format: "stock == %@", stock),
-            fetchLimit: 30
-        )
-        _dividendEvents = FetchRequest(
-            sortDescriptors: [NSSortDescriptor(key: "exDate", ascending: false)],
-            predicate: NSPredicate(format: "stock == %@", stock),
-            fetchLimit: 10
-        )
+        let priceRequest = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+        priceRequest.sortDescriptors = [
+            NSSortDescriptor(key: "tradingDate", ascending: false)
+        ]
+        priceRequest.predicate = NSPredicate(format: "stock == %@", stock)
+        priceRequest.fetchLimit = 30
+        _priceBars = FetchRequest(fetchRequest: priceRequest)
+
+        let dividendRequest = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        dividendRequest.sortDescriptors = [
+            NSSortDescriptor(key: "exDate", ascending: false)
+        ]
+        dividendRequest.predicate = NSPredicate(format: "stock == %@", stock)
+        dividendRequest.fetchLimit = 10
+        _dividendEvents = FetchRequest(fetchRequest: dividendRequest)
         _holdings = FetchRequest(
             sortDescriptors: [NSSortDescriptor(key: "updatedAt", ascending: false)],
             predicate: NSPredicate(format: "stock == %@ AND quantity > 0", stock)
         )
     }
 
-    private var latestPrice: DailyPriceBar? { priceBars.first }
+    private var latestPrice: DailyPriceBar? {
+        priceBars.first
+    }
+
+    private var latestPriceText: String {
+        let amount = latestPrice?.closePrice?.decimalValue ?? Decimal.zero
+        let currency = latestPrice?.currencyCode ?? stock.currencyCode ?? "GBP"
+        return amount.formatted(.currency(code: currency))
+    }
+
+    private var latestPriceDateText: String {
+        let date = latestPrice?.tradingDate ?? Date()
+        return date.formatted(date: .abbreviated, time: .omitted)
+    }
 
     var body: some View {
         Form {
@@ -173,11 +191,9 @@ private struct StockDetailView: View {
             Section("Market price") {
                 if let latestPrice = latestPrice {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text((latestPrice.closePrice ?? .zero).decimalValue.formatted(
-                            .currency(code: latestPrice.currencyCode ?? stock.currencyCode ?? "GBP")
-                        ))
-                        .font(.title2.bold())
-                        Text("Closing price · \((latestPrice.tradingDate ?? Date()).formatted(date: .abbreviated, time: .omitted))")
+                        Text(latestPriceText)
+                            .font(.title2.bold())
+                        Text("Closing price · \(latestPriceDateText)")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
