@@ -50,4 +50,32 @@ final class PersistenceControllerTests: XCTestCase {
         XCTAssertEqual(fetched.baseCurrencyCode, "GBP")
         XCTAssertEqual(fetched.startDate, expectedStartDate)
     }
+
+    func testMakingPortfolioActiveDeactivatesOtherPortfolios() throws {
+
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+
+        let first = Portfolio(
+            context: context,
+            name: "First Portfolio"
+        )
+
+        let second = Portfolio(
+            context: context,
+            name: "Second Portfolio"
+        )
+
+        let third = Portfolio(
+            context: context,
+            name: "Third Portfolio"
+        )
+
+        try second.makeActive(in: context)
+        try persistence.save()
+
+        XCTAssertFalse(first.isActive)
+        XCTAssertTrue(second.isActive)
+        XCTAssertFalse(third.isActive)
+    }
 }
