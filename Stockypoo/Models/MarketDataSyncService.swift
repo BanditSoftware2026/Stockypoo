@@ -162,19 +162,21 @@ struct MarketDataSyncService {
                 requestedEndDate
             )
 
-            if let state = state {
-                state.coveredFromDate = coveredFrom
-                state.coveredThroughDate = coveredThrough
-                state.lastSyncedAt = fetchedAt
-            } else {
-                _ = MarketDataSyncState(
-                    context: context,
-                    stock: storedStock,
-                    providerIdentifier: providerIdentifier,
-                    coveredFromDate: coveredFrom,
-                    coveredThroughDate: coveredThrough,
-                    lastSyncedAt: fetchedAt
-                )
+            if !ranges.isEmpty {
+                if let state = state {
+                    state.coveredFromDate = coveredFrom
+                    state.coveredThroughDate = coveredThrough
+                    state.lastSyncedAt = fetchedAt
+                } else {
+                    _ = MarketDataSyncState(
+                        context: context,
+                        stock: storedStock,
+                        providerIdentifier: providerIdentifier,
+                        coveredFromDate: coveredFrom,
+                        coveredThroughDate: coveredThrough,
+                        lastSyncedAt: fetchedAt
+                    )
+                }
             }
 
             return MarketDataSyncSummary(
