@@ -170,4 +170,76 @@ final class PersistenceControllerTests: XCTestCase {
     }
 
 
+    func testMarketDataRecordsCanBeCreatedSavedAndFetched() throws {
+
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+
+        let stock = Stock(
+            context: context,
+            symbol: "VOD",
+            companyName: "Vodafone Group",
+            exchangeCode: "LSE",
+            countryCode: "GB",
+            currencyCode: "GBP"
+        )
+
+        let tradingDate = Calendar.current.date(
+            from: DateComponents(year: 2026, month: 12, day: 9)
+        )!
+
+        _ = DailyPriceBar(
+            context: context,
+            stock: stock,
+            tradingDate: tradingDate,
+            openPrice: Decimal(string: "70.10")!,
+            highPrice: Decimal(string: "71.20")!,
+            lowPrice: Decimal(string: "69.80")!,
+            closePrice: Decimal(string: "70.95")!,
+            adjustedClosePrice: Decimal(string: "70.90"),
+            volume: 1_250_000,
+            currencyCode: "GBP",
+            sourceIdentifier: "test-provider"
+        )
+
+        _ = MarketDividendEvent(
+            context: context,
+            stock: stock,
+            exDate: tradingDate,
+            amountPerShare: Decimal(string: "0.045")!,
+            currencyCode: "GBP",
+            paymentDate: tradingDate,
+            sourceIdentifier: "test-provider"
+        )
+
+        _ = ExchangeRate(
+            context: context,
+            rateDate: tradingDate,
+            baseCurrencyCode: "USD",
+            quoteCurrencyCode: "GBP",
+            rate: Decimal(string: "0.79")!,
+            sourceIdentifier: "test-fx"
+        )
+
+        try persistence.save()
+
+        let priceRequest = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+        let savedPrice = try XCTUnwrap(context.fetch(priceRequest).first)
+        XCTAssertEqual(savedPrice.stock?.symbol, "VOD")
+        XCTAssertEqual(savedPrice.closePrice?.decimalValue, Decimal(string: "70.95"))
+        XCTAssertEqual(savedPrice.volume, 1_250_000)
+        XCTAssertEqual(savedPrice.currencyCode, "GBP")
+
+        let dividendRequest = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let savedDividend = try XCTUnwrap(context.fetch(dividendRequest).first)
+        XCTAssertEqual(savedDividend.stock?.symbol, "VOD")
+        XCTAssertEqual(savedDividend.amountPerShare?.decimalValue, Decimal(string: "0.045"))
+
+        let rateRequest = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
+        let savedRate = try XCTUnwrap(context.fetch(rateRequest).first)
+        XCTAssertEqual(savedRate.baseCurrencyCode, "USD")
+        XCTAssertEqual(savedRate.quoteCurrencyCode, "GBP")
+        XCTAssertEqual(savedRate.rate?.decimalValue, Decimal(string: "0.79"))
+    }
+
 }

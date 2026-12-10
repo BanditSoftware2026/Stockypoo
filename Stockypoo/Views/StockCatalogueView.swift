@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreData
+import Charts
 
 struct StockCatalogueView: View {
     @Environment(\.managedObjectContext) private var context
@@ -134,23 +135,56 @@ private struct StockDetailView: View {
     @State private var showingError = false
     @State private var errorMessage = ""
 
+    @FetchRequest private var priceBars: FetchedResults<DailyPriceBar>
+    @FetchRequest private var dividendEvents: FetchedResults<MarketDividendEvent>
+    @FetchRequest private var holdings: FetchedResults<Holding>
+
+    init(stock: Stock) {
+        self.stock = stock
+        let priceRequest = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+        priceRequest.sortDescriptors = [
+            NSSortDescriptor(key: "tradingDate", ascending: false)
+        ]
+        priceRequest.predicate = NSPredicate(format: "stock == %@", stock)
+        priceRequest.fetchLimit = 30
+        _priceBars = FetchRequest(fetchRequest: priceRequest)
+
+        let dividendRequest = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        dividendRequest.sortDescriptors = [
+            NSSortDescriptor(key: "exDate", ascending: false)
+        ]
+        dividendRequest.predicate = NSPredicate(format: "stock == %@", stock)
+        dividendRequest.fetchLimit = 10
+        _dividendEvents = FetchRequest(fetchRequest: dividendRequest)
+        _holdings = FetchRequest(
+            sortDescriptors: [NSSortDescriptor(key: "updatedAt", ascending: false)],
+            predicate: NSPredicate(format: "stock == %@ AND quantity > 0", stock)
+        )
+    }
+
+    private var latestPrice: DailyPriceBar? {
+        priceBars.first
+    }
+
+    private var latestPriceText: String {
+        let amount = latestPrice?.closePrice?.decimalValue ?? Decimal.zero
+        let currency = latestPrice?.currencyCode ?? stock.currencyCode ?? "GBP"
+        return amount.formatted(.currency(code: currency))
+    }
+
+    private var latestPriceDateText: String {
+        let date = latestPrice?.tradingDate ?? Date()
+        return date.formatted(date: .abbreviated, time: .omitted)
+    }
+
     var body: some View {
         Form {
-            Section("Investment") {
-                LabeledContent("Company", value: stock.companyName ?? "—")
-                LabeledContent("Ticker", value: stock.symbol ?? "—")
-                LabeledContent("Asset type", value: stock.assetType.rawValue.uppercased())
-            }
-            Section("Market") {
-                LabeledContent("Exchange", value: stock.exchangeCode ?? "—")
-                LabeledContent("Country", value: stock.countryCode ?? "—")
-                LabeledContent("Trading currency", value: stock.currencyCode ?? "—")
-            }
-            Section {
-                Toggle("Add to watchlist", isOn: watchlistBinding)
-            } footer: {
-                Text("Watchlist investments are easy to find without adding them to a portfolio.")
-            }
+            investmentSection
+            marketPriceSection
+            priceHistorySection
+            dividendsSection
+            holdingsSection
+            watchlistSection
         }
         .navigationTitle(stock.symbol ?? "Investment")
         .navigationBarTitleDisplayMode(.inline)
@@ -158,6 +192,148 @@ private struct StockDetailView: View {
             Button("OK", role: .cancel) { }
         } message: {
             Text(errorMessage)
+        }
+    }
+
+    private var investmentSection: some View {
+        Section("Investment") {
+            LabeledContent("Company", value: stock.companyName ?? "—")
+            LabeledContent("Ticker", value: stock.symbol ?? "—")
+            LabeledContent("Asset type", value: stock.assetType.rawValue.uppercased())
+            LabeledContent("Exchange", value: stock.exchangeCode ?? "—")
+            LabeledContent("Country", value: stock.countryCode ?? "—")
+            LabeledContent("Trading currency", value: stock.currencyCode ?? "—")
+        }
+    }
+
+    private var marketPriceSection: some View {
+        Section("Market price") {
+            if let price = latestPrice {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(latestPriceText)
+                        .font(.title2.bold())
+                    Text("Closing price · \(latestPriceDateText)")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                if let source = price.sourceIdentifier, !source.isEmpty {
+                    LabeledContent("Data source", value: source)
+                }
+                if let fetchedAt = price.fetchedAt {
+                    LabeledContent(
+                        "Imported",
+                        value: fetchedAt.formatted(date: .abbreviated, time: .shortened)
+                    )
+                }
+            } else {
+                Label("No market prices imported yet", systemImage: "chart.line.downtrend.xyaxis")
+                    .foregroundColor(.secondary)
+                Text("Stockypoo will show the latest closing price here when a licensed market-data feed is connected.")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+            }
+        }
+    }
+
+    private var priceHistorySection: some View {
+        Section("Price history") {
+            if priceBars.isEmpty {
+                Text("Historical prices will appear here when market data becomes available.")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+            } else {
+                priceHistoryChart
+                Text("Showing the latest \(priceBars.count) available trading days.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+        }
+    }
+
+    private var priceHistoryChart: some View {
+        Chart(Array(priceBars.reversed()), id: \.objectID) { bar in
+            LineMark(
+                x: .value("Trading date", bar.tradingDate ?? Date()),
+                y: .value("Closing price", (bar.closePrice ?? .zero).doubleValue)
+            )
+        }
+        .frame(height: 190)
+        .accessibilityLabel(
+            "Closing price history for \(stock.companyName ?? stock.symbol ?? "investment")"
+        )
+    }
+
+    private var dividendsSection: some View {
+        Section("Market dividends") {
+            if dividendEvents.isEmpty {
+                Text("No market dividend events imported.")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+            } else {
+                ForEach(dividendEvents, id: \.objectID) { event in
+                    dividendEventRow(event)
+                }
+            }
+        }
+    }
+
+    private func dividendEventRow(_ event: MarketDividendEvent) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(dividendAmountText(for: event))
+                .font(.body.weight(.medium))
+            Text(dividendDateText(for: event))
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+    }
+
+    private func dividendAmountText(for event: MarketDividendEvent) -> String {
+        let amount = (event.amountPerShare ?? .zero).decimalValue
+        let currency = event.currencyCode ?? stock.currencyCode ?? "GBP"
+        return amount.formatted(.currency(code: currency)) + " per share"
+    }
+
+    private func dividendDateText(for event: MarketDividendEvent) -> String {
+        let date = event.exDate ?? Date()
+        return "Ex-dividend date · \(date.formatted(date: .abbreviated, time: .omitted))"
+    }
+
+    private var holdingsSection: some View {
+        Section("Your portfolios") {
+            if holdings.isEmpty {
+                Text("This investment is not currently held in any portfolio.")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+            } else {
+                ForEach(holdings, id: \.objectID) { holding in
+                    holdingRow(holding)
+                }
+            }
+        }
+    }
+
+    private func holdingRow(_ holding: Holding) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(holding.portfolio?.name ?? "Portfolio")
+                .font(.body.weight(.medium))
+            Text(holdingSummaryText(for: holding))
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+    }
+
+    private func holdingSummaryText(for holding: Holding) -> String {
+        let quantity = (holding.quantity ?? .zero).stringValue
+        let cost = (holding.totalCostBasisGBP ?? .zero).decimalValue
+        let formattedCost = cost.formatted(.currency(code: "GBP"))
+        return "\(quantity) shares/units · Cost basis \(formattedCost)"
+    }
+
+    private var watchlistSection: some View {
+        Section {
+            Toggle("Add to watchlist", isOn: watchlistBinding)
+        } footer: {
+            Text("Watchlist investments are easy to find without adding them to a portfolio.")
         }
     }
 

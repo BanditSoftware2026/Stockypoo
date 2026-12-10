@@ -62,6 +62,42 @@
         <relationship name="dividendRecords" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="DividendRecord" inverseName="stock" inverseEntity="DividendRecord"/>
         <relationship name="holdings" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="Holding" inverseName="stock" inverseEntity="Holding"/>
         <relationship name="tradeTransactions" optional="YES" toMany="YES" deletionRule="Nullify" destinationEntity="TradeTransaction" inverseName="stock" inverseEntity="TradeTransaction"/>
+        <relationship name="dailyPriceBars" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="DailyPriceBar" inverseName="stock" inverseEntity="DailyPriceBar"/>
+        <relationship name="marketDividendEvents" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="MarketDividendEvent" inverseName="stock" inverseEntity="MarketDividendEvent"/>
+    </entity>
+    <entity name="DailyPriceBar" representedClassName="DailyPriceBar" syncable="YES" codeGenerationType="class">
+        <attribute name="adjustedClosePrice" optional="YES" attributeType="Decimal"/>
+        <attribute name="closePrice" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="currencyCode" attributeType="String"/>
+        <attribute name="fetchedAt" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="highPrice" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="lowPrice" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="openPrice" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="sourceIdentifier" attributeType="String"/>
+        <attribute name="tradingDate" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="volume" attributeType="Integer 64" defaultValueString="0" usesScalarValueType="YES"/>
+        <relationship name="stock" maxCount="1" deletionRule="Nullify" destinationEntity="Stock" inverseName="dailyPriceBars" inverseEntity="Stock"/>
+    </entity>
+    <entity name="MarketDividendEvent" representedClassName="MarketDividendEvent" syncable="YES" codeGenerationType="class">
+        <attribute name="amountPerShare" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="currencyCode" attributeType="String"/>
+        <attribute name="eventTypeRawValue" attributeType="String" defaultValueString="cash"/>
+        <attribute name="exDate" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="paymentDate" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="recordDate" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="sourceIdentifier" attributeType="String"/>
+        <relationship name="stock" maxCount="1" deletionRule="Nullify" destinationEntity="Stock" inverseName="marketDividendEvents" inverseEntity="Stock"/>
+    </entity>
+    <entity name="ExchangeRate" representedClassName="ExchangeRate" syncable="YES" codeGenerationType="class">
+        <attribute name="baseCurrencyCode" attributeType="String"/>
+        <attribute name="fetchedAt" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="quoteCurrencyCode" attributeType="String"/>
+        <attribute name="rate" attributeType="Decimal" defaultValueString="1"/>
+        <attribute name="rateDate" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="sourceIdentifier" attributeType="String"/>
     </entity>
     <entity name="TaxTransaction" representedClassName="TaxTransaction" syncable="YES" codeGenerationType="class">
         <attribute name="createdAt" attributeType="Date" usesScalarValueType="NO"/>

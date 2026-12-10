@@ -1,0 +1,86 @@
+import Foundation
+import CoreData
+
+// Market data is kept separate from simulated portfolio transactions.
+// Provider-specific import code can create or update these records later.
+
+extension DailyPriceBar {
+    convenience init(
+        context: NSManagedObjectContext,
+        stock: Stock,
+        tradingDate: Date,
+        openPrice: Decimal,
+        highPrice: Decimal,
+        lowPrice: Decimal,
+        closePrice: Decimal,
+        adjustedClosePrice: Decimal? = nil,
+        volume: Int64 = 0,
+        currencyCode: String,
+        sourceIdentifier: String,
+        fetchedAt: Date = Date()
+    ) {
+        self.init(context: context)
+        id = UUID()
+        self.stock = stock
+        self.tradingDate = tradingDate
+        self.openPrice = NSDecimalNumber(decimal: openPrice)
+        self.highPrice = NSDecimalNumber(decimal: highPrice)
+        self.lowPrice = NSDecimalNumber(decimal: lowPrice)
+        self.closePrice = NSDecimalNumber(decimal: closePrice)
+        self.adjustedClosePrice = adjustedClosePrice.map {
+            NSDecimalNumber(decimal: $0)
+        }
+        self.volume = volume
+        self.currencyCode = currencyCode
+        self.sourceIdentifier = sourceIdentifier
+        self.fetchedAt = fetchedAt
+    }
+}
+
+extension MarketDividendEvent {
+    convenience init(
+        context: NSManagedObjectContext,
+        stock: Stock,
+        exDate: Date,
+        amountPerShare: Decimal,
+        currencyCode: String,
+        paymentDate: Date? = nil,
+        recordDate: Date? = nil,
+        eventTypeRawValue: String = "cash",
+        sourceIdentifier: String
+    ) {
+        self.init(context: context)
+        id = UUID()
+        self.stock = stock
+        self.exDate = exDate
+        self.amountPerShare = NSDecimalNumber(decimal: amountPerShare)
+        self.currencyCode = currencyCode
+        self.paymentDate = paymentDate
+        self.recordDate = recordDate
+        self.eventTypeRawValue = eventTypeRawValue
+        self.sourceIdentifier = sourceIdentifier
+    }
+}
+
+extension ExchangeRate {
+    // Direction is explicit: 1 unit of baseCurrencyCode equals rate units
+    // of quoteCurrencyCode on rateDate.
+    convenience init(
+        context: NSManagedObjectContext,
+        rateDate: Date,
+        baseCurrencyCode: String,
+        quoteCurrencyCode: String,
+        rate: Decimal,
+        sourceIdentifier: String,
+        fetchedAt: Date = Date()
+    ) {
+        self.init(context: context)
+        id = UUID()
+        self.rateDate = rateDate
+        self.baseCurrencyCode = baseCurrencyCode
+        self.quoteCurrencyCode = quoteCurrencyCode
+        self.rate = NSDecimalNumber(decimal: rate)
+        self.sourceIdentifier = sourceIdentifier
+        self.fetchedAt = fetchedAt
+    }
+}
