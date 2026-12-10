@@ -75,7 +75,11 @@ struct ContentView: View {
         List {
             Section {
                 ForEach(portfolios, id: \.objectID) { portfolio in
-                    PortfolioRow(portfolio: portfolio)
+                    NavigationLink(
+                        destination: PortfolioDetailView(portfolio: portfolio)
+                    ) {
+                        PortfolioRow(portfolio: portfolio)
+                    }
                 }
             } header: {
                 Text("Your portfolios")
@@ -149,7 +153,7 @@ private struct PortfolioRow: View {
                     (portfolio.startDate ?? portfolio.createdAt ?? Date())
                         .formatted(date: .abbreviated, time: .omitted)
                 )
-                    .foregroundColor(.secondary)
+                .foregroundColor(.secondary)
             }
             .font(.caption)
 
@@ -277,10 +281,11 @@ private struct NewPortfolioView: View {
         )
 
         do {
+            try portfolio.makeActive(in: context)
             try context.save()
             dismiss()
         } catch {
-            context.delete(portfolio)
+            context.rollback()
             alertMessage = error.localizedDescription
             showingAlert = true
         }
