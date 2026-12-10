@@ -20,6 +20,7 @@
 		95BD440F30CAB86700C6662A /* DividendRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD440730CAB86700C6662A /* DividendRecord.swift */; };
 		95BD441030CAB86700C6662A /* TaxTransaction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD440830CAB86700C6662A /* TaxTransaction.swift */; };
 		95BD441330CAB87100C6662A /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD441230CAB87100C6662A /* ContentView.swift */; };
+		A10000000000000000000001 /* PortfolioDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002 /* PortfolioDetailView.swift */; };
 		95E0FEE630CAE1D400F7251E /* Stockypoo.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = 95BD441430CABE0900C6662A /* Stockypoo.xcdatamodeld */; };
 		95E0FEEE30CAE6CF00F7251E /* StockypooTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95E0FEED30CAE6CF00F7251E /* StockypooTests.swift */; };
 		95E0FEF530CAE74500F7251E /* PersistenceControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95E0FEF430CAE74500F7251E /* PersistenceControllerTests.swift */; };
@@ -50,6 +51,7 @@
 		95BD440730CAB86700C6662A /* DividendRecord.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DividendRecord.swift; sourceTree = "<group>"; };
 		95BD440830CAB86700C6662A /* TaxTransaction.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TaxTransaction.swift; sourceTree = "<group>"; };
 		95BD441230CAB87100C6662A /* ContentView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		A10000000000000000000002 /* PortfolioDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioDetailView.swift; sourceTree = "<group>"; };
 		95BD441530CABE0900C6662A /* Stockypoo.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = Stockypoo.xcdatamodel; sourceTree = "<group>"; };
 		95E0FEEB30CAE6CE00F7251E /* StockypooTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StockypooTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		95E0FEED30CAE6CF00F7251E /* StockypooTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockypooTests.swift; sourceTree = "<group>"; };
@@ -141,6 +143,7 @@
 			isa = PBXGroup;
 			children = (
 				95BD441230CAB87100C6662A /* ContentView.swift */,
+				A10000000000000000000002 /* PortfolioDetailView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -272,6 +275,7 @@
 				95BD440B30CAB86700C6662A /* BanditBankEntry.swift in Sources */,
 				95BD440E30CAB86700C6662A /* Stock.swift in Sources */,
 				95BD441330CAB87100C6662A /* ContentView.swift in Sources */,
+				A10000000000000000000001 /* PortfolioDetailView.swift in Sources */,
 				95BD440D30CAB86700C6662A /* InvestmentTypes.swift in Sources */,
 				95BD440F30CAB86700C6662A /* DividendRecord.swift in Sources */,
 			);
