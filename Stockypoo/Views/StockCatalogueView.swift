@@ -212,7 +212,7 @@ private struct StockDetailView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(latestPriceText)
                         .font(.title2.bold())
-                    Text("Closing price · \\(latestPriceDateText)")
+                    Text("Closing price · \(latestPriceDateText)")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -243,7 +243,7 @@ private struct StockDetailView: View {
                     .foregroundColor(.secondary)
             } else {
                 priceHistoryChart
-                Text("Showing the latest \\(priceBars.count) available trading days.")
+                Text("Showing the latest \(priceBars.count) available trading days.")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
@@ -251,7 +251,7 @@ private struct StockDetailView: View {
     }
 
     private var priceHistoryChart: some View {
-        Chart(Array(priceBars.reversed()), id: \\.objectID) { bar in
+        Chart(Array(priceBars.reversed()), id: \.objectID) { bar in
             LineMark(
                 x: .value("Trading date", bar.tradingDate ?? Date()),
                 y: .value("Closing price", (bar.closePrice ?? .zero).doubleValue)
@@ -259,7 +259,7 @@ private struct StockDetailView: View {
         }
         .frame(height: 190)
         .accessibilityLabel(
-            "Closing price history for \\(stock.companyName ?? stock.symbol ?? "investment")"
+            "Closing price history for \(stock.companyName ?? stock.symbol ?? "investment")"
         )
     }
 
@@ -270,7 +270,7 @@ private struct StockDetailView: View {
                     .font(.footnote)
                     .foregroundColor(.secondary)
             } else {
-                ForEach(dividendEvents, id: \\.objectID) { event in
+                ForEach(dividendEvents, id: \.objectID) { event in
                     dividendEventRow(event)
                 }
             }
@@ -295,7 +295,7 @@ private struct StockDetailView: View {
 
     private func dividendDateText(for event: MarketDividendEvent) -> String {
         let date = event.exDate ?? Date()
-        return "Ex-dividend date · \\(date.formatted(date: .abbreviated, time: .omitted))"
+        return "Ex-dividend date · \(date.formatted(date: .abbreviated, time: .omitted))"
     }
 
     private var holdingsSection: some View {
@@ -305,7 +305,7 @@ private struct StockDetailView: View {
                     .font(.footnote)
                     .foregroundColor(.secondary)
             } else {
-                ForEach(holdings, id: \\.objectID) { holding in
+                ForEach(holdings, id: \.objectID) { holding in
                     holdingRow(holding)
                 }
             }
@@ -326,7 +326,7 @@ private struct StockDetailView: View {
         let quantity = (holding.quantity ?? .zero).stringValue
         let cost = (holding.totalCostBasisGBP ?? .zero).decimalValue
         let formattedCost = cost.formatted(.currency(code: "GBP"))
-        return "\\(quantity) shares/units · Cost basis \\(formattedCost)"
+        return "\(quantity) shares/units · Cost basis \(formattedCost)"
     }
 
     private var watchlistSection: some View {
