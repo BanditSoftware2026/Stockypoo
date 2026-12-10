@@ -204,8 +204,12 @@ struct MarketDataSyncService {
         // existing coverage, include the intervening dates to keep coverage
         // continuous rather than incorrectly marking an unrequested gap covered.
         if requestedStartDate < coverage.from {
-            let end = max(requestedEndDate, coverage.from)
-            ranges.append(DateRange(start: requestedStartDate, end: end))
+            // Fetch only the previously uncovered portion. If the requested
+            // range ends before existing coverage, this also fills the gap
+            // up to the existing boundary.
+            ranges.append(
+                DateRange(start: requestedStartDate, end: coverage.from)
+            )
         }
 
         // Extend forwards, re-fetching a short overlap so providers can correct
