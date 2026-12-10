@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A20000000000000000000001 /* StockCatalogueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* StockCatalogueView.swift */; };
 		95BD43F230CAB82600C6662A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 95BD43F130CAB82600C6662A /* Assets.xcassets */; };
 		95BD43F530CAB82600C6662A /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 95BD43F430CAB82600C6662A /* Preview Assets.xcassets */; };
 		95BD43FE30CAB85900C6662A /* StockypooApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD43FC30CAB85900C6662A /* StockypooApp.swift */; };
@@ -37,6 +38,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A20000000000000000000002 /* StockCatalogueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockCatalogueView.swift; sourceTree = "<group>"; };
 		95BD43EA30CAB82500C6662A /* Stockypoo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Stockypoo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		95BD43F130CAB82600C6662A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		95BD43F430CAB82600C6662A /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
@@ -144,6 +146,7 @@
 			children = (
 				95BD441230CAB87100C6662A /* ContentView.swift */,
 				A10000000000000000000002 /* PortfolioDetailView.swift */,
+				A20000000000000000000002 /* StockCatalogueView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -276,6 +279,7 @@
 				95BD440E30CAB86700C6662A /* Stock.swift in Sources */,
 				95BD441330CAB87100C6662A /* ContentView.swift in Sources */,
 				A10000000000000000000001 /* PortfolioDetailView.swift in Sources */,
+				A20000000000000000000001 /* StockCatalogueView.swift in Sources */,
 				95BD440D30CAB86700C6662A /* InvestmentTypes.swift in Sources */,
 				95BD440F30CAB86700C6662A /* DividendRecord.swift in Sources */,
 			);
