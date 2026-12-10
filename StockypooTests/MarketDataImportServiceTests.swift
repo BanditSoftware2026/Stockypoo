@@ -83,7 +83,7 @@ final class MarketDataImportServiceTests: XCTestCase {
         )
 
         let request = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
-        XCTAssertEqual(try context.count(for: request), 0)
+        XCTAssertEqual(try context.fetch(request).count, 0)
     }
 
     func testImportRejectsCurrencyMismatch() throws {
