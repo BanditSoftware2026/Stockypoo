@@ -7,18 +7,36 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		95BD43EE30CAB82500C6662A /* StockypooApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD43ED30CAB82500C6662A /* StockypooApp.swift */; };
-		95BD43F030CAB82500C6662A /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD43EF30CAB82500C6662A /* ContentView.swift */; };
 		95BD43F230CAB82600C6662A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 95BD43F130CAB82600C6662A /* Assets.xcassets */; };
 		95BD43F530CAB82600C6662A /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 95BD43F430CAB82600C6662A /* Preview Assets.xcassets */; };
+		95BD43FE30CAB85900C6662A /* StockypooApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD43FC30CAB85900C6662A /* StockypooApp.swift */; };
+		95BD43FF30CAB85900C6662A /* PersistenceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD43FD30CAB85900C6662A /* PersistenceController.swift */; };
+		95BD440930CAB86700C6662A /* TradeTransaction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD440130CAB86700C6662A /* TradeTransaction.swift */; };
+		95BD440A30CAB86700C6662A /* Holding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD440230CAB86700C6662A /* Holding.swift */; };
+		95BD440B30CAB86700C6662A /* BanditBankEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD440330CAB86700C6662A /* BanditBankEntry.swift */; };
+		95BD440C30CAB86700C6662A /* Portfolio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD440430CAB86700C6662A /* Portfolio.swift */; };
+		95BD440D30CAB86700C6662A /* InvestmentTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD440530CAB86700C6662A /* InvestmentTypes.swift */; };
+		95BD440E30CAB86700C6662A /* Stock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD440630CAB86700C6662A /* Stock.swift */; };
+		95BD440F30CAB86700C6662A /* DividendRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD440730CAB86700C6662A /* DividendRecord.swift */; };
+		95BD441030CAB86700C6662A /* TaxTransaction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD440830CAB86700C6662A /* TaxTransaction.swift */; };
+		95BD441330CAB87100C6662A /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD441230CAB87100C6662A /* ContentView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		95BD43EA30CAB82500C6662A /* Stockypoo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Stockypoo.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		95BD43ED30CAB82500C6662A /* StockypooApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockypooApp.swift; sourceTree = "<group>"; };
-		95BD43EF30CAB82500C6662A /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		95BD43F130CAB82600C6662A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		95BD43F430CAB82600C6662A /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
+		95BD43FC30CAB85900C6662A /* StockypooApp.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StockypooApp.swift; sourceTree = "<group>"; };
+		95BD43FD30CAB85900C6662A /* PersistenceController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = PersistenceController.swift; sourceTree = "<group>"; };
+		95BD440130CAB86700C6662A /* TradeTransaction.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TradeTransaction.swift; sourceTree = "<group>"; };
+		95BD440230CAB86700C6662A /* Holding.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Holding.swift; sourceTree = "<group>"; };
+		95BD440330CAB86700C6662A /* BanditBankEntry.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BanditBankEntry.swift; sourceTree = "<group>"; };
+		95BD440430CAB86700C6662A /* Portfolio.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Portfolio.swift; sourceTree = "<group>"; };
+		95BD440530CAB86700C6662A /* InvestmentTypes.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = InvestmentTypes.swift; sourceTree = "<group>"; };
+		95BD440630CAB86700C6662A /* Stock.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Stock.swift; sourceTree = "<group>"; };
+		95BD440730CAB86700C6662A /* DividendRecord.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DividendRecord.swift; sourceTree = "<group>"; };
+		95BD440830CAB86700C6662A /* TaxTransaction.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TaxTransaction.swift; sourceTree = "<group>"; };
+		95BD441230CAB87100C6662A /* ContentView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -51,8 +69,9 @@
 		95BD43EC30CAB82500C6662A /* Stockypoo */ = {
 			isa = PBXGroup;
 			children = (
-				95BD43ED30CAB82500C6662A /* StockypooApp.swift */,
-				95BD43EF30CAB82500C6662A /* ContentView.swift */,
+				95BD441130CAB87100C6662A /* Views */,
+				95BD440030CAB86700C6662A /* Models */,
+				95BD43FB30CAB85900C6662A /* App */,
 				95BD43F130CAB82600C6662A /* Assets.xcassets */,
 				95BD43F330CAB82600C6662A /* Preview Content */,
 			);
@@ -65,6 +84,38 @@
 				95BD43F430CAB82600C6662A /* Preview Assets.xcassets */,
 			);
 			path = "Preview Content";
+			sourceTree = "<group>";
+		};
+		95BD43FB30CAB85900C6662A /* App */ = {
+			isa = PBXGroup;
+			children = (
+				95BD43FC30CAB85900C6662A /* StockypooApp.swift */,
+				95BD43FD30CAB85900C6662A /* PersistenceController.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		95BD440030CAB86700C6662A /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				95BD440130CAB86700C6662A /* TradeTransaction.swift */,
+				95BD440230CAB86700C6662A /* Holding.swift */,
+				95BD440330CAB86700C6662A /* BanditBankEntry.swift */,
+				95BD440430CAB86700C6662A /* Portfolio.swift */,
+				95BD440530CAB86700C6662A /* InvestmentTypes.swift */,
+				95BD440630CAB86700C6662A /* Stock.swift */,
+				95BD440730CAB86700C6662A /* DividendRecord.swift */,
+				95BD440830CAB86700C6662A /* TaxTransaction.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		95BD441130CAB87100C6662A /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				95BD441230CAB87100C6662A /* ContentView.swift */,
+			);
+			path = Views;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -137,8 +188,17 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				95BD43F030CAB82500C6662A /* ContentView.swift in Sources */,
-				95BD43EE30CAB82500C6662A /* StockypooApp.swift in Sources */,
+				95BD440C30CAB86700C6662A /* Portfolio.swift in Sources */,
+				95BD43FE30CAB85900C6662A /* StockypooApp.swift in Sources */,
+				95BD440930CAB86700C6662A /* TradeTransaction.swift in Sources */,
+				95BD43FF30CAB85900C6662A /* PersistenceController.swift in Sources */,
+				95BD441030CAB86700C6662A /* TaxTransaction.swift in Sources */,
+				95BD440A30CAB86700C6662A /* Holding.swift in Sources */,
+				95BD440B30CAB86700C6662A /* BanditBankEntry.swift in Sources */,
+				95BD440E30CAB86700C6662A /* Stock.swift in Sources */,
+				95BD441330CAB87100C6662A /* ContentView.swift in Sources */,
+				95BD440D30CAB86700C6662A /* InvestmentTypes.swift in Sources */,
+				95BD440F30CAB86700C6662A /* DividendRecord.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
