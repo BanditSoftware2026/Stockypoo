@@ -39,6 +39,7 @@
         <attribute name="name" attributeType="String"/>
         <attribute name="notes" attributeType="String" defaultValueString=""/>
         <attribute name="startingCapitalGBP" attributeType="Decimal" defaultValueString="100000"/>
+        <attribute name="startDate" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="taxReserveGBP" attributeType="Decimal" defaultValueString="0"/>
         <relationship name="banditBankEntries" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="BanditBankEntry" inverseName="portfolio" inverseEntity="BanditBankEntry"/>
         <relationship name="dividendRecords" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="DividendRecord" inverseName="portfolio" inverseEntity="DividendRecord"/>
