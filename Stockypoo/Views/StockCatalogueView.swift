@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreData
+import Charts
 
 struct StockCatalogueView: View {
     @Environment(\.managedObjectContext) private var context
@@ -134,18 +135,125 @@ private struct StockDetailView: View {
     @State private var showingError = false
     @State private var errorMessage = ""
 
+    @FetchRequest private var priceBars: FetchedResults<DailyPriceBar>
+    @FetchRequest private var dividendEvents: FetchedResults<MarketDividendEvent>
+    @FetchRequest private var holdings: FetchedResults<Holding>
+
+    init(stock: Stock) {
+        self.stock = stock
+        _priceBars = FetchRequest(
+            sortDescriptors: [NSSortDescriptor(key: "tradingDate", ascending: false)],
+            predicate: NSPredicate(format: "stock == %@", stock),
+            fetchLimit: 30
+        )
+        _dividendEvents = FetchRequest(
+            sortDescriptors: [NSSortDescriptor(key: "exDate", ascending: false)],
+            predicate: NSPredicate(format: "stock == %@", stock),
+            fetchLimit: 10
+        )
+        _holdings = FetchRequest(
+            sortDescriptors: [NSSortDescriptor(key: "updatedAt", ascending: false)],
+            predicate: NSPredicate(format: "stock == %@ AND quantity > 0", stock)
+        )
+    }
+
+    private var latestPrice: DailyPriceBar? { priceBars.first }
+
     var body: some View {
         Form {
             Section("Investment") {
                 LabeledContent("Company", value: stock.companyName ?? "—")
                 LabeledContent("Ticker", value: stock.symbol ?? "—")
                 LabeledContent("Asset type", value: stock.assetType.rawValue.uppercased())
-            }
-            Section("Market") {
                 LabeledContent("Exchange", value: stock.exchangeCode ?? "—")
                 LabeledContent("Country", value: stock.countryCode ?? "—")
                 LabeledContent("Trading currency", value: stock.currencyCode ?? "—")
             }
+
+            Section("Market price") {
+                if let latestPrice = latestPrice {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text((latestPrice.closePrice ?? .zero).formatted(
+                            .currency(code: latestPrice.currencyCode ?? stock.currencyCode ?? "GBP")
+                        ))
+                        .font(.title2.bold())
+                        Text("Closing price · \((latestPrice.tradingDate ?? Date()).formatted(date: .abbreviated, time: .omitted))")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    if let source = latestPrice.sourceIdentifier, !source.isEmpty {
+                        LabeledContent("Data source", value: source)
+                    }
+                    if let fetchedAt = latestPrice.fetchedAt {
+                        LabeledContent("Imported", value: fetchedAt.formatted(date: .abbreviated, time: .shortened))
+                    }
+                } else {
+                    Label("No market prices imported yet", systemImage: "chart.line.downtrend.xyaxis")
+                        .foregroundColor(.secondary)
+                    Text("Stockypoo will show the latest closing price here when a licensed market-data feed is connected.")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            Section("Price history") {
+                if priceBars.isEmpty {
+                    Text("Historical prices will appear here when market data becomes available.")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                } else {
+                    Chart(Array(priceBars.reversed()), id: \.objectID) { bar in
+                        LineMark(
+                            x: .value("Trading date", bar.tradingDate ?? Date()),
+                            y: .value("Closing price", (bar.closePrice ?? .zero).doubleValue)
+                        )
+                    }
+                    .frame(height: 190)
+                    .accessibilityLabel("Closing price history for \(stock.companyName ?? stock.symbol ?? "investment")")
+                    Text("Showing the latest \(priceBars.count) available trading days.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            Section("Market dividends") {
+                if dividendEvents.isEmpty {
+                    Text("No market dividend events imported.")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                } else {
+                    ForEach(dividendEvents, id: \.objectID) { event in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text((event.amountPerShare ?? .zero).formatted(
+                                .currency(code: event.currencyCode ?? stock.currencyCode ?? "GBP")
+                            ) + " per share")
+                            .font(.body.weight(.medium))
+                            Text("Ex-dividend date · \((event.exDate ?? Date()).formatted(date: .abbreviated, time: .omitted))")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                }
+            }
+
+            Section("Your portfolios") {
+                if holdings.isEmpty {
+                    Text("This investment is not currently held in any portfolio.")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                } else {
+                    ForEach(holdings, id: \.objectID) { holding in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(holding.portfolio?.name ?? "Portfolio")
+                                .font(.body.weight(.medium))
+                            Text("\((holding.quantity ?? .zero).stringValue) shares/units · Cost basis \((holding.totalCostBasisGBP ?? .zero).formatted(.currency(code: "GBP")))")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                }
+            }
+
             Section {
                 Toggle("Add to watchlist", isOn: watchlistBinding)
             } footer: {
