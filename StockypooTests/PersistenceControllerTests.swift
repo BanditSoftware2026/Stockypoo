@@ -17,7 +17,7 @@ final class PersistenceControllerTests: XCTestCase {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
 
-        let portfolio = Portfolio(
+        let _ = Portfolio(
             context: context,
             name: "Persistence Test",
             startingCapitalGBP: 125_000
