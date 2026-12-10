@@ -28,7 +28,7 @@ extension Stock {
     }
 
     var assetType: AssetType {
-        get { AssetType(rawValue: assetTypeRawValue) ?? .stock }
+        get { AssetType(rawValue: assetTypeRawValue ?? "stock") ?? .stock }
         set { assetTypeRawValue = newValue.rawValue }
     }
 }

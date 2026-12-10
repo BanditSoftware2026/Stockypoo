@@ -24,6 +24,8 @@ extension Portfolio {
     }
 
     var availableCashGBP: Decimal {
-        cashBalanceGBP.decimalValue - taxReserveGBP.decimalValue
+        (cashBalanceGBP ?? .zero).decimalValue
+            - (taxReserveGBP ?? .zero).decimalValue
     }
+    
 }

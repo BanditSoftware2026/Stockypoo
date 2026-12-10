@@ -43,12 +43,12 @@ extension TradeTransaction {
     }
 
     var tradeType: TradeType {
-        get { TradeType(rawValue: tradeTypeRawValue) ?? .buy }
+        get { TradeType(rawValue: tradeTypeRawValue ?? "buy") ?? .buy }
         set { tradeTypeRawValue = newValue.rawValue }
     }
 
     var status: TransactionStatus {
-        get { TransactionStatus(rawValue: statusRawValue) ?? .completed }
+        get { TransactionStatus(rawValue: statusRawValue ?? "completed") ?? .completed }
         set { statusRawValue = newValue.rawValue }
     }
 }

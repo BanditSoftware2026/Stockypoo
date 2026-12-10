@@ -28,7 +28,7 @@ extension TaxTransaction {
     }
 
     var eventType: TaxEventType {
-        get { TaxEventType(rawValue: eventTypeRawValue) ?? .capitalGain }
+        get { TaxEventType(rawValue: eventTypeRawValue ?? "capitalGain") ?? .capitalGain }
         set { eventTypeRawValue = newValue.rawValue }
     }
 }

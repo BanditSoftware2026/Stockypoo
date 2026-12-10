@@ -4,7 +4,7 @@ import CoreData
 /// Managed-object class for a simulated dividend payment.
 /// Core Data generates the @NSManaged properties for this class.
 @objc(DividendRecord)
-class DividendRecord: NSManagedObject {
+public class DividendRecord: NSManagedObject {
 }
 
 extension DividendRecord {
