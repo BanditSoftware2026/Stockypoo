@@ -103,6 +103,39 @@ final class MarketDataSyncServiceTests: XCTestCase {
         XCTAssertEqual(result.requestedRangeCount, 0)
     }
 
+
+    func testEarlierStartExtendsHistoricalCoverageBackwards() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let provider = StubMarketDataProvider(points: [])
+        let service = MarketDataSyncService()
+        let originalStart = utcDate(year: 2026, month: 1, day: 1)
+        let end = utcDate(year: 2026, month: 12, day: 1)
+        let earlierStart = utcDate(year: 2025, month: 12, day: 1)
+
+        _ = try await service.synchronise(
+            stock: stock,
+            from: originalStart,
+            through: end,
+            using: provider,
+            in: context
+        )
+        provider.requestedRanges.removeAll()
+
+        _ = try await service.synchronise(
+            stock: stock,
+            from: earlierStart,
+            through: end,
+            using: provider,
+            in: context
+        )
+
+        XCTAssertEqual(provider.requestedRanges.count, 1)
+        XCTAssertEqual(provider.requestedRanges[0].start, earlierStart)
+        XCTAssertEqual(provider.requestedRanges[0].end, originalStart)
+    }
+
     private func makeStock(in context: NSManagedObjectContext) -> Stock {
         Stock(
             context: context,
