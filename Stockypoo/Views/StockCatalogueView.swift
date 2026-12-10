@@ -173,7 +173,7 @@ private struct StockDetailView: View {
             Section("Market price") {
                 if let latestPrice = latestPrice {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text((latestPrice.closePrice ?? .zero).formatted(
+                        Text((latestPrice.closePrice ?? .zero).decimalValue.formatted(
                             .currency(code: latestPrice.currencyCode ?? stock.currencyCode ?? "GBP")
                         ))
                         .font(.title2.bold())
@@ -224,7 +224,7 @@ private struct StockDetailView: View {
                 } else {
                     ForEach(dividendEvents, id: \.objectID) { event in
                         VStack(alignment: .leading, spacing: 3) {
-                            Text((event.amountPerShare ?? .zero).formatted(
+                            Text((event.amountPerShare ?? .zero).decimalValue.formatted(
                                 .currency(code: event.currencyCode ?? stock.currencyCode ?? "GBP")
                             ) + " per share")
                             .font(.body.weight(.medium))
@@ -246,7 +246,7 @@ private struct StockDetailView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(holding.portfolio?.name ?? "Portfolio")
                                 .font(.body.weight(.medium))
-                            Text("\((holding.quantity ?? .zero).stringValue) shares/units · Cost basis \((holding.totalCostBasisGBP ?? .zero).formatted(.currency(code: "GBP")))")
+                            Text("\((holding.quantity ?? .zero).stringValue) shares/units · Cost basis \((holding.totalCostBasisGBP ?? .zero).decimalValue.formatted(.currency(code: "GBP")))")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
