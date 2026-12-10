@@ -79,7 +79,7 @@
         <relationship name="portfolio" optional="NO" maxCount="1" deletionRule="Nullify" destinationEntity="Portfolio" inverseName="taxTransactions" inverseEntity="Portfolio"/>
         <relationship name="relatedTransaction" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="TradeTransaction" inverseName="taxTransactions" inverseEntity="TradeTransaction"/>
     </entity>
-    <entity name="DividendRecord" representedClassName="DividendRecord" syncable="YES" codeGenerationType="class">
+    <entity name="DividendRecord" representedClassName="DividendRecord" syncable="YES" codeGenerationType="manual/none">
         <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
         <attribute name="sharesHeld" attributeType="Decimal" defaultValueString="0"/>
         <attribute name="grossAmountGBP" attributeType="Decimal" defaultValueString="0"/>
