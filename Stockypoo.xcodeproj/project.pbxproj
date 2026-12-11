@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		B70000000000000000000001 /* MarketDataCatalogueSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70000000000000000000002 /* MarketDataCatalogueSyncService.swift */; };
+		B70000000000000000000003 /* MarketDataCatalogueSyncServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70000000000000000000004 /* MarketDataCatalogueSyncServiceTests.swift */; };
 		A60000000000000000000001 /* MarketDataSyncState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000002 /* MarketDataSyncState.swift */; };
 		A60000000000000000000003 /* MarketDataSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000004 /* MarketDataSyncService.swift */; };
 		A60000000000000000000005 /* MarketDataSyncServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000006 /* MarketDataSyncServiceTests.swift */; };
@@ -45,6 +47,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		B70000000000000000000002 /* MarketDataCatalogueSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataCatalogueSyncService.swift; sourceTree = "<group>"; };
+		B70000000000000000000004 /* MarketDataCatalogueSyncServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataCatalogueSyncServiceTests.swift; sourceTree = "<group>"; };
 		A60000000000000000000002 /* MarketDataSyncState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataSyncState.swift; sourceTree = "<group>"; };
 		A60000000000000000000004 /* MarketDataSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataSyncService.swift; sourceTree = "<group>"; };
 		A60000000000000000000006 /* MarketDataSyncServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataSyncServiceTests.swift; sourceTree = "<group>"; };
@@ -156,6 +160,7 @@
 				A50000000000000000000002 /* MarketDataImportService.swift */,
 				A60000000000000000000002 /* MarketDataSyncState.swift */,
 				A60000000000000000000004 /* MarketDataSyncService.swift */,
+				B70000000000000000000002 /* MarketDataCatalogueSyncService.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -185,6 +190,7 @@
 				95E0FEF430CAE74500F7251E /* PersistenceControllerTests.swift */,
 				A50000000000000000000004 /* MarketDataImportServiceTests.swift */,
 				A60000000000000000000006 /* MarketDataSyncServiceTests.swift */,
+				B70000000000000000000004 /* MarketDataCatalogueSyncServiceTests.swift */,
 			);
 			path = StockypooTests;
 			sourceTree = "<group>";
@@ -308,6 +314,7 @@
 				A50000000000000000000001 /* MarketDataImportService.swift in Sources */,
 				A60000000000000000000001 /* MarketDataSyncState.swift in Sources */,
 				A60000000000000000000003 /* MarketDataSyncService.swift in Sources */,
+				B70000000000000000000001 /* MarketDataCatalogueSyncService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -318,6 +325,7 @@
 				95E0FEF530CAE74500F7251E /* PersistenceControllerTests.swift in Sources */,
 				A50000000000000000000003 /* MarketDataImportServiceTests.swift in Sources */,
 				A60000000000000000000005 /* MarketDataSyncServiceTests.swift in Sources */,
+				B70000000000000000000003 /* MarketDataCatalogueSyncServiceTests.swift in Sources */,
 				95E0FEEE30CAE6CF00F7251E /* StockypooTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
