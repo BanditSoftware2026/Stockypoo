@@ -483,7 +483,7 @@ struct PortfolioDetailView: View {
                 )
 
                 SummaryMetric(
-                    title: "Recorded realised gain / loss",
+                    title: "Tax-recorded realised gain / loss",
                     value: totalRecordedRealisedGainLossGBP,
                     currencyCode: "GBP",
                     symbol: "arrow.left.arrow.right"
