@@ -1,0 +1,245 @@
+import Foundation
+import CoreData
+
+enum PortfolioMarketValuationStatus: Equatable {
+    case valued
+    case stalePrice
+    case missingPrice
+    case missingExchangeRate
+}
+
+struct HoldingMarketValuation {
+    let holdingID: UUID
+    let stockID: UUID
+    let symbol: String
+    let companyName: String
+    let quantity: Decimal
+    let costBasisGBP: Decimal
+    let priceDate: Date?
+    let priceCurrencyCode: String?
+    let pricePerShare: Decimal?
+    let exchangeRateToGBP: Decimal?
+    let marketValueGBP: Decimal?
+    let unrealisedGainLossGBP: Decimal?
+    let status: PortfolioMarketValuationStatus
+    let message: String?
+}
+
+struct PortfolioMarketValuation {
+    let portfolioID: UUID
+    let valuationDate: Date
+    let holdings: [HoldingMarketValuation]
+
+    var valuedHoldingCount: Int {
+        holdings.filter {
+            $0.status == .valued || $0.status == .stalePrice
+        }.count
+    }
+
+    var staleHoldingCount: Int {
+        holdings.filter { $0.status == .stalePrice }.count
+    }
+
+    var missingPriceCount: Int {
+        holdings.filter { $0.status == .missingPrice }.count
+    }
+
+    var missingExchangeRateCount: Int {
+        holdings.filter { $0.status == .missingExchangeRate }.count
+    }
+
+    var totalMarketValueGBP: Decimal {
+        holdings.reduce(.zero) { total, item in
+            total + (item.marketValueGBP ?? .zero)
+        }
+    }
+
+    var valuedCostBasisGBP: Decimal {
+        holdings.reduce(.zero) { total, item in
+            guard item.marketValueGBP != nil else { return total }
+            return total + item.costBasisGBP
+        }
+    }
+
+    var totalUnrealisedGainLossGBP: Decimal {
+        holdings.reduce(.zero) { total, item in
+            total + (item.unrealisedGainLossGBP ?? .zero)
+        }
+    }
+
+    var hasIncompleteValuation: Bool {
+        missingPriceCount > 0 || missingExchangeRateCount > 0
+    }
+}
+
+/// Values each current holding using its latest recorded close on or before
+/// the valuation date. Foreign-currency prices use the latest recorded FX
+/// rate on or before that same valuation date. No future data is used.
+struct PortfolioMarketValuationService {
+
+    private let exchangeRateLookup = ExchangeRateLookupService()
+
+    func calculate(
+        for portfolio: Portfolio,
+        asOf valuationDate: Date,
+        maximumPriceAgeDays: Int = 7,
+        in context: NSManagedObjectContext
+    ) throws -> PortfolioMarketValuation {
+
+        guard let portfolioID = portfolio.id else {
+            throw PortfolioMarketValuationError.missingPortfolioIdentity
+        }
+
+        let request = NSFetchRequest<Holding>(entityName: "Holding")
+        request.predicate = NSPredicate(
+            format: "portfolio == %@ AND quantity > 0",
+            portfolio
+        )
+
+        let currentHoldings = try context.fetch(request)
+        var valuations: [HoldingMarketValuation] = []
+
+        for holding in currentHoldings {
+            guard
+                let holdingID = holding.id,
+                let stock = holding.stock,
+                let stockID = stock.id
+            else {
+                continue
+            }
+
+            let quantity = (holding.quantity ?? .zero).decimalValue
+            let costBasis = (holding.totalCostBasisGBP ?? .zero).decimalValue
+            let symbol = stock.symbol ?? "—"
+            let companyName = stock.companyName ?? symbol
+
+            guard let priceBar = try latestPrice(
+                for: stock,
+                onOrBefore: valuationDate,
+                in: context
+            ) else {
+                valuations.append(
+                    HoldingMarketValuation(
+                        holdingID: holdingID,
+                        stockID: stockID,
+                        symbol: symbol,
+                        companyName: companyName,
+                        quantity: quantity,
+                        costBasisGBP: costBasis,
+                        priceDate: nil,
+                        priceCurrencyCode: nil,
+                        pricePerShare: nil,
+                        exchangeRateToGBP: nil,
+                        marketValueGBP: nil,
+                        unrealisedGainLossGBP: nil,
+                        status: .missingPrice,
+                        message: "No closing price is available on or before the valuation date."
+                    )
+                )
+                continue
+            }
+
+            let price = (priceBar.closePrice ?? .zero).decimalValue
+            let priceCurrency = (priceBar.currencyCode ?? stock.currencyCode ?? "GBP").uppercased()
+            let priceDate = priceBar.tradingDate ?? valuationDate
+
+            let exchangeRate: Decimal
+            do {
+                exchangeRate = try exchangeRateLookup.rate(
+                    from: priceCurrency,
+                    to: "GBP",
+                    on: valuationDate,
+                    in: context
+                )
+            } catch is ExchangeRateLookupError {
+                valuations.append(
+                    HoldingMarketValuation(
+                        holdingID: holdingID,
+                        stockID: stockID,
+                        symbol: symbol,
+                        companyName: companyName,
+                        quantity: quantity,
+                        costBasisGBP: costBasis,
+                        priceDate: priceDate,
+                        priceCurrencyCode: priceCurrency,
+                        pricePerShare: price,
+                        exchangeRateToGBP: nil,
+                        marketValueGBP: nil,
+                        unrealisedGainLossGBP: nil,
+                        status: .missingExchangeRate,
+                        message: "No (priceCurrency)/GBP exchange rate is available on or before the valuation date."
+                    )
+                )
+                continue
+            }
+
+            let marketValue = quantity * price * exchangeRate
+            let unrealisedGainLoss = marketValue - costBasis
+            let ageDays = calendarDayDifference(from: priceDate, to: valuationDate)
+            let isStale = ageDays > max(0, maximumPriceAgeDays)
+
+            valuations.append(
+                HoldingMarketValuation(
+                    holdingID: holdingID,
+                    stockID: stockID,
+                    symbol: symbol,
+                    companyName: companyName,
+                    quantity: quantity,
+                    costBasisGBP: costBasis,
+                    priceDate: priceDate,
+                    priceCurrencyCode: priceCurrency,
+                    pricePerShare: price,
+                    exchangeRateToGBP: exchangeRate,
+                    marketValueGBP: marketValue,
+                    unrealisedGainLossGBP: unrealisedGainLoss,
+                    status: isStale ? .stalePrice : .valued,
+                    message: isStale
+                        ? "The latest closing price is \(ageDays) calendar days old."
+                        : nil
+                )
+            )
+        }
+
+        valuations.sort { $0.symbol.localizedCaseInsensitiveCompare($1.symbol) == .orderedAscending }
+
+        return PortfolioMarketValuation(
+            portfolioID: portfolioID,
+            valuationDate: valuationDate,
+            holdings: valuations
+        )
+    }
+
+    private func latestPrice(
+        for stock: Stock,
+        onOrBefore date: Date,
+        in context: NSManagedObjectContext
+    ) throws -> DailyPriceBar? {
+        let request = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+        request.predicate = NSPredicate(
+            format: "stock == %@ AND tradingDate <= %@",
+            stock,
+            date as NSDate
+        )
+        request.sortDescriptors = [
+            NSSortDescriptor(key: "tradingDate", ascending: false)
+        ]
+        request.fetchLimit = 1
+        return try context.fetch(request).first
+    }
+
+    private func calendarDayDifference(from earlierDate: Date, to laterDate: Date) -> Int {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let earlier = calendar.startOfDay(for: earlierDate)
+        let later = calendar.startOfDay(for: laterDate)
+        return calendar.dateComponents([.day], from: earlier, to: later).day ?? 0
+    }
+}
+
+enum PortfolioMarketValuationError: Error, LocalizedError, Equatable {
+    case missingPortfolioIdentity
+
+    var errorDescription: String? {
+        "The portfolio does not have a valid identity."
+    }
+}
