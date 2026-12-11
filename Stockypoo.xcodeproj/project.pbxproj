@@ -7,8 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		G100000000000000000000001 /* PortfolioPerformanceSnapshotService.swift in Sources */ = {isa = PBXBuildFile; fileRef = G100000000000000000000002 /* PortfolioPerformanceSnapshotService.swift */; };
-		G100000000000000000000003 /* PortfolioPerformanceSnapshotServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = G100000000000000000000004 /* PortfolioPerformanceSnapshotServiceTests.swift */; };
+		C100000000000000000000001 /* PortfolioPerformanceSnapshotService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C100000000000000000000002 /* PortfolioPerformanceSnapshotService.swift */; };
+		C100000000000000000000003 /* PortfolioPerformanceSnapshotServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C100000000000000000000004 /* PortfolioPerformanceSnapshotServiceTests.swift */; };
 		F10000000000000000000001 /* PortfolioMarketValuationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* PortfolioMarketValuationService.swift */; };
 		F10000000000000000000003 /* PortfolioMarketValuationServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000004 /* PortfolioMarketValuationServiceTests.swift */; };
 
@@ -66,8 +66,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		G100000000000000000000002 /* PortfolioPerformanceSnapshotService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioPerformanceSnapshotService.swift; sourceTree = "<group>"; };
-		G100000000000000000000004 /* PortfolioPerformanceSnapshotServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioPerformanceSnapshotServiceTests.swift; sourceTree = "<group>"; };
+		C100000000000000000000002 /* PortfolioPerformanceSnapshotService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioPerformanceSnapshotService.swift; sourceTree = "<group>"; };
+		C100000000000000000000004 /* PortfolioPerformanceSnapshotServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioPerformanceSnapshotServiceTests.swift; sourceTree = "<group>"; };
 		F10000000000000000000002 /* PortfolioMarketValuationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioMarketValuationService.swift; sourceTree = "<group>"; };
 		F10000000000000000000004 /* PortfolioMarketValuationServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioMarketValuationServiceTests.swift; sourceTree = "<group>"; };
 
@@ -207,7 +207,7 @@
 				E20000000000000000000002 /* RealisedGainLossProcessingService.swift */,
 						E10000000000000000000002 /* RealisedGainLossService.swift */,
 				F10000000000000000000002 /* PortfolioMarketValuationService.swift */,
-				G100000000000000000000002 /* PortfolioPerformanceSnapshotService.swift */,
+				C100000000000000000000002 /* PortfolioPerformanceSnapshotService.swift */,
 
 			);
 			path = Models;
@@ -247,7 +247,7 @@
 				E20000000000000000000004 /* RealisedGainLossProcessingServiceTests.swift */,
 						E10000000000000000000004 /* RealisedGainLossServiceTests.swift */,
 				F10000000000000000000004 /* PortfolioMarketValuationServiceTests.swift */,
-				G100000000000000000000004 /* PortfolioPerformanceSnapshotServiceTests.swift */,
+				C100000000000000000000004 /* PortfolioPerformanceSnapshotServiceTests.swift */,
 
 			);
 			path = StockypooTests;
@@ -381,7 +381,7 @@
 				E20000000000000000000001 /* RealisedGainLossProcessingService.swift in Sources */,
 						E10000000000000000000001 /* RealisedGainLossService.swift in Sources */,
 				F10000000000000000000001 /* PortfolioMarketValuationService.swift in Sources */,
-				G100000000000000000000001 /* PortfolioPerformanceSnapshotService.swift in Sources */,
+				C100000000000000000000001 /* PortfolioPerformanceSnapshotService.swift in Sources */,
 
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -402,7 +402,7 @@
 				E20000000000000000000003 /* RealisedGainLossProcessingServiceTests.swift in Sources */,
 						E10000000000000000000003 /* RealisedGainLossServiceTests.swift in Sources */,
 				F10000000000000000000003 /* PortfolioMarketValuationServiceTests.swift in Sources */,
-				G100000000000000000000003 /* PortfolioPerformanceSnapshotServiceTests.swift in Sources */,
+				C100000000000000000000003 /* PortfolioPerformanceSnapshotServiceTests.swift in Sources */,
 
 				95E0FEEE30CAE6CF00F7251E /* StockypooTests.swift in Sources */,
 			);
