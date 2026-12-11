@@ -11,6 +11,11 @@ enum MarketDataImportError: Error, LocalizedError {
     case nonPositivePrice(field: String, date: Date)
     case inconsistentOHLC(date: Date)
     case negativeVolume(date: Date)
+    case dividendDateNotNormalized(field: String, date: Date)
+    case duplicateDividendEvent(exDate: Date, eventType: String)
+    case nonPositiveDividendAmount(date: Date)
+    case missingDividendCurrency
+    case invalidDividendEventType
 
     var errorDescription: String? {
         switch self {
@@ -30,6 +35,16 @@ enum MarketDataImportError: Error, LocalizedError {
             return "The open, high, low and close prices are inconsistent for \(date)."
         case let .negativeVolume(date):
             return "Trading volume cannot be negative for \(date)."
+        case let .dividendDateNotNormalized(field, date):
+            return "\(field) is not normalized to midnight UTC: \(date)."
+        case let .duplicateDividendEvent(exDate, eventType):
+            return "The import contains duplicate dividend events for \(exDate) (\(eventType))."
+        case let .nonPositiveDividendAmount(date):
+            return "The dividend amount must be greater than zero for \(date)."
+        case .missingDividendCurrency:
+            return "The dividend currency code is missing."
+        case .invalidDividendEventType:
+            return "The dividend event type is missing."
         }
     }
 }
@@ -132,6 +147,175 @@ struct MarketDataImportService {
             insertedCount: insertedCount,
             updatedCount: updatedCount
         )
+    }
+
+    /// Validates normalized dividend events and upserts them into the supplied context.
+    ///
+    /// An event is identified by its stock, ex-date, event type and currency.
+    /// The amount and optional dates are refreshed on re-import so provider
+    /// corrections do not create duplicate events.
+    ///
+    /// This service deliberately does not save the context. The caller controls
+    /// the Core Data transaction and decides when to save.
+    func importDividendEvents(
+        _ events: [MarketDataDividendEvent],
+        for stock: Stock,
+        sourceIdentifier: String,
+        in context: NSManagedObjectContext,
+        fetchedAt: Date = Date()
+    ) throws -> MarketDataImportSummary {
+
+        let source = sourceIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !source.isEmpty else {
+            throw MarketDataImportError.missingSourceIdentifier
+        }
+
+        guard let stockCurrency = stock.currencyCode?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              !stockCurrency.isEmpty else {
+            throw MarketDataImportError.missingStockCurrency
+        }
+
+        try validateDividendEvents(events, expectedCurrencyCode: stockCurrency)
+
+        guard let earliestDate = events.map(\\.exDate).min(),
+              let latestDate = events.map(\\.exDate).max() else {
+            return MarketDataImportSummary(insertedCount: 0, updatedCount: 0)
+        }
+
+        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        request.predicate = NSPredicate(
+            format: "stock == %@ AND exDate >= %@ AND exDate <= %@",
+            stock,
+            earliestDate as NSDate,
+            latestDate as NSDate
+        )
+
+        let existingEvents = try context.fetch(request)
+        var eventsByKey: [DividendEventKey: MarketDividendEvent] = [:]
+
+        for event in existingEvents {
+            guard let exDate = event.exDate else { continue }
+            let key = DividendEventKey(
+                exDate: exDate,
+                eventTypeRawValue: event.eventTypeRawValue ?? "cash",
+                currencyCode: (event.currencyCode ?? "").uppercased()
+            )
+            eventsByKey[key] = event
+        }
+
+        var insertedCount = 0
+        var updatedCount = 0
+
+        for dividend in events.sorted(by: { $0.exDate < $1.exDate }) {
+            let key = DividendEventKey(
+                exDate: dividend.exDate,
+                eventTypeRawValue: dividend.eventTypeRawValue,
+                currencyCode: dividend.currencyCode.uppercased()
+            )
+            let event: MarketDividendEvent
+
+            if let existingEvent = eventsByKey[key] {
+                event = existingEvent
+                updatedCount += 1
+            } else {
+                event = MarketDividendEvent(context: context)
+                event.id = UUID()
+                event.stock = stock
+                event.exDate = dividend.exDate
+                insertedCount += 1
+                eventsByKey[key] = event
+            }
+
+            event.amountPerShare = NSDecimalNumber(decimal: dividend.amountPerShare)
+            event.currencyCode = dividend.currencyCode.uppercased()
+            event.paymentDate = dividend.paymentDate
+            event.recordDate = dividend.recordDate
+            event.eventTypeRawValue = dividend.eventTypeRawValue
+            event.sourceIdentifier = source
+            event.fetchedAt = fetchedAt
+        }
+
+        return MarketDataImportSummary(
+            insertedCount: insertedCount,
+            updatedCount: updatedCount
+        )
+    }
+
+    private func validateDividendEvents(
+        _ events: [MarketDataDividendEvent],
+        expectedCurrencyCode: String
+    ) throws {
+
+        let expectedCurrency = expectedCurrencyCode.uppercased()
+        var seenKeys = Set<DividendEventKey>()
+
+        for event in events {
+            let receivedCurrency = event.currencyCode
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .uppercased()
+
+            guard !receivedCurrency.isEmpty else {
+                throw MarketDataImportError.missingDividendCurrency
+            }
+
+            guard receivedCurrency == expectedCurrency else {
+                throw MarketDataImportError.currencyMismatch(
+                    expected: expectedCurrency,
+                    received: receivedCurrency
+                )
+            }
+
+            guard !event.eventTypeRawValue
+                .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw MarketDataImportError.invalidDividendEventType
+            }
+
+            guard isMidnightUTC(event.exDate) else {
+                throw MarketDataImportError.dividendDateNotNormalized(
+                    field: "Ex-date",
+                    date: event.exDate
+                )
+            }
+
+            if let paymentDate = event.paymentDate,
+               !isMidnightUTC(paymentDate) {
+                throw MarketDataImportError.dividendDateNotNormalized(
+                    field: "Payment date",
+                    date: paymentDate
+                )
+            }
+
+            if let recordDate = event.recordDate,
+               !isMidnightUTC(recordDate) {
+                throw MarketDataImportError.dividendDateNotNormalized(
+                    field: "Record date",
+                    date: recordDate
+                )
+            }
+
+            guard event.amountPerShare > .zero else {
+                throw MarketDataImportError.nonPositiveDividendAmount(date: event.exDate)
+            }
+
+            let key = DividendEventKey(
+                exDate: event.exDate,
+                eventTypeRawValue: event.eventTypeRawValue,
+                currencyCode: receivedCurrency
+            )
+            guard seenKeys.insert(key).inserted else {
+                throw MarketDataImportError.duplicateDividendEvent(
+                    exDate: event.exDate,
+                    eventType: event.eventTypeRawValue
+                )
+            }
+        }
+    }
+
+    private struct DividendEventKey: Hashable {
+        let exDate: Date
+        let eventTypeRawValue: String
+        let currencyCode: String
     }
 
     private func validate(
