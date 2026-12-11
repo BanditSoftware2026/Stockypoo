@@ -73,8 +73,7 @@ struct MarketDataImportService {
         _ points: [MarketDataPricePoint],
         for stock: Stock,
         sourceIdentifier: String,
-        in context: NSManagedObjectContext,
-        fetchedAt: Date = Date()
+        in context: NSManagedObjectContext
     ) throws -> MarketDataImportSummary {
 
         let source = sourceIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
