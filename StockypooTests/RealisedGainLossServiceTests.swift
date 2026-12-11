@@ -1,0 +1,197 @@
+import Foundation
+import XCTest
+import CoreData
+@testable import Stockypoo
+
+final class RealisedGainLossServiceTests: XCTestCase {
+
+    func testCalculatesRealisedGainUsingWeightedAverageCostAndFees() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context)
+
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 100, price: 10, fee: Decimal(string: "5")!,
+            day: 1
+        )
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 100, price: 20, fee: Decimal(string: "10")!,
+            day: 2
+        )
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .sell, quantity: 50, price: 18, fee: Decimal(string: "4.5")!,
+            day: 3
+        )
+
+        let result = try RealisedGainLossService().calculate(
+            for: portfolio,
+            stock: stock,
+            in: context
+        )
+
+        let sale = try XCTUnwrap(result.sales.first)
+        XCTAssertEqual(result.saleCount, 1)
+        XCTAssertEqual(result.totalQuantitySold, 50)
+        XCTAssertEqual(sale.averageCostPerShareGBP, Decimal(string: "15.075")!)
+        XCTAssertEqual(sale.grossProceedsGBP, 900)
+        XCTAssertEqual(sale.sellingFeeGBP, Decimal(string: "4.5")!)
+        XCTAssertEqual(sale.netProceedsGBP, Decimal(string: "895.5")!)
+        XCTAssertEqual(sale.costBasisDisposedGBP, Decimal(string: "753.75")!)
+        XCTAssertEqual(sale.realisedGainLossGBP, Decimal(string: "141.75")!)
+        XCTAssertEqual(sale.remainingQuantity, 150)
+        XCTAssertEqual(sale.remainingCostBasisGBP, Decimal(string: "2261.25")!)
+        XCTAssertEqual(result.totalRealisedGainLossGBP, Decimal(string: "141.75")!)
+    }
+
+    func testCalculatesRealisedLossAndIgnoresOtherPortfoliosAndCancelledTrades() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let otherPortfolio = makePortfolio(in: context, name: "Other")
+        let stock = makeStock(in: context)
+
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 10, price: 100, fee: 5, day: 1
+        )
+
+        let cancelled = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 100, price: 1, fee: 0, day: 2
+        )
+        cancelled.status = .cancelled
+
+        _ = makeTrade(
+            in: context, portfolio: otherPortfolio, stock: stock,
+            type: .buy, quantity: 100, price: 1, fee: 0, day: 2
+        )
+
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .sell, quantity: 5, price: 90,
+            fee: Decimal(string: "2.25")!, day: 3
+        )
+
+        let result = try RealisedGainLossService().calculate(
+            for: portfolio,
+            stock: stock,
+            in: context
+        )
+
+        let sale = try XCTUnwrap(result.sales.first)
+        XCTAssertEqual(sale.costBasisDisposedGBP, Decimal(string: "502.5")!)
+        XCTAssertEqual(sale.netProceedsGBP, Decimal(string: "447.75")!)
+        XCTAssertEqual(sale.realisedGainLossGBP, Decimal(string: "-54.75")!)
+        XCTAssertEqual(sale.remainingQuantity, 5)
+    }
+
+    func testRejectsSaleOfMoreSharesThanHeld() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context)
+
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 5, price: 10, fee: 0, day: 1
+        )
+        let sale = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .sell, quantity: 6, price: 12, fee: 0, day: 2
+        )
+
+        XCTAssertThrowsError(
+            try RealisedGainLossService().calculate(
+                for: portfolio,
+                stock: stock,
+                in: context
+            )
+        ) { error in
+            guard case .insufficientShares(let transactionID, let available, let requested)
+                    = error as? RealisedGainLossError else {
+                return XCTFail("Expected insufficientShares, got \(error)")
+            }
+
+            XCTAssertEqual(transactionID, sale.id)
+            XCTAssertEqual(available, 5)
+            XCTAssertEqual(requested, 6)
+        }
+    }
+
+    func testReturnsZeroSummaryWhenThereAreNoSales() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context)
+
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 10, price: 10, fee: 0, day: 1
+        )
+
+        let result = try RealisedGainLossService().calculate(
+            for: portfolio,
+            stock: stock,
+            in: context
+        )
+
+        XCTAssertEqual(result.saleCount, 0)
+        XCTAssertEqual(result.totalRealisedGainLossGBP, .zero)
+        XCTAssertEqual(result.totalCostBasisDisposedGBP, .zero)
+    }
+
+    private func makePortfolio(
+        in context: NSManagedObjectContext,
+        name: String = "Test Portfolio"
+    ) -> Portfolio {
+        Portfolio(context: context, name: name)
+    }
+
+    private func makeStock(in context: NSManagedObjectContext) -> Stock {
+        Stock(
+            context: context,
+            symbol: "VOD",
+            companyName: "Vodafone Group",
+            exchangeCode: "LSE",
+            countryCode: "GB",
+            currencyCode: "GBP"
+        )
+    }
+
+    @discardableResult
+    private func makeTrade(
+        in context: NSManagedObjectContext,
+        portfolio: Portfolio,
+        stock: Stock,
+        type: TradeType,
+        quantity: Decimal,
+        price: Decimal,
+        fee: Decimal,
+        day: Int
+    ) -> TradeTransaction {
+        TradeTransaction(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            tradeType: type,
+            quantity: quantity,
+            pricePerShare: price,
+            tradeCurrencyCode: "GBP",
+            exchangeRateToGBP: 1,
+            banditFeeGBP: fee,
+            executedAt: utcDate(day: day)
+        )
+    }
+
+    private func utcDate(day: Int) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar.date(from: DateComponents(
+            year: 2026, month: 12, day: day, hour: 10
+        ))!
+    }
+}
