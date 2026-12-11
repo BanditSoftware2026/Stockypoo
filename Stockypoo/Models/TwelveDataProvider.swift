@@ -44,26 +44,12 @@ struct TwelveDataInstrument: Identifiable, Equatable {
 
     var id: String { "\(micCode):\(symbol)" }
 
-    var countryCode: String {
-        switch country.lowercased() {
-        case "united kingdom", "uk", "great britain":
-            return "GB"
-        case "united states", "usa", "us":
-            return "US"
-        default:
-            return country
-        }
+    var countryCode: CountryCode? {
+        CountryCode(providerCountry: country)
     }
 
-    var stockExchangeCode: String {
-        switch micCode.uppercased() {
-        case "XLON": return "LSE"
-        case "AIMX": return "AIM"
-        case "XNYS": return "NYSE"
-        case "XNAS": return "NASDAQ"
-        case "XASE": return "NYSE American"
-        default: return exchange
-        }
+    var stockExchange: StockExchange? {
+        StockExchange(providerMIC: micCode)
     }
 
     var assetType: AssetType {
@@ -76,7 +62,7 @@ struct TwelveDataInstrument: Identifiable, Equatable {
     var providerInstrumentID: String { id }
 
     var isSupportedByStockypoo: Bool {
-        ["XLON", "AIMX", "XNYS", "XNAS", "XASE"].contains(micCode.uppercased())
+        countryCode != nil && stockExchange != nil
     }
 }
 
