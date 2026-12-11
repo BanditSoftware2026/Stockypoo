@@ -358,53 +358,75 @@ private struct AddStockView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
 
-    @State private var companyName = ""
-    @State private var symbol = ""
-    @State private var countryCode = "GB"
-    @State private var exchangeCode = "LSE"
-    @State private var assetType: AssetType = .stock
+    @State private var searchText = ""
+    @State private var results: [TwelveDataInstrument] = []
     @State private var addToWatchlist = true
-    @State private var showingError = false
-    @State private var errorMessage = ""
+    @State private var isSearching = false
+    @State private var errorMessage: String?
 
-    private let ukExchanges = ["LSE", "AIM"]
-    private let usExchanges = ["NYSE", "NASDAQ", "NYSE American"]
-    private var exchanges: [String] { countryCode == "GB" ? ukExchanges : usExchanges }
-    private var currencyCode: String { countryCode == "GB" ? "GBP" : "USD" }
-    private var cleanedName: String { companyName.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var cleanedSymbol: String { symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }
+    private var cleanedSearchText: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     var body: some View {
         Form {
-            Section("Investment details") {
-                TextField("Company or fund name", text: $companyName)
-                    .textInputAutocapitalization(.words)
-                TextField("Ticker symbol", text: $symbol)
-                    .textInputAutocapitalization(.characters)
-                    .autocorrectionDisabled()
-                Picker("Asset type", selection: $assetType) {
-                    Text("Share").tag(AssetType.stock)
-                    Text("ETF").tag(AssetType.etf)
-                    Text("Fund").tag(AssetType.fund)
+            Section {
+                HStack {
+                    TextField("Company name or ticker", text: $searchText)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                        .onSubmit(search)
+
+                    Button("Search", action: search)
+                        .disabled(cleanedSearchText.isEmpty || isSearching)
                 }
-            }
-            Section("Market") {
-                Picker("Country", selection: $countryCode) {
-                    Text("United Kingdom").tag("GB")
-                    Text("United States").tag("US")
-                }
-                .onChange(of: countryCode) { newValue in
-                    exchangeCode = newValue == "GB" ? "LSE" : "NYSE"
-                }
-                Picker("Exchange", selection: $exchangeCode) {
-                    ForEach(exchanges, id: \.self) { exchange in
-                        Text(exchange).tag(exchange)
+
+                if isSearching {
+                    HStack {
+                        ProgressView()
+                        Text("Searching Twelve Data…")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
                     }
                 }
-                LabeledContent("Trading currency", value: currencyCode)
+
+                if let errorMessage {
+                    Text(errorMessage)
+                        .font(.footnote)
+                        .foregroundColor(.red)
+                }
+            } header: {
+                Text("Find a real investment")
+            } footer: {
+                Text("Searches the connected Twelve Data instrument catalogue. Results show the exchange and trading currency supplied by the provider.")
             }
+
+            if !results.isEmpty {
+                Section("Search results") {
+                    ForEach(results) { instrument in
+                        Button {
+                            save(instrument)
+                        } label: {
+                            searchResultRow(instrument)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!instrument.isSupportedByStockypoo)
+                        .opacity(instrument.isSupportedByStockypoo ? 1 : 0.45)
+                    }
+                }
+            } else if !cleanedSearchText.isEmpty && !isSearching && errorMessage == nil {
+                Section {
+                    Text("No matching investments found. Try a company name or ticker symbol.")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                }
+            }
+
             Section {
                 Toggle("Add to watchlist", isOn: $addToWatchlist)
+            } footer: {
+                Text("Only UK and US exchanges currently supported by Stockypoo can be added.")
             }
         }
         .navigationTitle("Add Investment")
@@ -413,48 +435,117 @@ private struct AddStockView: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { dismiss() }
             }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Save") { saveStock() }
-                    .disabled(cleanedName.isEmpty || cleanedSymbol.isEmpty)
-            }
-        }
-        .alert("Unable to add investment", isPresented: $showingError) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text(errorMessage)
         }
     }
 
-    private func saveStock() {
+    private func searchResultRow(_ instrument: TwelveDataInstrument) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: instrument.assetType == .etf ? "chart.pie" : "building.2")
+                .font(.title3)
+                .foregroundColor(.accentColor)
+                .frame(width: 38, height: 38)
+                .background(Color.accentColor.opacity(0.10))
+                .clipShape(RoundedRectangle(cornerRadius: 9))
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(instrument.name)
+                    .font(.body.weight(.medium))
+                    .foregroundColor(.primary)
+                    .lineLimit(2)
+
+                Text("\(instrument.symbol) · \(instrument.exchange)")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+
+                if !instrument.isSupportedByStockypoo {
+                    Text("Exchange not yet supported")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            Spacer()
+
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(instrument.currencyCode)
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.primary)
+                Text(instrument.countryCode)
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+
+    private func search() {
+        guard !cleanedSearchText.isEmpty, !isSearching else { return }
+
+        isSearching = true
+        errorMessage = nil
+        results = []
+
+        Task {
+            do {
+                guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
+                      !apiKey.isEmpty else {
+                    throw AddInvestmentSearchError.missingCredential
+                }
+
+                let provider = TwelveDataProvider(apiKey: apiKey)
+                let found = try await provider.searchInstruments(matching: cleanedSearchText)
+                results = found
+                if found.isEmpty {
+                    errorMessage = nil
+                }
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+
+            isSearching = false
+        }
+    }
+
+    private func save(_ instrument: TwelveDataInstrument) {
         let request = NSFetchRequest<Stock>(entityName: "Stock")
         request.fetchLimit = 1
         request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
-            NSPredicate(format: "symbol ==[c] %@", cleanedSymbol),
-            NSPredicate(format: "exchangeCode ==[c] %@", exchangeCode)
+            NSPredicate(format: "symbol ==[c] %@", instrument.symbol),
+            NSPredicate(format: "exchangeCode ==[c] %@", instrument.stockExchangeCode)
         ])
+
         do {
             if try context.count(for: request) > 0 {
-                errorMessage = "An investment with this ticker and exchange is already in the catalogue."
-                showingError = true
+                errorMessage = "\(instrument.symbol) on \(instrument.exchange) is already in your Stockypoo catalogue."
                 return
             }
+
             _ = Stock(
                 context: context,
-                symbol: cleanedSymbol,
-                companyName: cleanedName,
-                exchangeCode: exchangeCode,
-                countryCode: countryCode,
-                currencyCode: currencyCode,
-                assetType: assetType,
+                symbol: instrument.symbol,
+                companyName: instrument.name,
+                exchangeCode: instrument.stockExchangeCode,
+                countryCode: instrument.countryCode,
+                currencyCode: instrument.currencyCode,
+                providerInstrumentID: instrument.providerInstrumentID,
+                assetType: instrument.assetType,
                 isWatchlisted: addToWatchlist
             )
+
             try context.save()
             dismiss()
         } catch {
             context.rollback()
             errorMessage = error.localizedDescription
-            showingError = true
         }
+    }
+}
+
+private enum AddInvestmentSearchError: LocalizedError {
+    case missingCredential
+
+    var errorDescription: String? {
+        "Save your Twelve Data API key in Provider Settings before searching for investments."
     }
 }
 
