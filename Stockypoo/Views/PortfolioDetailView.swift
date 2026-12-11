@@ -19,6 +19,7 @@ struct PortfolioDetailView: View {
     @State private var showingArchiveConfirmation = false
     @State private var marketValuation: PortfolioMarketValuation?
     @State private var marketValuationErrorMessage: String?
+    @State private var realisedGainLossBreakdown: Decimal?
 
     private let currencyCode: String
 
@@ -125,7 +126,7 @@ struct PortfolioDetailView: View {
         }
     }
 
-    private var calculatedRealisedGainLossGBP: Decimal? {
+    private func calculateRealisedGainLossGBP() throws -> Decimal {
         var stocksByID: [UUID: Stock] = [:]
 
         for transaction in transactions {
@@ -135,17 +136,13 @@ struct PortfolioDetailView: View {
             stocksByID[stockID] = stock
         }
 
-        do {
-            return try stocksByID.values.reduce(Decimal.zero) { total, stock in
-                let summary = try RealisedGainLossService().calculate(
-                    for: portfolio,
-                    stock: stock,
-                    in: context
-                )
-                return total + summary.totalRealisedGainLossGBP
-            }
-        } catch {
-            return nil
+        return try stocksByID.values.reduce(Decimal.zero) { total, stock in
+            let summary = try RealisedGainLossService().calculate(
+                for: portfolio,
+                stock: stock,
+                in: context
+            )
+            return total + summary.totalRealisedGainLossGBP
         }
     }
 
@@ -153,7 +150,7 @@ struct PortfolioDetailView: View {
         guard
             let marketValuation,
             !marketValuation.hasIncompleteValuation,
-            let realisedGainLoss = calculatedRealisedGainLossGBP
+            let realisedGainLoss = realisedGainLossBreakdown
         else {
             return nil
         }
@@ -199,6 +196,7 @@ struct PortfolioDetailView: View {
                 asOf: valuationDate,
                 in: context
             )
+            let realisedGainLoss = try? calculateRealisedGainLossGBP()
 
             _ = try PortfolioPerformanceSnapshotService().recordSnapshot(
                 for: portfolio,
@@ -211,6 +209,7 @@ struct PortfolioDetailView: View {
             }
 
             marketValuation = valuation
+            realisedGainLossBreakdown = realisedGainLoss
             marketValuationErrorMessage = nil
         } catch {
             marketValuation = nil
@@ -569,7 +568,7 @@ struct PortfolioDetailView: View {
 
             InformationRow(
                 title: "Realised gains / losses",
-                value: calculatedRealisedGainLossGBP?
+                value: realisedGainLossBreakdown?
                     .formatted(.currency(code: "GBP")) ?? "Unavailable"
             )
 
