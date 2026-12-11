@@ -68,7 +68,7 @@ struct DividendPaymentService {
         duplicateRequest.predicate = NSPredicate(
             format: "portfolio == %@ AND dividendEventID == %@",
             portfolio,
-            calculation.dividendEventID as CVarArg
+            calculation.dividendEventID as NSUUID
         )
 
         guard try context.fetch(duplicateRequest).isEmpty else {
