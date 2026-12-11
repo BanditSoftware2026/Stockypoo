@@ -15,6 +15,7 @@ struct ContentView: View {
 
     @State private var showingCreatePortfolio = false
     @State private var showingStockCatalogue = false
+    @State private var showingProviderSettings = false
 
     var body: some View {
         NavigationView {
@@ -33,6 +34,14 @@ struct ContentView: View {
                     } label: {
                         Label("Stocks", systemImage: "chart.line.uptrend.xyaxis")
                     }
+                }
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button {
+                        showingProviderSettings = true
+                    } label: {
+                        Label("Data", systemImage: "key.horizontal")
+                    }
+                    .accessibilityHint("Manage market-data provider settings")
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
@@ -53,6 +62,12 @@ struct ContentView: View {
                 NavigationView {
                     NewPortfolioView()
                 }
+            }
+            .sheet(isPresented: $showingProviderSettings) {
+                NavigationView {
+                    ProviderSettingsView()
+                }
+                .navigationViewStyle(.stack)
             }
         }
         .navigationViewStyle(.stack)
