@@ -102,6 +102,32 @@ final class DividendCalculationServiceTests: XCTestCase {
         XCTAssertEqual(result.netAmountGBP, .zero)
     }
 
+    func testUsesExDateWhenPaymentDateIsUnavailable() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context)
+        let exDate = utcDate(year: 2026, month: 12, day: 10)
+        let event = makeDividendEvent(in: context, stock: stock, exDate: exDate)
+        event.paymentDate = nil
+
+        makeRate(
+            in: context,
+            date: exDate,
+            base: "USD",
+            quote: "GBP",
+            value: "0.80"
+        )
+
+        let result = try DividendCalculationService().calculate(
+            event: event,
+            for: portfolio,
+            in: context
+        )
+
+        XCTAssertEqual(result.exchangeRateToGBP, Decimal(string: "0.80")!)
+    }
+
     func testRejectsNegativeShareBalance() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
