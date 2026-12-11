@@ -113,6 +113,123 @@ final class MarketDataImportServiceTests: XCTestCase {
         )
     }
 
+    func testDividendImportInsertsThenUpdatesExistingEvents() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let service = MarketDataImportService()
+        let exDate = utcDate(year: 2026, month: 12, day: 8)
+        let paymentDate = utcDate(year: 2027, month: 1, day: 8)
+
+        let initialResult = try service.importDividendEvents(
+            [
+                dividendEvent(
+                    exDate: exDate,
+                    amount: "0.42",
+                    paymentDate: paymentDate
+                )
+            ],
+            for: stock,
+            sourceIdentifier: "test-provider",
+            in: context
+        )
+
+        XCTAssertEqual(initialResult.insertedCount, 1)
+        XCTAssertEqual(initialResult.updatedCount, 0)
+        try context.save()
+
+        let correctedResult = try service.importDividendEvents(
+            [
+                dividendEvent(
+                    exDate: exDate,
+                    amount: "0.45",
+                    paymentDate: paymentDate
+                )
+            ],
+            for: stock,
+            sourceIdentifier: "test-provider",
+            in: context
+        )
+
+        XCTAssertEqual(correctedResult.insertedCount, 0)
+        XCTAssertEqual(correctedResult.updatedCount, 1)
+        try context.save()
+
+        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        request.predicate = NSPredicate(format: "stock == %@", stock)
+        let savedEvents = try context.fetch(request)
+
+        XCTAssertEqual(savedEvents.count, 1)
+        XCTAssertEqual(
+            savedEvents.first?.amountPerShare?.decimalValue,
+            Decimal(string: "0.45")
+        )
+    }
+
+    func testDividendImportRejectsCurrencyMismatch() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let event = MarketDataDividendEvent(
+            exDate: utcDate(year: 2026, month: 12, day: 8),
+            amountPerShare: Decimal(string: "0.42")!,
+            currencyCode: "USD",
+            paymentDate: nil,
+            recordDate: nil,
+            eventTypeRawValue: "cash"
+        )
+
+        XCTAssertThrowsError(
+            try MarketDataImportService().importDividendEvents(
+                [event],
+                for: stock,
+                sourceIdentifier: "test-provider",
+                in: context
+            )
+        )
+
+        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        XCTAssertEqual(try context.fetch(request).count, 0)
+    }
+
+    func testDividendImportRejectsDuplicateEventsInOneBatch() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let eventDate = utcDate(year: 2026, month: 12, day: 8)
+        let events = [
+            dividendEvent(exDate: eventDate, amount: "0.42"),
+            dividendEvent(exDate: eventDate, amount: "0.45")
+        ]
+
+        XCTAssertThrowsError(
+            try MarketDataImportService().importDividendEvents(
+                events,
+                for: stock,
+                sourceIdentifier: "test-provider",
+                in: context
+            )
+        )
+
+        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        XCTAssertEqual(try context.fetch(request).count, 0)
+    }
+
+    private func dividendEvent(
+        exDate: Date,
+        amount: String,
+        paymentDate: Date? = nil
+    ) -> MarketDataDividendEvent {
+        MarketDataDividendEvent(
+            exDate: exDate,
+            amountPerShare: Decimal(string: amount)!,
+            currencyCode: "GBP",
+            paymentDate: paymentDate,
+            recordDate: nil,
+            eventTypeRawValue: "cash"
+        )
+    }
+
     private func makeStock(in context: NSManagedObjectContext) -> Stock {
         Stock(
             context: context,
