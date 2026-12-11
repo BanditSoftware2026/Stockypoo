@@ -111,9 +111,12 @@ final class RealisedGainLossServiceTests: XCTestCase {
                 in: context
             )
         ) { error in
+            guard let realisedError = error as? RealisedGainLossError else {
+                return XCTFail("Expected RealisedGainLossError, got \(error)")
+            }
             guard case .insufficientShares(let transactionID, let available, let requested)
-                    = error as? RealisedGainLossError else {
-                return XCTFail("Expected insufficientShares, got \(error)")
+                    = realisedError else {
+                return XCTFail("Expected insufficientShares, got \(realisedError)")
             }
 
             XCTAssertEqual(transactionID, sale.id)
