@@ -93,6 +93,18 @@ struct PortfolioPerformanceSnapshotService {
         return snapshot
     }
 
+    /// Records a daily snapshot for each supplied portfolio.
+    /// The caller is responsible for saving the context.
+    func recordSnapshots(
+        for portfolios: [Portfolio],
+        asOf date: Date,
+        in context: NSManagedObjectContext
+    ) throws -> [PortfolioPerformanceSnapshot] {
+        try portfolios.map { portfolio in
+            try recordSnapshot(for: portfolio, asOf: date, in: context)
+        }
+    }
+
     private func utcStartOfDay(for date: Date) -> Date {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
