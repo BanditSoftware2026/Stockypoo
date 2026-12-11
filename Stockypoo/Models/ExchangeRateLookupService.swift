@@ -53,12 +53,21 @@ struct ExchangeRateLookupService {
         request.sortDescriptors = [
             NSSortDescriptor(key: "rateDate", ascending: false)
         ]
+        
+        
 
         for storedRate in try context.fetch(request) {
-            let value = storedRate.rate.decimalValue
-            guard value > .zero,
-                  let storedBase = storedRate.baseCurrencyCode.uppercased(),
-                  let storedQuote = storedRate.quoteCurrencyCode.uppercased() else {
+            guard
+                let storedRateValue = storedRate.rate,
+                let storedBase = storedRate.baseCurrencyCode?.uppercased(),
+                let storedQuote = storedRate.quoteCurrencyCode?.uppercased()
+            else {
+                continue
+            }
+
+            let value = storedRateValue.decimalValue
+
+            guard value > .zero else {
                 continue
             }
 
