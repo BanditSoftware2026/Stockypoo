@@ -167,7 +167,7 @@ struct PortfolioMarketValuationService {
                         marketValueGBP: nil,
                         unrealisedGainLossGBP: nil,
                         status: .missingExchangeRate,
-                        message: "No (priceCurrency)/GBP exchange rate is available on or before the valuation date."
+                        message: "No \\(priceCurrency)/GBP exchange rate is available on or before the valuation date."
                     )
                 )
                 continue
