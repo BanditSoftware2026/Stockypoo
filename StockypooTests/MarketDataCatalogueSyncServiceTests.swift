@@ -122,6 +122,14 @@ private final class CatalogueStubProvider: MarketDataProvider {
 
         return []
     }
+
+    func fetchDividendEvents(
+        for instrument: MarketDataInstrument,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataDividendEvent] {
+        []
+    }
 }
 
 private enum CatalogueProviderError: Error {
