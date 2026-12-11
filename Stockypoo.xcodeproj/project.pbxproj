@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		BC0000000000000000000001 /* ExchangeRateLookupService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000002 /* ExchangeRateLookupService.swift */; };
+		BC0000000000000000000003 /* ExchangeRateLookupServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000004 /* ExchangeRateLookupServiceTests.swift */; };
 		BB0000000000000000000001 /* DividendCalculationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000002 /* DividendCalculationService.swift */; };
 		BB0000000000000000000003 /* DividendCalculationServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000004 /* DividendCalculationServiceTests.swift */; };
 		B70000000000000000000001 /* MarketDataCatalogueSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70000000000000000000002 /* MarketDataCatalogueSyncService.swift */; };
@@ -53,6 +55,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		BC0000000000000000000002 /* ExchangeRateLookupService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExchangeRateLookupService.swift; sourceTree = "<group>"; };
+		BC0000000000000000000004 /* ExchangeRateLookupServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExchangeRateLookupServiceTests.swift; sourceTree = "<group>"; };
 		BB0000000000000000000002 /* DividendCalculationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendCalculationService.swift; sourceTree = "<group>"; };
 		BB0000000000000000000004 /* DividendCalculationServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendCalculationServiceTests.swift; sourceTree = "<group>"; };
 		B70000000000000000000002 /* MarketDataCatalogueSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataCatalogueSyncService.swift; sourceTree = "<group>"; };
@@ -176,6 +180,7 @@
 				B80000000000000000000002 /* MarketDataDividendSyncService.swift */,
 				BA0000000000000000000002 /* MarketDataDividendCatalogueSyncService.swift */,
 				BB0000000000000000000002 /* DividendCalculationService.swift */,
+				BC0000000000000000000002 /* ExchangeRateLookupService.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -209,6 +214,7 @@
 				B90000000000000000000002 /* MarketDataDividendSyncServiceTests.swift */,
 				BA0000000000000000000004 /* MarketDataDividendCatalogueSyncServiceTests.swift */,
 				BB0000000000000000000004 /* DividendCalculationServiceTests.swift */,
+				BC0000000000000000000004 /* ExchangeRateLookupServiceTests.swift */,
 			);
 			path = StockypooTests;
 			sourceTree = "<group>";
@@ -336,6 +342,7 @@
 				B80000000000000000000001 /* MarketDataDividendSyncService.swift in Sources */,
 				BA0000000000000000000001 /* MarketDataDividendCatalogueSyncService.swift in Sources */,
 				BB0000000000000000000001 /* DividendCalculationService.swift in Sources */,
+				BC0000000000000000000001 /* ExchangeRateLookupService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -350,6 +357,7 @@
 				B90000000000000000000001 /* MarketDataDividendSyncServiceTests.swift in Sources */,
 				BA0000000000000000000003 /* MarketDataDividendCatalogueSyncServiceTests.swift in Sources */,
 				BB0000000000000000000003 /* DividendCalculationServiceTests.swift in Sources */,
+				BC0000000000000000000003 /* ExchangeRateLookupServiceTests.swift in Sources */,
 				95E0FEEE30CAE6CF00F7251E /* StockypooTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
