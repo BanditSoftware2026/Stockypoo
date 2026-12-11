@@ -402,10 +402,10 @@ struct PortfolioDetailView: View {
 
                     Divider()
 
-                    ForEach(Array(dividendRecords.enumerated()), id: \.element.objectID) { index, record in
+                    ForEach(dividendRecords, id: \.objectID) { record in
                         DividendPaymentDetailRow(record: record)
 
-                        if index < dividendRecords.count - 1 {
+                        if record.objectID != dividendRecords.last?.objectID {
                             Divider()
                                 .padding(.leading, 52)
                         }
