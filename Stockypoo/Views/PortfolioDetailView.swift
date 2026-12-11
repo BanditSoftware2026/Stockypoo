@@ -560,47 +560,49 @@ struct PortfolioDetailView: View {
                     .foregroundColor(.secondary)
             }
 
-            Divider()
+            VStack(alignment: .leading, spacing: 8) {
+                Divider()
 
-            Text("Return breakdown")
-                .font(.subheadline)
-                .fontWeight(.semibold)
+                Text("Return breakdown")
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
 
-            InformationRow(
-                title: "Realised gains / losses",
-                value: realisedGainLossBreakdown?
-                    .formatted(.currency(code: "GBP")) ?? "Unavailable"
-            )
+                InformationRow(
+                    title: "Realised gains / losses",
+                    value: realisedGainLossBreakdown?
+                        .formatted(.currency(code: "GBP")) ?? "Unavailable"
+                )
 
-            InformationRow(
-                title: "Unrealised gains / losses",
-                value: marketValuation.map { valuation in
-                    valuation.hasIncompleteValuation
-                        ? "Incomplete valuation"
-                        : valuation.totalUnrealisedGainLossGBP.formatted(.currency(code: "GBP"))
-                } ?? "Unavailable"
-            )
+                InformationRow(
+                    title: "Unrealised gains / losses",
+                    value: marketValuation.map { valuation in
+                        valuation.hasIncompleteValuation
+                            ? "Incomplete valuation"
+                            : valuation.totalUnrealisedGainLossGBP.formatted(.currency(code: "GBP"))
+                    } ?? "Unavailable"
+                )
 
-            InformationRow(
-                title: "Net dividends received",
-                value: totalDividendNetGBP.formatted(.currency(code: "GBP"))
-            )
+                InformationRow(
+                    title: "Net dividends received",
+                    value: totalDividendNetGBP.formatted(.currency(code: "GBP"))
+                )
 
-            InformationRow(
-                title: "Explained return",
-                value: explainedReturnGBP?
-                    .formatted(.currency(code: "GBP")) ?? "Unavailable"
-            )
+                InformationRow(
+                    title: "Explained return",
+                    value: explainedReturnGBP?
+                        .formatted(.currency(code: "GBP")) ?? "Unavailable"
+                )
 
-            InformationRow(
-                title: "Bandit Bank fees (shown separately)",
-                value: totalBanditBankFeesGBP.formatted(.currency(code: "GBP"))
-            )
+                InformationRow(
+                    title: "Bandit Bank fees (shown separately)",
+                    value: totalBanditBankFeesGBP.formatted(.currency(code: "GBP"))
+                )
 
-            Text("Explained return combines realised gains or losses, unrealised gains or losses, and net dividends. Trading fees are already included in the realised and unrealised calculations, so they are shown separately for visibility and are not deducted again. An incomplete market valuation prevents a complete explained-return figure.")
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                Text("Explained return combines realised gains or losses, unrealised gains or losses, and net dividends. Trading fees are already included in the realised and unrealised calculations, so they are shown separately for visibility and are not deducted again. An incomplete market valuation prevents a complete explained-return figure.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             Text("Book value uses cash plus the recorded cost basis of current holdings. It excludes unrealised market gains or losses. Realised gains are shown separately for information and are already reflected in cash; they are not added again.")
                 .font(.caption)
