@@ -1,0 +1,101 @@
+import Foundation
+import CoreData
+
+enum PortfolioPerformanceSnapshotError: Error, LocalizedError, Equatable {
+    case missingPortfolioIdentity
+
+    var errorDescription: String? {
+        "The portfolio does not have a valid identity."
+    }
+}
+
+/// Records one portfolio valuation per UTC calendar day.
+/// Re-running on the same day updates the existing snapshot.
+struct PortfolioPerformanceSnapshotService {
+
+    private let valuationService = PortfolioMarketValuationService()
+
+    func recordSnapshot(
+        for portfolio: Portfolio,
+        asOf date: Date,
+        in context: NSManagedObjectContext
+    ) throws -> PortfolioPerformanceSnapshot {
+
+        guard portfolio.id != nil else {
+            throw PortfolioPerformanceSnapshotError.missingPortfolioIdentity
+        }
+
+        let snapshotDate = utcStartOfDay(for: date)
+        let valuation = try valuationService.calculate(
+            for: portfolio,
+            asOf: date,
+            in: context
+        )
+
+        let request = NSFetchRequest<PortfolioPerformanceSnapshot>(
+            entityName: "PortfolioPerformanceSnapshot"
+        )
+        request.predicate = NSPredicate(
+            format: "portfolio == %@ AND snapshotDate == %@",
+            portfolio,
+            snapshotDate as NSDate
+        )
+        request.fetchLimit = 1
+
+        let snapshot = try context.fetch(request).first
+            ?? PortfolioPerformanceSnapshot(context: context)
+
+        if snapshot.id == nil {
+            snapshot.id = UUID()
+        }
+
+        let cashBalance = (portfolio.cashBalanceGBP ?? .zero).decimalValue
+        let startingCapital = (portfolio.startingCapitalGBP ?? .zero).decimalValue
+        let isComplete = !valuation.hasIncompleteValuation
+        let totalValue = isComplete
+            ? cashBalance + valuation.totalMarketValueGBP
+            : nil
+
+        snapshot.portfolio = portfolio
+        snapshot.snapshotDate = snapshotDate
+        snapshot.createdAt = date
+        snapshot.cashBalanceGBP = NSDecimalNumber(decimal: cashBalance)
+        snapshot.holdingsMarketValueGBP = NSDecimalNumber(
+            decimal: valuation.totalMarketValueGBP
+        )
+        snapshot.holdingsCostBasisGBP = NSDecimalNumber(
+            decimal: valuation.valuedCostBasisGBP
+        )
+        snapshot.unrealisedGainLossGBP = NSDecimalNumber(
+            decimal: valuation.totalUnrealisedGainLossGBP
+        )
+        snapshot.startingCapitalGBP = NSDecimalNumber(decimal: startingCapital)
+        snapshot.totalPortfolioValueGBP = totalValue.map {
+            NSDecimalNumber(decimal: $0)
+        }
+        snapshot.totalReturnGBP = totalValue.map {
+            NSDecimalNumber(decimal: $0 - startingCapital)
+        }
+        snapshot.totalReturnPercentage = totalValue.flatMap { value in
+            guard startingCapital > .zero else { return nil }
+            return NSDecimalNumber(
+                decimal: (value - startingCapital) / startingCapital * 100
+            )
+        }
+        snapshot.valuedHoldingCount = Int32(valuation.valuedHoldingCount)
+        snapshot.stalePriceCount = Int32(valuation.staleHoldingCount)
+        snapshot.missingPriceCount = Int32(valuation.missingPriceCount)
+        snapshot.missingExchangeRateCount = Int32(
+            valuation.missingExchangeRateCount
+        )
+        snapshot.isValuationComplete = isComplete
+
+        return snapshot
+    }
+
+    private func utcStartOfDay(for date: Date) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar.startOfDay(for: date)
+    }
+}
