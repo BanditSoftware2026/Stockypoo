@@ -10,7 +10,7 @@
         <relationship name="portfolio" maxCount="1" deletionRule="Nullify" destinationEntity="Portfolio" inverseName="banditBankEntries" inverseEntity="Portfolio"/>
         <relationship name="transaction" optional="YES" maxCount="1" deletionRule="Nullify" destinationEntity="TradeTransaction" inverseName="banditBankEntry" inverseEntity="TradeTransaction"/>
     </entity>
-    <entity name="DividendRecord" representedClassName=".DividendRecord" syncable="YES" codeGenerationType="category">
+    <entity name="DividendRecord" representedClassName="DividendRecord" syncable="YES" codeGenerationType="category">
         <attribute name="dividendEventID" optional="YES" attributeType="UUID" usesScalarValueType="NO"/>
         <attribute name="estimatedDividendTaxGBP" attributeType="Decimal" defaultValueString="0"/>
         <attribute name="grossAmountGBP" attributeType="Decimal" defaultValueString="0"/>
