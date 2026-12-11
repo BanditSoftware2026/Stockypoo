@@ -225,4 +225,12 @@ private final class StubMarketDataProvider: MarketDataProvider {
             $0.tradingDate >= startDate && $0.tradingDate <= endDate
         }
     }
+
+    func fetchDividendEvents(
+        for instrument: MarketDataInstrument,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataDividendEvent] {
+        []
+    }
 }
