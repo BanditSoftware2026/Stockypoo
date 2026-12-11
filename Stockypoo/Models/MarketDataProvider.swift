@@ -28,10 +28,26 @@ struct MarketDataPricePoint {
     let currencyCode: String
 }
 
+/// A normalized dividend event returned by any market-data provider.
+///
+/// `exDate`, `paymentDate` and `recordDate`, when supplied, represent
+/// calendar dates normalized to midnight UTC by the provider adapter.
+/// `amountPerShare` is expressed in `currencyCode`, not a portfolio's
+/// base currency. The event type remains provider-neutral raw text so that
+/// different suppliers can be mapped without coupling the app to one API.
+struct MarketDataDividendEvent {
+    let exDate: Date
+    let amountPerShare: Decimal
+    let currencyCode: String
+    let paymentDate: Date?
+    let recordDate: Date?
+    let eventTypeRawValue: String
+}
+
 /// The common interface implemented by each market-data supplier.
 ///
 /// Implementations are responsible for translating the supplier's response
-/// into Stockypoo's normalized types. The requested date range is inclusive.
+/// into Stockypoo's normalized types. All requested date ranges are inclusive.
 protocol MarketDataProvider {
     /// Stable identifier for the provider, stored with imported market data.
     var identifier: String { get }
@@ -42,4 +58,15 @@ protocol MarketDataProvider {
         from startDate: Date,
         through endDate: Date
     ) async throws -> [MarketDataPricePoint]
+
+    /// Fetch dividend events for one instrument over an inclusive ex-date range.
+    ///
+    /// Providers should return each event once. Import code will validate and
+    /// upsert events using the stock, ex-date and event identity available
+    /// in the normalized data.
+    func fetchDividendEvents(
+        for instrument: MarketDataInstrument,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataDividendEvent]
 }
