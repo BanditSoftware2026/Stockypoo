@@ -102,10 +102,10 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
         )
 
         XCTAssertEqual(snapshots.count, 2)
-        XCTAssertEqual(Set(snapshots.compactMap { $0.portfolio?.id }), Set([
-            first.id,
-            second.id
-        ]))
+        XCTAssertEqual(
+            Set(snapshots.compactMap { $0.portfolio?.id }),
+            Set([first.id, second.id].compactMap { $0 })
+        )
     }
 
     func testDoesNotCalculateReturnWhenStartingCapitalIsZero() throws {
