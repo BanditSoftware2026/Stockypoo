@@ -34,10 +34,23 @@ final class DividendCalculationServiceTests: XCTestCase {
         )
 
         let event = makeDividendEvent(in: context, stock: stock, exDate: exDate)
+        makeRate(
+            in: context,
+            date: utcDate(year: 2027, month: 1, day: 5),
+            base: "USD",
+            quote: "GBP",
+            value: "1.25"
+        )
+        makeRate(
+            in: context,
+            date: utcDate(year: 2027, month: 1, day: 9),
+            base: "USD",
+            quote: "GBP",
+            value: "2.00"
+        )
         let result = try DividendCalculationService().calculate(
             event: event,
             for: portfolio,
-            exchangeRateToGBP: Decimal(string: "1.25")!,
             withholdingTaxRate: Decimal(string: "0.10")!,
             estimatedDividendTaxRate: Decimal(string: "0.05")!,
             in: context
@@ -72,10 +85,16 @@ final class DividendCalculationServiceTests: XCTestCase {
         cancelled.status = .cancelled
 
         let event = makeDividendEvent(in: context, stock: stock, exDate: exDate)
+        makeRate(
+            in: context,
+            date: utcDate(year: 2027, month: 1, day: 8),
+            base: "USD",
+            quote: "GBP",
+            value: "1"
+        )
         let result = try DividendCalculationService().calculate(
             event: event,
             for: portfolio,
-            exchangeRateToGBP: 1,
             in: context
         )
 
@@ -97,12 +116,18 @@ final class DividendCalculationServiceTests: XCTestCase {
         )
 
         let event = makeDividendEvent(in: context, stock: stock, exDate: exDate)
+        makeRate(
+            in: context,
+            date: utcDate(year: 2027, month: 1, day: 8),
+            base: "USD",
+            quote: "GBP",
+            value: "1"
+        )
 
         XCTAssertThrowsError(
             try DividendCalculationService().calculate(
                 event: event,
                 for: portfolio,
-                exchangeRateToGBP: 1,
                 in: context
             )
         ) { error in
@@ -128,7 +153,6 @@ final class DividendCalculationServiceTests: XCTestCase {
             try DividendCalculationService().calculate(
                 event: event,
                 for: portfolio,
-                exchangeRateToGBP: 1,
                 withholdingTaxRate: Decimal(string: "0.7")!,
                 estimatedDividendTaxRate: Decimal(string: "0.4")!,
                 in: context
@@ -194,6 +218,24 @@ final class DividendCalculationServiceTests: XCTestCase {
             tradeCurrencyCode: "USD",
             exchangeRateToGBP: 1,
             executedAt: executedAt
+        )
+    }
+
+
+    private func makeRate(
+        in context: NSManagedObjectContext,
+        date: Date,
+        base: String,
+        quote: String,
+        value: String
+    ) {
+        ExchangeRate(
+            context: context,
+            rateDate: date,
+            baseCurrencyCode: base,
+            quoteCurrencyCode: quote,
+            rate: Decimal(string: value)!,
+            sourceIdentifier: "test-provider"
         )
     }
 
