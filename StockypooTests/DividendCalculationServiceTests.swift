@@ -255,7 +255,7 @@ final class DividendCalculationServiceTests: XCTestCase {
         quote: String,
         value: String
     ) {
-        ExchangeRate(
+        _ = ExchangeRate(
             context: context,
             rateDate: date,
             baseCurrencyCode: base,
