@@ -1,0 +1,165 @@
+import Foundation
+import XCTest
+import CoreData
+@testable import Stockypoo
+
+final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
+
+    func testRecordsCompletePortfolioSnapshot() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        portfolio.cashBalanceGBP = 500
+        let stock = makeStock(in: context, symbol: "ABC", currency: "GBP")
+        makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 10, costBasis: 80)
+        makePrice(in: context, stock: stock, date: utcDate(2026, 12, 10), close: 10)
+
+        let snapshot = try PortfolioPerformanceSnapshotService().recordSnapshot(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10, hour: 15),
+            in: context
+        )
+
+        XCTAssertEqual(snapshot.cashBalanceGBP?.decimalValue, 500)
+        XCTAssertEqual(snapshot.holdingsMarketValueGBP?.decimalValue, 100)
+        XCTAssertEqual(snapshot.holdingsCostBasisGBP?.decimalValue, 80)
+        XCTAssertEqual(snapshot.unrealisedGainLossGBP?.decimalValue, 20)
+        XCTAssertEqual(snapshot.totalPortfolioValueGBP?.decimalValue, 600)
+        XCTAssertEqual(snapshot.totalReturnGBP?.decimalValue, -400)
+        XCTAssertEqual(snapshot.totalReturnPercentage?.decimalValue, -40)
+        XCTAssertTrue(snapshot.isValuationComplete)
+        XCTAssertEqual(snapshot.valuedHoldingCount, 1)
+    }
+
+    func testUpdatesExistingSnapshotForSameUTCDate() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context, symbol: "ABC", currency: "GBP")
+        makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 2, costBasis: 10)
+        makePrice(in: context, stock: stock, date: utcDate(2026, 12, 10), close: 10)
+
+        let service = PortfolioPerformanceSnapshotService()
+        let first = try service.recordSnapshot(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10, hour: 9),
+            in: context
+        )
+        let firstID = first.id
+
+        portfolio.cashBalanceGBP = 900
+        let second = try service.recordSnapshot(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10, hour: 17),
+            in: context
+        )
+
+        let request = NSFetchRequest<PortfolioPerformanceSnapshot>(
+            entityName: "PortfolioPerformanceSnapshot"
+        )
+        request.predicate = NSPredicate(format: "portfolio == %@", portfolio)
+
+        XCTAssertEqual(try context.count(for: request), 1)
+        XCTAssertEqual(second.id, firstID)
+        XCTAssertEqual(second.cashBalanceGBP?.decimalValue, 900)
+        XCTAssertEqual(second.totalPortfolioValueGBP?.decimalValue, 920)
+    }
+
+    func testIncompleteValuationStoresPartialValuesButNoTotalOrReturn() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        portfolio.cashBalanceGBP = 500
+        let stock = makeStock(in: context, symbol: "USD", currency: "USD")
+        makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 1, costBasis: 10)
+        makePrice(in: context, stock: stock, date: utcDate(2026, 12, 10), close: 20)
+
+        let snapshot = try PortfolioPerformanceSnapshotService().recordSnapshot(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10),
+            in: context
+        )
+
+        XCTAssertFalse(snapshot.isValuationComplete)
+        XCTAssertNil(snapshot.totalPortfolioValueGBP)
+        XCTAssertNil(snapshot.totalReturnGBP)
+        XCTAssertNil(snapshot.totalReturnPercentage)
+        XCTAssertEqual(snapshot.missingExchangeRateCount, 1)
+        XCTAssertEqual(snapshot.cashBalanceGBP?.decimalValue, 500)
+    }
+
+    func testDoesNotCalculateReturnWhenStartingCapitalIsZero() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        portfolio.startingCapitalGBP = 0
+
+        let snapshot = try PortfolioPerformanceSnapshotService().recordSnapshot(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10),
+            in: context
+        )
+
+        XCTAssertTrue(snapshot.isValuationComplete)
+        XCTAssertNil(snapshot.totalReturnPercentage)
+    }
+
+    private func makePortfolio(in context: NSManagedObjectContext) -> Portfolio {
+        Portfolio(context: context, name: "Test", startingCapitalGBP: 1_000)
+    }
+
+    private func makeStock(in context: NSManagedObjectContext, symbol: String, currency: String) -> Stock {
+        Stock(
+            context: context,
+            symbol: symbol,
+            companyName: symbol + " Limited",
+            exchangeCode: currency == "GBP" ? "LSE" : "NASDAQ",
+            countryCode: currency == "GBP" ? "GB" : "US",
+            currencyCode: currency
+        )
+    }
+
+    private func makeHolding(
+        in context: NSManagedObjectContext,
+        portfolio: Portfolio,
+        stock: Stock,
+        quantity: Decimal,
+        costBasis: Decimal
+    ) {
+        let holding = Holding(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: quantity,
+            averageCostPerShareGBP: quantity == .zero ? .zero : costBasis / quantity
+        )
+        holding.totalCostBasisGBP = NSDecimalNumber(decimal: costBasis)
+    }
+
+    private func makePrice(
+        in context: NSManagedObjectContext,
+        stock: Stock,
+        date: Date,
+        close: Decimal
+    ) {
+        _ = DailyPriceBar(
+            context: context,
+            stock: stock,
+            tradingDate: date,
+            openPrice: close,
+            highPrice: close,
+            lowPrice: close,
+            closePrice: close,
+            currencyCode: "GBP",
+            sourceIdentifier: "test-provider"
+        )
+    }
+
+    private func utcDate(_ year: Int, _ month: Int, _ day: Int, hour: Int = 0) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar.date(from: DateComponents(
+            year: year, month: month, day: day, hour: hour
+        ))!
+    }
+}
