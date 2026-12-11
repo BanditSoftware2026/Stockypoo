@@ -20,7 +20,7 @@ struct MarketDataCatalogueSyncSummary {
     var succeededCount: Int { results.filter { $0.succeeded }.count }
     var failedCount: Int { results.filter { !$0.succeeded }.count }
     var importedCount: Int {
-        results.reduce(0) { $0 + ($1.syncSummary?.imported.insertedCount ?? 0) }
+        results.reduce(0) { $0 + (($1.syncSummary?.imported.insertedCount ?? 0) + ($1.syncSummary?.imported.updatedCount ?? 0)) }
     }
     var updatedCount: Int {
         results.reduce(0) { $0 + ($1.syncSummary?.imported.updatedCount ?? 0) }
@@ -49,7 +49,7 @@ struct MarketDataCatalogueSyncService {
         progress: ((Int, Int, String) -> Void)? = nil
     ) async throws -> MarketDataCatalogueSyncSummary {
 
-        let stocks = try await context.perform {
+        guard startDate <= endDate else {\n            throw MarketDataSyncError.invalidDateRange\n        }\n\n        let stocks = try await context.perform {
             let request = NSFetchRequest<Stock>(entityName: "Stock")
             request.predicate = NSPredicate(format: "isActive == YES")
             request.sortDescriptors = [
