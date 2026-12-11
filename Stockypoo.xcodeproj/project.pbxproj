@@ -241,7 +241,6 @@
 				D10000000000000000000004 /* DividendPaymentServiceTests.swift */,
 				E20000000000000000000004 /* RealisedGainLossProcessingServiceTests.swift */,
 						E10000000000000000000004 /* RealisedGainLossServiceTests.swift */,
-				E10000000000000000000004 /* RealisedGainLossServiceTests.swift */,
 				F10000000000000000000004 /* PortfolioMarketValuationServiceTests.swift */,
 
 			);
@@ -395,7 +394,6 @@
 				D10000000000000000000003 /* DividendPaymentServiceTests.swift in Sources */,
 				E20000000000000000000003 /* RealisedGainLossProcessingServiceTests.swift in Sources */,
 						E10000000000000000000003 /* RealisedGainLossServiceTests.swift in Sources */,
-				E10000000000000000000003 /* RealisedGainLossServiceTests.swift in Sources */,
 				F10000000000000000000003 /* PortfolioMarketValuationServiceTests.swift in Sources */,
 
 				95E0FEEE30CAE6CF00F7251E /* StockypooTests.swift in Sources */,
