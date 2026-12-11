@@ -62,7 +62,7 @@ struct MarketDataDividendCatalogueSyncService {
                 #keyPath(Stock.isActive)
             )
             request.sortDescriptors = [
-                NSSortDescriptor(keyPath: \\Stock.symbol, ascending: true)
+                NSSortDescriptor(keyPath: \Stock.symbol, ascending: true)
             ]
 
             return try context.fetch(request).compactMap { stock -> DividendStockSnapshot? in
