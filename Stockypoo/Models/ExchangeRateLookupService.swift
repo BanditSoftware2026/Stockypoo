@@ -57,8 +57,8 @@ struct ExchangeRateLookupService {
         for storedRate in try context.fetch(request) {
             let value = storedRate.rate.decimalValue
             guard value > .zero,
-                  let storedBase = storedRate.baseCurrencyCode?.uppercased(),
-                  let storedQuote = storedRate.quoteCurrencyCode?.uppercased() else {
+                  let storedBase = storedRate.baseCurrencyCode.uppercased(),
+                  let storedQuote = storedRate.quoteCurrencyCode.uppercased() else {
                 continue
             }
 
