@@ -1,0 +1,212 @@
+import Foundation
+import XCTest
+import CoreData
+@testable import Stockypoo
+
+final class DividendCalculationServiceTests: XCTestCase {
+
+    func testCalculatesEntitlementFromTradesBeforeExDate() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context)
+        let exDate = utcDate(year: 2026, month: 12, day: 10)
+
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 100,
+            executedAt: utcDate(year: 2026, month: 12, day: 1, hour: 10)
+        )
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .sell, quantity: 20,
+            executedAt: utcDate(year: 2026, month: 12, day: 5, hour: 10)
+        )
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 50,
+            executedAt: utcDate(year: 2026, month: 12, day: 8, hour: 10)
+        )
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .sell, quantity: 30,
+            executedAt: utcDate(year: 2026, month: 12, day: 10, hour: 9)
+        )
+
+        let event = makeDividendEvent(in: context, stock: stock, exDate: exDate)
+        let result = try DividendCalculationService().calculate(
+            event: event,
+            for: portfolio,
+            exchangeRateToGBP: Decimal(string: "1.25")!,
+            withholdingTaxRate: Decimal(string: "0.10")!,
+            estimatedDividendTaxRate: Decimal(string: "0.05")!,
+            in: context
+        )
+
+        XCTAssertEqual(result.sharesHeld, 130)
+        XCTAssertEqual(result.grossAmount, Decimal(string: "54.6")!)
+        XCTAssertEqual(result.grossAmountGBP, Decimal(string: "68.25")!)
+        XCTAssertEqual(result.withholdingTaxGBP, Decimal(string: "6.825")!)
+        XCTAssertEqual(result.estimatedDividendTaxGBP, Decimal(string: "3.4125")!)
+        XCTAssertEqual(result.netAmountGBP, Decimal(string: "58.0125")!)
+    }
+
+    func testIgnoresTradesForOtherPortfoliosAndCancelledTrades() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let otherPortfolio = makePortfolio(in: context, name: "Other")
+        let stock = makeStock(in: context)
+        let exDate = utcDate(year: 2026, month: 12, day: 10)
+
+        _ = makeTrade(
+            in: context, portfolio: otherPortfolio, stock: stock,
+            type: .buy, quantity: 500,
+            executedAt: utcDate(year: 2026, month: 12, day: 1, hour: 10)
+        )
+        let cancelled = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 200,
+            executedAt: utcDate(year: 2026, month: 12, day: 2, hour: 10)
+        )
+        cancelled.status = .cancelled
+
+        let event = makeDividendEvent(in: context, stock: stock, exDate: exDate)
+        let result = try DividendCalculationService().calculate(
+            event: event,
+            for: portfolio,
+            exchangeRateToGBP: 1,
+            in: context
+        )
+
+        XCTAssertEqual(result.sharesHeld, .zero)
+        XCTAssertEqual(result.netAmountGBP, .zero)
+    }
+
+    func testRejectsNegativeShareBalance() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context)
+        let exDate = utcDate(year: 2026, month: 12, day: 10)
+
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .sell, quantity: 10,
+            executedAt: utcDate(year: 2026, month: 12, day: 1, hour: 10)
+        )
+
+        let event = makeDividendEvent(in: context, stock: stock, exDate: exDate)
+
+        XCTAssertThrowsError(
+            try DividendCalculationService().calculate(
+                event: event,
+                for: portfolio,
+                exchangeRateToGBP: 1,
+                in: context
+            )
+        ) { error in
+            XCTAssertEqual(
+                error as? DividendCalculationError,
+                .invalidTradeQuantity
+            )
+        }
+    }
+
+    func testRejectsCombinedTaxRatesAboveOne() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context)
+        let event = makeDividendEvent(
+            in: context,
+            stock: stock,
+            exDate: utcDate(year: 2026, month: 12, day: 10)
+        )
+
+        XCTAssertThrowsError(
+            try DividendCalculationService().calculate(
+                event: event,
+                for: portfolio,
+                exchangeRateToGBP: 1,
+                withholdingTaxRate: Decimal(string: "0.7")!,
+                estimatedDividendTaxRate: Decimal(string: "0.4")!,
+                in: context
+            )
+        ) { error in
+            XCTAssertEqual(
+                error as? DividendCalculationError,
+                .combinedTaxRatesExceedOne
+            )
+        }
+    }
+
+    private func makePortfolio(
+        in context: NSManagedObjectContext,
+        name: String = "Test Portfolio"
+    ) -> Portfolio {
+        Portfolio(context: context, name: name)
+    }
+
+    private func makeStock(in context: NSManagedObjectContext) -> Stock {
+        Stock(
+            context: context,
+            symbol: "VOD",
+            companyName: "Vodafone Group",
+            exchangeCode: "LSE",
+            countryCode: "GB",
+            currencyCode: "USD"
+        )
+    }
+
+    private func makeDividendEvent(
+        in context: NSManagedObjectContext,
+        stock: Stock,
+        exDate: Date
+    ) -> MarketDividendEvent {
+        MarketDividendEvent(
+            context: context,
+            stock: stock,
+            exDate: exDate,
+            amountPerShare: Decimal(string: "0.42")!,
+            currencyCode: "USD",
+            paymentDate: utcDate(year: 2027, month: 1, day: 8),
+            sourceIdentifier: "test-provider"
+        )
+    }
+
+    @discardableResult
+    private func makeTrade(
+        in context: NSManagedObjectContext,
+        portfolio: Portfolio,
+        stock: Stock,
+        type: TradeType,
+        quantity: Decimal,
+        executedAt: Date
+    ) -> TradeTransaction {
+        TradeTransaction(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            tradeType: type,
+            quantity: quantity,
+            pricePerShare: 10,
+            tradeCurrencyCode: "USD",
+            exchangeRateToGBP: 1,
+            executedAt: executedAt
+        )
+    }
+
+    private func utcDate(
+        year: Int,
+        month: Int,
+        day: Int,
+        hour: Int = 0
+    ) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar.date(from: DateComponents(
+            year: year, month: month, day: day, hour: hour
+        ))!
+    }
+}
