@@ -1,0 +1,155 @@
+import Foundation
+import XCTest
+import CoreData
+@testable import Stockypoo
+
+final class MarketDataDividendSyncServiceTests: XCTestCase {
+
+    func testFirstDividendSyncImportsEventsAndStoresSeparateCoverage() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let exDate = utcDate(year: 2026, month: 12, day: 8)
+        let provider = DividendSyncStubProvider(events: [
+            MarketDataDividendEvent(
+                exDate: exDate,
+                amountPerShare: Decimal(string: "0.42")!,
+                currencyCode: "GBP",
+                paymentDate: utcDate(year: 2027, month: 1, day: 8),
+                recordDate: nil,
+                eventTypeRawValue: "cash"
+            )
+        ])
+        let start = utcDate(year: 2026, month: 1, day: 1)
+        let end = utcDate(year: 2026, month: 12, day: 10)
+
+        let result = try await MarketDataDividendSyncService().synchronise(
+            stock: stock,
+            from: start,
+            through: end,
+            using: provider,
+            in: context
+        )
+
+        XCTAssertEqual(provider.requestedRanges.count, 1)
+        XCTAssertEqual(provider.requestedRanges[0].start, start)
+        XCTAssertEqual(provider.requestedRanges[0].end, end)
+        XCTAssertEqual(result.imported.insertedCount, 1)
+
+        let eventRequest = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let events = try context.fetch(eventRequest)
+        XCTAssertEqual(events.count, 1)
+
+        let stateRequest = NSFetchRequest<MarketDataSyncState>(entityName: "MarketDataSyncState")
+        let states = try context.fetch(stateRequest)
+        XCTAssertEqual(states.count, 1)
+        XCTAssertEqual(states.first?.providerIdentifier, "dividend-sync-test-provider:dividends")
+        XCTAssertEqual(states.first?.coveredFromDate, start)
+        XCTAssertEqual(states.first?.coveredThroughDate, end)
+    }
+
+    func testDividendCoverageIsIndependentFromPriceCoverage() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let provider = DividendSyncStubProvider(events: [])
+        let start = utcDate(year: 2026, month: 1, day: 1)
+        let end = utcDate(year: 2026, month: 12, day: 10)
+
+        _ = MarketDataSyncState(
+            context: context,
+            stock: stock,
+            providerIdentifier: provider.identifier,
+            coveredFromDate: start,
+            coveredThroughDate: end
+        )
+
+        let result = try await MarketDataDividendSyncService().synchronise(
+            stock: stock,
+            from: start,
+            through: end,
+            using: provider,
+            in: context
+        )
+
+        XCTAssertEqual(provider.requestedRanges.count, 1)
+        XCTAssertEqual(result.requestedRangeCount, 1)
+
+        let stateRequest = NSFetchRequest<MarketDataSyncState>(entityName: "MarketDataSyncState")
+        let states = try context.fetch(stateRequest)
+        XCTAssertEqual(states.count, 2)
+    }
+
+    func testAlreadyCoveredDividendRangeDoesNotDownloadAgain() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let provider = DividendSyncStubProvider(events: [])
+        let start = utcDate(year: 2026, month: 1, day: 1)
+        let end = utcDate(year: 2026, month: 12, day: 10)
+
+        _ = try await MarketDataDividendSyncService().synchronise(
+            stock: stock,
+            from: start,
+            through: end,
+            using: provider,
+            in: context
+        )
+        provider.requestedRanges.removeAll()
+
+        let result = try await MarketDataDividendSyncService().synchronise(
+            stock: stock,
+            from: utcDate(year: 2026, month: 3, day: 1),
+            through: utcDate(year: 2026, month: 9, day: 1),
+            using: provider,
+            in: context
+        )
+
+        XCTAssertTrue(provider.requestedRanges.isEmpty)
+        XCTAssertEqual(result.requestedRangeCount, 0)
+    }
+
+    private func makeStock(in context: NSManagedObjectContext) -> Stock {
+        Stock(
+            context: context,
+            symbol: "VOD",
+            companyName: "Vodafone Group",
+            exchangeCode: "LSE",
+            countryCode: "GB",
+            currencyCode: "GBP"
+        )
+    }
+
+    private func utcDate(year: Int, month: Int, day: Int) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar.date(from: DateComponents(year: year, month: month, day: day))!
+    }
+}
+
+private final class DividendSyncStubProvider: MarketDataProvider {
+    let identifier = "dividend-sync-test-provider"
+    let events: [MarketDataDividendEvent]
+    var requestedRanges: [(start: Date, end: Date)] = []
+
+    init(events: [MarketDataDividendEvent]) {
+        self.events = events
+    }
+
+    func fetchDailyPrices(
+        for instrument: MarketDataInstrument,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataPricePoint] {
+        []
+    }
+
+    func fetchDividendEvents(
+        for instrument: MarketDataInstrument,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataDividendEvent] {
+        requestedRanges.append((startDate, endDate))
+        return events.filter { $0.exDate >= startDate && $0.exDate <= endDate }
+    }
+}
