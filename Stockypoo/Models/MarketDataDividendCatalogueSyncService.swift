@@ -1,0 +1,137 @@
+import Foundation
+import CoreData
+
+struct MarketDataDividendCatalogueSyncItemResult {
+    let stockID: UUID
+    let symbol: String
+    let companyName: String
+    let syncSummary: MarketDataDividendSyncSummary?
+    let failureMessage: String?
+
+    var succeeded: Bool {
+        syncSummary != nil
+    }
+}
+
+struct MarketDataDividendCatalogueSyncSummary {
+    let results: [MarketDataDividendCatalogueSyncItemResult]
+
+    var totalCount: Int { results.count }
+    var succeededCount: Int { results.filter { $0.succeeded }.count }
+    var failedCount: Int { results.filter { !$0.succeeded }.count }
+    var importedCount: Int {
+        results.reduce(0) {
+            $0 + (($1.syncSummary?.imported.insertedCount ?? 0)
+                + ($1.syncSummary?.imported.updatedCount ?? 0))
+        }
+    }
+    var updatedCount: Int {
+        results.reduce(0) { $0 + ($1.syncSummary?.imported.updatedCount ?? 0) }
+    }
+}
+
+/// Synchronises dividend history for every active stock in the catalogue.
+///
+/// Stocks are processed sequentially. A failure for one stock is recorded
+/// and does not prevent the remaining catalogue from being processed.
+/// The caller remains responsible for saving the managed object context.
+struct MarketDataDividendCatalogueSyncService {
+    private let stockSyncService: MarketDataDividendSyncService
+
+    init(stockSyncService: MarketDataDividendSyncService = MarketDataDividendSyncService()) {
+        self.stockSyncService = stockSyncService
+    }
+
+    func synchroniseActiveStocks(
+        from startDate: Date,
+        through endDate: Date,
+        using provider: MarketDataProvider,
+        in context: NSManagedObjectContext,
+        fetchedAt: Date = Date(),
+        progress: ((Int, Int, String) -> Void)? = nil
+    ) async throws -> MarketDataDividendCatalogueSyncSummary {
+
+        guard startDate <= endDate else {
+            throw MarketDataSyncError.invalidDateRange
+        }
+
+        let stocks = try await context.perform {
+            let request: NSFetchRequest<Stock> = Stock.fetchRequest()
+            request.predicate = NSPredicate(
+                format: "%K == YES",
+                #keyPath(Stock.isActive)
+            )
+            request.sortDescriptors = [
+                NSSortDescriptor(keyPath: \\Stock.symbol, ascending: true)
+            ]
+
+            return try context.fetch(request).compactMap { stock -> DividendStockSnapshot? in
+                guard let id = stock.id else { return nil }
+                return DividendStockSnapshot(
+                    objectID: stock.objectID,
+                    id: id,
+                    symbol: stock.symbol ?? "",
+                    companyName: stock.companyName ?? stock.symbol ?? "Unknown stock"
+                )
+            }
+        }
+
+        var results: [MarketDataDividendCatalogueSyncItemResult] = []
+
+        for (index, snapshot) in stocks.enumerated() {
+            try Task.checkCancellation()
+
+            do {
+                let stock = try await context.perform {
+                    try context.existingObject(with: snapshot.objectID) as? Stock
+                }
+
+                guard let stock else {
+                    throw MarketDataSyncError.missingStockIdentity
+                }
+
+                let summary = try await stockSyncService.synchronise(
+                    stock: stock,
+                    from: startDate,
+                    through: endDate,
+                    using: provider,
+                    in: context,
+                    fetchedAt: fetchedAt
+                )
+
+                results.append(
+                    MarketDataDividendCatalogueSyncItemResult(
+                        stockID: snapshot.id,
+                        symbol: snapshot.symbol,
+                        companyName: snapshot.companyName,
+                        syncSummary: summary,
+                        failureMessage: nil
+                    )
+                )
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                results.append(
+                    MarketDataDividendCatalogueSyncItemResult(
+                        stockID: snapshot.id,
+                        symbol: snapshot.symbol,
+                        companyName: snapshot.companyName,
+                        syncSummary: nil,
+                        failureMessage: error.localizedDescription
+                    )
+                )
+            }
+
+            progress?(index + 1, stocks.count, snapshot.symbol)
+        }
+
+        return MarketDataDividendCatalogueSyncSummary(results: results)
+    }
+}
+
+private struct DividendStockSnapshot {
+    let objectID: NSManagedObjectID
+    let id: UUID
+    let symbol: String
+    let companyName: String
+}
