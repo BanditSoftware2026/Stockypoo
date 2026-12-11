@@ -66,7 +66,7 @@ struct DividendCalculationService {
               let portfolioID = portfolio.id,
               let currencyCode = event.currencyCode,
               !currencyCode.isEmpty,
-              event.amountPerShare.decimalValue > .zero else {
+              (event.amountPerShare ?? .zero).decimalValue > .zero else {
             throw DividendCalculationError.missingDividendDetails
         }
 
@@ -99,7 +99,7 @@ struct DividendCalculationService {
         var sharesHeld: Decimal = .zero
 
         for trade in trades {
-            let quantity = trade.quantity.decimalValue
+            let quantity = (trade.quantity ?? .zero).decimalValue
             guard quantity > .zero else {
                 throw DividendCalculationError.invalidTradeQuantity
             }
@@ -116,7 +116,7 @@ struct DividendCalculationService {
             throw DividendCalculationError.invalidTradeQuantity
         }
 
-        let amountPerShare = event.amountPerShare.decimalValue
+        let amountPerShare = (event.amountPerShare ?? .zero).decimalValue
         let grossAmount = sharesHeld * amountPerShare
         let grossAmountGBP = grossAmount * exchangeRateToGBP
         let withholdingTaxGBP = grossAmountGBP * withholdingTaxRate
