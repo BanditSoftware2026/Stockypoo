@@ -545,6 +545,10 @@ struct PortfolioDetailView: View {
         performanceSnapshots.filter { !$0.isValuationComplete }.count
     }
 
+    private var stalePerformanceSnapshotCount: Int {
+        performanceSnapshots.filter { $0.stalePriceCount > 0 }.count
+    }
+
     private var performanceHistorySection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Performance history")
@@ -612,7 +616,14 @@ struct PortfolioDetailView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                Text("The chart uses complete daily snapshots only. It shows recorded values, not estimated values for days without reliable market data.")
+                if stalePerformanceSnapshotCount > 0 {
+                    Text("\(stalePerformanceSnapshotCount) snapshot(s) used at least one stale market price.")
+                        .font(.caption)
+                        .foregroundColor(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Text("The chart uses complete recorded snapshots only. Stale-price snapshots remain visible but are flagged; days with missing prices or exchange rates are excluded.")
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
