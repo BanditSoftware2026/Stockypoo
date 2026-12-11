@@ -145,11 +145,24 @@ struct PortfolioDetailView: View {
 
     private func refreshMarketValuation() {
         do {
-            marketValuation = try PortfolioMarketValuationService().calculate(
+            let valuationDate = Date()
+            let valuation = try PortfolioMarketValuationService().calculate(
                 for: portfolio,
-                asOf: Date(),
+                asOf: valuationDate,
                 in: context
             )
+
+            _ = try PortfolioPerformanceSnapshotService().recordSnapshot(
+                for: portfolio,
+                asOf: valuationDate,
+                in: context
+            )
+
+            if context.hasChanges {
+                try context.save()
+            }
+
+            marketValuation = valuation
             marketValuationErrorMessage = nil
         } catch {
             marketValuation = nil
