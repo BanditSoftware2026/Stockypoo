@@ -9,6 +9,7 @@ struct PortfolioDetailView: View {
     @FetchRequest private var holdings: FetchedResults<Holding>
     @FetchRequest private var transactions: FetchedResults<TradeTransaction>
     @FetchRequest private var dividendRecords: FetchedResults<DividendRecord>
+    @FetchRequest private var taxTransactions: FetchedResults<TaxTransaction>
 
     @State private var showingError = false
     @State private var errorMessage = ""
@@ -52,6 +53,15 @@ struct PortfolioDetailView: View {
             predicate: portfolioPredicate,
             animation: .default
         )
+
+        _taxTransactions = FetchRequest(
+            sortDescriptors: [
+                NSSortDescriptor(key: "taxYear", ascending: false),
+                NSSortDescriptor(key: "createdAt", ascending: false)
+            ],
+            predicate: portfolioPredicate,
+            animation: .default
+        )
     }
 
     private var investedCostGBP: Decimal {
@@ -88,6 +98,43 @@ struct PortfolioDetailView: View {
         }
     }
 
+    private var taxYearSummaries: [PortfolioTaxYearSummary] {
+        var summaries: [String: PortfolioTaxYearSummary] = [:]
+        let dividendRecordsByID = Dictionary(
+            dividendRecords.compactMap { record in
+                record.id.map { ($0, record) }
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+
+        for transaction in taxTransactions {
+            guard let year = transaction.taxYear, !year.isEmpty else { continue }
+
+            var summary = summaries[year] ?? PortfolioTaxYearSummary(taxYear: year)
+            let amount = (transaction.taxableAmountGBP ?? .zero).decimalValue
+            let estimatedTax = (transaction.estimatedTaxGBP ?? .zero).decimalValue
+
+            switch transaction.eventType {
+            case .dividend:
+                summary.grossDividendsGBP += amount
+                summary.estimatedDividendTaxGBP += estimatedTax
+
+                if let recordID = transaction.dividendRecordID,
+                   let record = dividendRecordsByID[recordID] {
+                    summary.withholdingTaxGBP += (record.withholdingTaxGBP ?? .zero).decimalValue
+                }
+
+            case .capitalGain:
+                summary.realisedGainLossGBP += amount
+                summary.estimatedCapitalGainsTaxGBP += estimatedTax
+            }
+
+            summaries[year] = summary
+        }
+
+        return summaries.values.sorted { $0.taxYear > $1.taxYear }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
@@ -96,6 +143,7 @@ struct PortfolioDetailView: View {
                 holdingsSection
                 activitySection
                 dividendHistorySection
+                taxHistorySection
                 portfolioInformation
             }
             .padding()
@@ -418,6 +466,47 @@ struct PortfolioDetailView: View {
         }
     }
 
+    private var taxHistorySection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Tax history")
+                    .font(.headline)
+
+                Spacer()
+
+                Text("\(taxTransactions.count) tax events")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+            }
+
+            if taxTransactions.isEmpty {
+                EmptyPortfolioSection(
+                    image: "doc.text",
+                    title: "No tax history yet",
+                    message: "Estimated tax events from dividends and realised investment gains or losses will appear here."
+                )
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(taxYearSummaries, id: \.taxYear) { summary in
+                        PortfolioTaxYearRow(summary: summary)
+
+                        if summary.taxYear != taxYearSummaries.last?.taxYear {
+                            Divider()
+                                .padding(.horizontal, 14)
+                        }
+                    }
+                }
+                .background(Color(.secondarySystemGroupedBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+
+                Text("Figures are simulated estimates, not a calculation of real-world tax liability. Dividend withholding is shown separately from estimated tax.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
     private var portfolioInformation: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Portfolio information")
@@ -703,6 +792,76 @@ private struct DividendPaymentDetailRow: View {
                 .monospacedDigit()
         }
         .padding(.vertical, 12)
+    }
+}
+
+private struct PortfolioTaxYearSummary {
+    let taxYear: String
+    var grossDividendsGBP: Decimal = .zero
+    var withholdingTaxGBP: Decimal = .zero
+    var estimatedDividendTaxGBP: Decimal = .zero
+    var realisedGainLossGBP: Decimal = .zero
+    var estimatedCapitalGainsTaxGBP: Decimal = .zero
+
+    var totalEstimatedTaxGBP: Decimal {
+        estimatedDividendTaxGBP + estimatedCapitalGainsTaxGBP
+    }
+}
+
+private struct PortfolioTaxYearRow: View {
+
+    let summary: PortfolioTaxYearSummary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(summary.taxYear)
+                .font(.headline)
+
+            taxRow("Gross dividend income", amount: summary.grossDividendsGBP)
+
+            taxRow("Dividend withholding", amount: summary.withholdingTaxGBP)
+
+            taxRow("Estimated dividend tax", amount: summary.estimatedDividendTaxGBP)
+
+            Divider()
+
+            HStack {
+                Text("Realised gains / losses")
+                    .foregroundColor(.secondary)
+                Spacer()
+                Text(summary.realisedGainLossGBP, format: .currency(code: "GBP"))
+                    .fontWeight(.medium)
+                    .foregroundColor(summary.realisedGainLossGBP < .zero ? .red : .primary)
+                    .monospacedDigit()
+            }
+            .font(.subheadline)
+
+            taxRow("Estimated capital gains tax", amount: summary.estimatedCapitalGainsTaxGBP)
+
+            Divider()
+
+            HStack {
+                Text("Total estimated tax")
+                    .fontWeight(.semibold)
+                Spacer()
+                Text(summary.totalEstimatedTaxGBP, format: .currency(code: "GBP"))
+                    .font(.headline)
+                    .fontWeight(.bold)
+                    .monospacedDigit()
+            }
+        }
+        .padding(14)
+    }
+
+    private func taxRow(_ title: String, amount: Decimal) -> some View {
+        HStack {
+            Text(title)
+                .foregroundColor(.secondary)
+            Spacer()
+            Text(amount, format: .currency(code: "GBP"))
+                .monospacedDigit()
+        }
+        .font(.subheadline)
     }
 }
 
