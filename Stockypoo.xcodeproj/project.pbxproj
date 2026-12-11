@@ -7,7 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		E20000000000000000000001 /* RealisedGainLossProcessingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000002 /* RealisedGainLossProcessingService.swift */; };
 		E10000000000000000000001 /* RealisedGainLossService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000002 /* RealisedGainLossService.swift */; };
+		E20000000000000000000003 /* RealisedGainLossProcessingServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000004 /* RealisedGainLossProcessingServiceTests.swift */; };
 		E10000000000000000000003 /* RealisedGainLossServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000004 /* RealisedGainLossServiceTests.swift */; };
 		D10000000000000000000001 /* DividendPaymentService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000002 /* DividendPaymentService.swift */; };
 		D10000000000000000000003 /* DividendPaymentServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000004 /* DividendPaymentServiceTests.swift */; };
@@ -59,7 +61,9 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		E20000000000000000000002 /* RealisedGainLossProcessingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealisedGainLossProcessingService.swift; sourceTree = "<group>"; };
 		E10000000000000000000002 /* RealisedGainLossService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealisedGainLossService.swift; sourceTree = "<group>"; };
+		E20000000000000000000004 /* RealisedGainLossProcessingServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealisedGainLossProcessingServiceTests.swift; sourceTree = "<group>"; };
 		E10000000000000000000004 /* RealisedGainLossServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealisedGainLossServiceTests.swift; sourceTree = "<group>"; };
 		D10000000000000000000002 /* DividendPaymentService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendPaymentService.swift; sourceTree = "<group>"; };
 		D10000000000000000000004 /* DividendPaymentServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendPaymentServiceTests.swift; sourceTree = "<group>"; };
@@ -190,7 +194,8 @@
 				BB0000000000000000000002 /* DividendCalculationService.swift */,
 				BC0000000000000000000002 /* ExchangeRateLookupService.swift */,
 				D10000000000000000000002 /* DividendPaymentService.swift */,
-				E10000000000000000000002 /* RealisedGainLossService.swift */,
+				E20000000000000000000002 /* RealisedGainLossProcessingService.swift */,
+						E10000000000000000000002 /* RealisedGainLossService.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -226,7 +231,8 @@
 				BB0000000000000000000004 /* DividendCalculationServiceTests.swift */,
 				BC0000000000000000000004 /* ExchangeRateLookupServiceTests.swift */,
 				D10000000000000000000004 /* DividendPaymentServiceTests.swift */,
-				E10000000000000000000004 /* RealisedGainLossServiceTests.swift */,
+				E20000000000000000000004 /* RealisedGainLossProcessingServiceTests.swift */,
+						E10000000000000000000004 /* RealisedGainLossServiceTests.swift */,
 			);
 			path = StockypooTests;
 			sourceTree = "<group>";
@@ -356,7 +362,8 @@
 				BB0000000000000000000001 /* DividendCalculationService.swift in Sources */,
 				BC0000000000000000000001 /* ExchangeRateLookupService.swift in Sources */,
 				D10000000000000000000001 /* DividendPaymentService.swift in Sources */,
-				E10000000000000000000001 /* RealisedGainLossService.swift in Sources */,
+				E20000000000000000000001 /* RealisedGainLossProcessingService.swift in Sources */,
+						E10000000000000000000001 /* RealisedGainLossService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -373,7 +380,8 @@
 				BB0000000000000000000003 /* DividendCalculationServiceTests.swift in Sources */,
 				BC0000000000000000000003 /* ExchangeRateLookupServiceTests.swift in Sources */,
 				D10000000000000000000003 /* DividendPaymentServiceTests.swift in Sources */,
-				E10000000000000000000003 /* RealisedGainLossServiceTests.swift in Sources */,
+				E20000000000000000000003 /* RealisedGainLossProcessingServiceTests.swift in Sources */,
+						E10000000000000000000003 /* RealisedGainLossServiceTests.swift in Sources */,
 				95E0FEEE30CAE6CF00F7251E /* StockypooTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
