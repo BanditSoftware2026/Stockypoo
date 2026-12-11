@@ -54,14 +54,24 @@ struct MarketDataCatalogueSyncService {
         }
 
         let stocks = try await context.perform {
-            let request = NSFetchRequest<Stock>(entityName: "Stock")
-            request.predicate = NSPredicate(format: "isActive == YES")
+
+            let request: NSFetchRequest<Stock> = Stock.fetchRequest()
+
+            request.predicate = NSPredicate(
+                format: "%K == YES",
+                #keyPath(Stock.isActive)
+            )
+
             request.sortDescriptors = [
-                NSSortDescriptor(key: "symbol", ascending: true)
+                NSSortDescriptor(
+                    keyPath: \Stock.symbol,
+                    ascending: true
+                )
             ]
 
             return try context.fetch(request).compactMap { stock -> StockSnapshot? in
                 guard let id = stock.id else { return nil }
+
                 return StockSnapshot(
                     objectID: stock.objectID,
                     id: id,
