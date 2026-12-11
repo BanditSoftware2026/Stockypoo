@@ -1,7 +1,7 @@
 import Foundation
 import CoreData
 
-enum DividendCalculationError: Error, LocalizedError {
+enum DividendCalculationError: Error, LocalizedError, Equatable {
     case missingDividendDetails
     case invalidTradeQuantity
     case invalidExchangeRate
