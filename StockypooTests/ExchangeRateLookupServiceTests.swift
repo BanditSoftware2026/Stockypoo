@@ -1,0 +1,106 @@
+import Foundation
+import XCTest
+import CoreData
+@testable import Stockypoo
+
+final class ExchangeRateLookupServiceTests: XCTestCase {
+
+    func testReturnsOneForSameCurrencyWithoutStoredRate() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let result = try ExchangeRateLookupService().rate(
+            from: "GBP",
+            to: "gbp",
+            on: utcDate(year: 2026, month: 12, day: 10),
+            in: persistence.container.viewContext
+        )
+
+        XCTAssertEqual(result, 1)
+    }
+
+    func testFindsMostRecentRateOnOrBeforeRequestedDate() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+
+        makeRate(in: context, date: utcDate(year: 2026, month: 12, day: 1), base: "USD", quote: "GBP", value: "0.75")
+        makeRate(in: context, date: utcDate(year: 2026, month: 12, day: 8), base: "USD", quote: "GBP", value: "0.80")
+        makeRate(in: context, date: utcDate(year: 2026, month: 12, day: 12), base: "USD", quote: "GBP", value: "0.90")
+
+        let result = try ExchangeRateLookupService().rate(
+            from: "USD",
+            to: "GBP",
+            on: utcDate(year: 2026, month: 12, day: 10),
+            in: context
+        )
+
+        XCTAssertEqual(result, Decimal(string: "0.80")!)
+    }
+
+    func testUsesInverseRateWhenDirectPairIsUnavailable() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        makeRate(
+            in: context,
+            date: utcDate(year: 2026, month: 12, day: 8),
+            base: "GBP",
+            quote: "USD",
+            value: "1.25"
+        )
+
+        let result = try ExchangeRateLookupService().rate(
+            from: "USD",
+            to: "GBP",
+            on: utcDate(year: 2026, month: 12, day: 10),
+            in: context
+        )
+
+        XCTAssertEqual(result, Decimal(string: "0.8")!)
+    }
+
+    func testThrowsWhenNoRateExistsOnOrBeforeDate() {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        makeRate(
+            in: context,
+            date: utcDate(year: 2026, month: 12, day: 12),
+            base: "USD",
+            quote: "GBP",
+            value: "0.80"
+        )
+
+        XCTAssertThrowsError(
+            try ExchangeRateLookupService().rate(
+                from: "USD",
+                to: "GBP",
+                on: utcDate(year: 2026, month: 12, day: 10),
+                in: context
+            )
+        ) { error in
+            guard case .rateNotFound = error as? ExchangeRateLookupError else {
+                return XCTFail("Expected rateNotFound, received \(error)")
+            }
+        }
+    }
+
+    private func makeRate(
+        in context: NSManagedObjectContext,
+        date: Date,
+        base: String,
+        quote: String,
+        value: String
+    ) {
+        ExchangeRate(
+            context: context,
+            rateDate: date,
+            baseCurrencyCode: base,
+            quoteCurrencyCode: quote,
+            rate: Decimal(string: value)!,
+            sourceIdentifier: "test-provider"
+        )
+    }
+
+    private func utcDate(year: Int, month: Int, day: Int) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar.date(from: DateComponents(year: year, month: month, day: day))!
+    }
+}
