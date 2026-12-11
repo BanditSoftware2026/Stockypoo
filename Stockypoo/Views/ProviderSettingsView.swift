@@ -23,7 +23,7 @@ enum MarketDataProviderOption: String, CaseIterable, Identifiable {
     var summary: String {
         switch self {
         case .twelveData:
-            return "Market prices, historical data, dividends and exchange rates."
+            return "Daily and historical market prices. Dividend and exchange-rate support will follow."
         }
     }
 }
