@@ -1,0 +1,263 @@
+import Foundation
+
+enum TwelveDataError: LocalizedError {
+    case invalidURL
+    case invalidAPIKey
+    case rateLimitExceeded
+    case provider(message: String, code: Int?)
+    case invalidResponse
+    case noPriceData
+    case unsupportedExchange(String)
+    case unsupportedEndpoint(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidURL:
+            return "The Twelve Data request URL could not be created."
+        case .invalidAPIKey:
+            return "Twelve Data rejected the API key. Check the key and try again."
+        case .rateLimitExceeded:
+            return "The Twelve Data API limit has been reached. Please try again later."
+        case .provider(let message, _):
+            return message
+        case .invalidResponse:
+            return "Twelve Data returned a response Stockypoo could not understand."
+        case .noPriceData:
+            return "Twelve Data returned no daily prices for this instrument and date range."
+        case .unsupportedExchange(let exchange):
+            return "Stockypoo does not yet know the Twelve Data exchange code for \(exchange)."
+        case .unsupportedEndpoint(let endpoint):
+            return "The Twelve Data \(endpoint) endpoint has not yet been integrated."
+        }
+    }
+}
+
+/// First provider adapter. It translates Twelve Data responses into
+/// Stockypoo's provider-neutral market-data models.
+struct TwelveDataProvider: MarketDataProvider {
+
+    let identifier = "twelve-data"
+
+    private let apiKey: String
+    private let session: URLSession
+
+    init(apiKey: String, session: URLSession = .shared) {
+        self.apiKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.session = session
+    }
+
+    /// Checks the key against Twelve Data's one-credit API usage endpoint.
+    func testConnection() async throws -> String {
+        let response: APIUsageResponse = try await request(
+            path: "api_usage",
+            queryItems: []
+        )
+
+        guard let limit = response.planLimit else {
+            return "Connected to Twelve Data. Your API plan details were not supplied."
+        }
+
+        return "Connected to Twelve Data. API allowance: \(limit) credits per minute."
+    }
+
+    func fetchDailyPrices(
+        for instrument: MarketDataInstrument,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataPricePoint] {
+        guard startDate <= endDate else {
+            return []
+        }
+
+        let micCode = try Self.micCode(for: instrument.exchangeCode)
+        let formatter = Self.dateFormatter
+
+        let response: TimeSeriesResponse = try await request(
+            path: "time_series",
+            queryItems: [
+                URLQueryItem(name: "symbol", value: instrument.symbol),
+                URLQueryItem(name: "mic_code", value: micCode),
+                URLQueryItem(name: "interval", value: "1day"),
+                URLQueryItem(name: "start_date", value: formatter.string(from: startDate)),
+                URLQueryItem(name: "end_date", value: formatter.string(from: endDate)),
+                URLQueryItem(name: "order", value: "asc"),
+                URLQueryItem(name: "adjust", value: "splits")
+            ]
+        )
+
+        guard let values = response.values, !values.isEmpty else {
+            throw TwelveDataError.noPriceData
+        }
+
+        let responseCurrency = response.meta?.currency?.uppercased()
+        let currencyCode = responseCurrency ?? instrument.currencyCode.uppercased()
+
+        return try values.map { value in
+            guard
+                let date = formatter.date(from: value.datetime),
+                let open = Self.decimal(value.open),
+                let high = Self.decimal(value.high),
+                let low = Self.decimal(value.low),
+                let close = Self.decimal(value.close)
+            else {
+                throw TwelveDataError.invalidResponse
+            }
+
+            let volume = Int64(value.volume ?? "0") ?? 0
+
+            return MarketDataPricePoint(
+                tradingDate: date,
+                openPrice: open,
+                highPrice: high,
+                lowPrice: low,
+                closePrice: close,
+                adjustedClosePrice: nil,
+                volume: volume,
+                currencyCode: currencyCode
+            )
+        }
+    }
+
+    func fetchDividendEvents(
+        for instrument: MarketDataInstrument,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataDividendEvent] {
+        // Dividend response mapping will be added after its current response
+        // schema and available event fields have been verified against an
+        // actual account response. Do not guess payment dates or event types.
+        throw TwelveDataError.unsupportedEndpoint("dividends")
+    }
+
+    private func request<Response: Decodable>(
+        path: String,
+        queryItems: [URLQueryItem]
+    ) async throws -> Response {
+        guard !apiKey.isEmpty else {
+            throw TwelveDataError.invalidAPIKey
+        }
+
+        var components = URLComponents(string: "https://api.twelvedata.com/\(path)")
+        components?.queryItems = queryItems.isEmpty ? nil : queryItems
+
+        guard let url = components?.url else {
+            throw TwelveDataError.invalidURL
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("apikey \(apiKey)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        let (data, response) = try await session.data(for: request)
+
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw TwelveDataError.invalidResponse
+        }
+
+        if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 {
+            throw TwelveDataError.invalidAPIKey
+        }
+
+        if httpResponse.statusCode == 429 {
+            throw TwelveDataError.rateLimitExceeded
+        }
+
+        guard (200...299).contains(httpResponse.statusCode) else {
+            throw TwelveDataError.provider(
+                message: "Twelve Data returned HTTP \(httpResponse.statusCode).",
+                code: httpResponse.statusCode
+            )
+        }
+
+        if let apiError = try? JSONDecoder().decode(APIErrorResponse.self, from: data),
+           apiError.status == "error" {
+            let code = apiError.code
+            if code == 401 || code == 403 {
+                throw TwelveDataError.invalidAPIKey
+            }
+            if code == 429 || code == 400 {
+                let message = apiError.message ?? "The Twelve Data request was rejected."
+                if message.localizedCaseInsensitiveContains("limit") ||
+                    message.localizedCaseInsensitiveContains("credits") {
+                    throw TwelveDataError.rateLimitExceeded
+                }
+            }
+            throw TwelveDataError.provider(
+                message: apiError.message ?? "Twelve Data reported an API error.",
+                code: code
+            )
+        }
+
+        do {
+            return try JSONDecoder().decode(Response.self, from: data)
+        } catch {
+            throw TwelveDataError.invalidResponse
+        }
+    }
+
+    private static func decimal(_ value: String?) -> Decimal? {
+        guard let value else { return nil }
+        return Decimal(string: value, locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    private static func micCode(for exchangeCode: String) throws -> String {
+        switch exchangeCode.uppercased() {
+        case "LSE", "XLON":
+            return "XLON"
+        case "AIM", "AIMX":
+            return "AIMX"
+        case "NYSE", "XNYS":
+            return "XNYS"
+        case "NASDAQ", "XNAS":
+            return "XNAS"
+        case "NYSE AMERICAN", "NYSE AMERICAN LLC", "XASE":
+            return "XASE"
+        default:
+            throw TwelveDataError.unsupportedExchange(exchangeCode)
+        }
+    }
+
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    private struct APIErrorResponse: Decodable {
+        let status: String?
+        let code: Int?
+        let message: String?
+    }
+
+    private struct APIUsageResponse: Decodable {
+        let currentUsage: Int?
+        let planLimit: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case currentUsage = "current_usage"
+            case planLimit = "plan_limit"
+        }
+    }
+
+    private struct TimeSeriesResponse: Decodable {
+        let meta: Metadata?
+        let values: [TimeSeriesValue]?
+
+        struct Metadata: Decodable {
+            let currency: String?
+        }
+
+        struct TimeSeriesValue: Decodable {
+            let datetime: String
+            let open: String?
+            let high: String?
+            let low: String?
+            let close: String?
+            let volume: String?
+        }
+    }
+}
