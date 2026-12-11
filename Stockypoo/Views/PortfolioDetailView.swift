@@ -565,7 +565,7 @@ struct PortfolioDetailView: View {
             } else {
                 Chart {
                     RuleMark(
-                        y: .value("Starting capital", startingCapitalGBP.doubleValue)
+                        y: .value("Starting capital", NSDecimalNumber(decimal: startingCapitalGBP).doubleValue)
                     )
                     .foregroundStyle(.secondary)
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4]))
