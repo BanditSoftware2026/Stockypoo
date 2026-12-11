@@ -233,7 +233,6 @@ struct MarketDataImportService {
             event.recordDate = dividend.recordDate
             event.eventTypeRawValue = dividend.eventTypeRawValue
             event.sourceIdentifier = source
-            event.fetchedAt = fetchedAt
         }
 
         return MarketDataImportSummary(
