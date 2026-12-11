@@ -4,7 +4,6 @@ import CoreData
 enum DividendCalculationError: Error, LocalizedError, Equatable {
     case missingDividendDetails
     case invalidTradeQuantity
-    case invalidExchangeRate
     case invalidTaxRate
     case combinedTaxRatesExceedOne
 
@@ -14,8 +13,6 @@ enum DividendCalculationError: Error, LocalizedError, Equatable {
             return "The dividend event is missing required details."
         case .invalidTradeQuantity:
             return "A completed trade has an invalid quantity."
-        case .invalidExchangeRate:
-            return "The exchange rate to GBP must be greater than zero."
         case .invalidTaxRate:
             return "Tax rates must be between zero and one."
         case .combinedTaxRatesExceedOne:
@@ -53,7 +50,6 @@ struct DividendCalculationService {
     func calculate(
         event: MarketDividendEvent,
         for portfolio: Portfolio,
-        exchangeRateToGBP: Decimal,
         withholdingTaxRate: Decimal = 0,
         estimatedDividendTaxRate: Decimal = 0,
         in context: NSManagedObjectContext
@@ -70,10 +66,6 @@ struct DividendCalculationService {
             throw DividendCalculationError.missingDividendDetails
         }
 
-        guard exchangeRateToGBP > .zero else {
-            throw DividendCalculationError.invalidExchangeRate
-        }
-
         guard (0...1).contains(withholdingTaxRate),
               (0...1).contains(estimatedDividendTaxRate) else {
             throw DividendCalculationError.invalidTaxRate
@@ -82,6 +74,14 @@ struct DividendCalculationService {
         guard withholdingTaxRate + estimatedDividendTaxRate <= 1 else {
             throw DividendCalculationError.combinedTaxRatesExceedOne
         }
+
+        let conversionDate = event.paymentDate ?? exDate
+        let exchangeRateToGBP = try ExchangeRateLookupService().rate(
+            from: currencyCode,
+            to: "GBP",
+            on: conversionDate,
+            in: context
+        )
 
         let request = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
         request.predicate = NSPredicate(
