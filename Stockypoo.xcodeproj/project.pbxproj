@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D30000000000000000000001 /* TwelveDataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000002 /* TwelveDataProvider.swift */; };
 		D20000000000000000000001 /* ProviderSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000002 /* ProviderSettingsView.swift */; };
 		C10000000000000000000001 /* PortfolioPerformanceSnapshotService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000002 /* PortfolioPerformanceSnapshotService.swift */; };
 		C10000000000000000000003 /* PortfolioPerformanceSnapshotServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000004 /* PortfolioPerformanceSnapshotServiceTests.swift */; };
@@ -67,6 +68,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		D30000000000000000000002 /* TwelveDataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwelveDataProvider.swift; sourceTree = "<group>"; };
 		D20000000000000000000002 /* ProviderSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderSettingsView.swift; sourceTree = "<group>"; };
 		C10000000000000000000002 /* PortfolioPerformanceSnapshotService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioPerformanceSnapshotService.swift; sourceTree = "<group>"; };
 		C10000000000000000000004 /* PortfolioPerformanceSnapshotServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioPerformanceSnapshotServiceTests.swift; sourceTree = "<group>"; };
@@ -210,6 +212,7 @@
 						E10000000000000000000002 /* RealisedGainLossService.swift */,
 				F10000000000000000000002 /* PortfolioMarketValuationService.swift */,
 				C10000000000000000000002 /* PortfolioPerformanceSnapshotService.swift */,
+				D30000000000000000000002 /* TwelveDataProvider.swift */,
 
 			);
 			path = Models;
@@ -385,6 +388,7 @@
 						E10000000000000000000001 /* RealisedGainLossService.swift in Sources */,
 				F10000000000000000000001 /* PortfolioMarketValuationService.swift in Sources */,
 				C10000000000000000000001 /* PortfolioPerformanceSnapshotService.swift in Sources */,
+				D30000000000000000000001 /* TwelveDataProvider.swift in Sources */,
 				D20000000000000000000001 /* ProviderSettingsView.swift in Sources */,
 
 			);
