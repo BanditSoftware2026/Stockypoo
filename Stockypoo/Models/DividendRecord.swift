@@ -13,6 +13,7 @@ extension DividendRecord {
         context: NSManagedObjectContext,
         portfolio: Portfolio,
         stock: Stock,
+        dividendEventID: UUID,
         sharesHeld: Decimal,
         grossAmountGBP: Decimal,
         withholdingTaxGBP: Decimal = 0,
@@ -24,6 +25,7 @@ extension DividendRecord {
         id = UUID()
         self.portfolio = portfolio
         self.stock = stock
+        self.dividendEventID = dividendEventID
         self.sharesHeld = NSDecimalNumber(decimal: sharesHeld)
         self.grossAmountGBP = NSDecimalNumber(decimal: grossAmountGBP)
         self.withholdingTaxGBP = NSDecimalNumber(decimal: withholdingTaxGBP)
