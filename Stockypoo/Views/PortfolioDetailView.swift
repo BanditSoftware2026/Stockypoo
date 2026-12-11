@@ -98,6 +98,27 @@ struct PortfolioDetailView: View {
         }
     }
 
+    private var portfolioBookValueGBP: Decimal {
+        (portfolio.cashBalanceGBP ?? .zero).decimalValue + investedCostGBP
+    }
+
+    private var bookValueChangeGBP: Decimal {
+        portfolioBookValueGBP - startingCapitalGBP
+    }
+
+    private var totalRecordedRealisedGainLossGBP: Decimal {
+        taxTransactions.reduce(Decimal.zero) { total, transaction in
+            guard transaction.eventType == .capitalGain else { return total }
+            return total + (transaction.taxableAmountGBP ?? .zero).decimalValue
+        }
+    }
+
+    private var totalBanditBankFeesGBP: Decimal {
+        transactions.reduce(Decimal.zero) { total, transaction in
+            total + (transaction.banditFeeGBP ?? .zero).decimalValue
+        }
+    }
+
     private var taxYearSummaries: [PortfolioTaxYearSummary] {
         var summaries: [String: PortfolioTaxYearSummary] = [:]
         let dividendRecordsByID = Dictionary(
@@ -140,6 +161,7 @@ struct PortfolioDetailView: View {
             VStack(alignment: .leading, spacing: 22) {
                 portfolioHeader
                 summarySection
+                performanceSection
                 holdingsSection
                 activitySection
                 dividendHistorySection
@@ -320,6 +342,56 @@ struct PortfolioDetailView: View {
             }
 
             Text("Invested cost is the recorded cost basis of your holdings. Market value and performance will appear when market prices are available.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var performanceSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Performance overview")
+                .font(.headline)
+
+            LazyVGrid(
+                columns: [GridItem(.flexible()), GridItem(.flexible())],
+                spacing: 12
+            ) {
+                SummaryMetric(
+                    title: "Portfolio book value",
+                    value: portfolioBookValueGBP,
+                    currencyCode: "GBP",
+                    symbol: "chart.pie"
+                )
+
+                SummaryMetric(
+                    title: "Change from starting capital",
+                    value: bookValueChangeGBP,
+                    currencyCode: "GBP",
+                    symbol: bookValueChangeGBP >= .zero ? "arrow.up.right" : "arrow.down.right"
+                )
+
+                SummaryMetric(
+                    title: "Recorded realised gain / loss",
+                    value: totalRecordedRealisedGainLossGBP,
+                    currencyCode: "GBP",
+                    symbol: "arrow.left.arrow.right"
+                )
+
+                SummaryMetric(
+                    title: "Net dividends received",
+                    value: totalDividendNetGBP,
+                    currencyCode: "GBP",
+                    symbol: "sterlingsign.circle"
+                )
+            }
+
+            InformationRow(
+                title: "Bandit Bank fees paid",
+                value: totalBanditBankFeesGBP.formatted(.currency(code: "GBP"))
+            )
+
+            Text("Book value uses cash plus the recorded cost basis of current holdings. It does not include unrealised market gains or losses. Realised gains are shown separately for information and are already reflected in cash; they are not added again.")
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
