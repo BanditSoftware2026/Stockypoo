@@ -15,6 +15,8 @@ struct PortfolioDetailView: View {
     @State private var errorMessage = ""
     @State private var showingEditPortfolio = false
     @State private var showingArchiveConfirmation = false
+    @State private var marketValuation: PortfolioMarketValuation?
+    @State private var marketValuationErrorMessage: String?
 
     private let currencyCode: String
 
@@ -119,6 +121,42 @@ struct PortfolioDetailView: View {
         }
     }
 
+    private var currentPortfolioMarketValueGBP: Decimal? {
+        guard let marketValuation, !marketValuation.hasIncompleteValuation else {
+            return nil
+        }
+        return (portfolio.cashBalanceGBP ?? .zero).decimalValue
+            + marketValuation.totalMarketValueGBP
+    }
+
+    private var totalReturnGBP: Decimal? {
+        guard let currentPortfolioMarketValueGBP, startingCapitalGBP > .zero else {
+            return nil
+        }
+        return currentPortfolioMarketValueGBP - startingCapitalGBP
+    }
+
+    private var totalReturnPercentage: Decimal? {
+        guard let totalReturnGBP, startingCapitalGBP > .zero else {
+            return nil
+        }
+        return totalReturnGBP / startingCapitalGBP * 100
+    }
+
+    private func refreshMarketValuation() {
+        do {
+            marketValuation = try PortfolioMarketValuationService().calculate(
+                for: portfolio,
+                asOf: Date(),
+                in: context
+            )
+            marketValuationErrorMessage = nil
+        } catch {
+            marketValuation = nil
+            marketValuationErrorMessage = error.localizedDescription
+        }
+    }
+
     private var taxYearSummaries: [PortfolioTaxYearSummary] {
         var summaries: [String: PortfolioTaxYearSummary] = [:]
         let dividendRecordsByID = Dictionary(
@@ -171,6 +209,7 @@ struct PortfolioDetailView: View {
             .padding()
         }
         .background(Color(.systemGroupedBackground))
+        .onAppear(perform: refreshMarketValuation)
         .navigationTitle(portfolio.name ?? "Portfolio")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -350,8 +389,19 @@ struct PortfolioDetailView: View {
 
     private var performanceSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Performance overview")
-                .font(.headline)
+            HStack {
+                Text("Performance overview")
+                    .font(.headline)
+
+                Spacer()
+
+                Button {
+                    refreshMarketValuation()
+                } label: {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                        .font(.caption)
+                }
+            }
 
             LazyVGrid(
                 columns: [GridItem(.flexible()), GridItem(.flexible())],
@@ -386,16 +436,98 @@ struct PortfolioDetailView: View {
                 )
             }
 
+            if let marketValuation {
+                Divider()
+
+                InformationRow(
+                    title: marketValuation.hasIncompleteValuation
+                        ? "Valued holdings (partial)"
+                        : "Holdings market value",
+                    value: marketValuation.totalMarketValueGBP.formatted(.currency(code: "GBP"))
+                )
+
+                InformationRow(
+                    title: "Unrealised gain / loss",
+                    value: marketValuation.totalUnrealisedGainLossGBP.formatted(.currency(code: "GBP"))
+                )
+
+                if let currentPortfolioMarketValueGBP {
+                    InformationRow(
+                        title: "Current portfolio value",
+                        value: currentPortfolioMarketValueGBP.formatted(.currency(code: "GBP"))
+                    )
+                } else {
+                    InformationRow(
+                        title: "Current portfolio value",
+                        value: "Incomplete valuation"
+                    )
+                }
+
+                if let totalReturnGBP, let totalReturnPercentage {
+                    InformationRow(
+                        title: "Total return",
+                        value: "\(totalReturnGBP.formatted(.currency(code: "GBP"))) (\(totalReturnPercentage.formatted(.number.precision(.fractionLength(2))))%)"
+                    )
+                } else {
+                    InformationRow(
+                        title: "Total return",
+                        value: "Unavailable"
+                    )
+                }
+
+                if marketValuation.staleHoldingCount > 0
+                    || marketValuation.missingPriceCount > 0
+                    || marketValuation.missingExchangeRateCount > 0 {
+                    Text(valuationCoverageMessage(for: marketValuation))
+                        .font(.caption)
+                        .foregroundColor(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Text("Market value uses the latest recorded closing price on or before today. Foreign-currency holdings use the latest available GBP exchange rate. Total return is shown only when every holding can be valued; it compares cash plus market value with starting capital. Realised gains and dividends are already reflected in cash and are not added again.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let marketValuationErrorMessage {
+                Text("Market valuation could not be calculated: \(marketValuationErrorMessage)")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Market valuation is being calculated.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+
             InformationRow(
                 title: "Bandit Bank fees paid",
                 value: totalBanditBankFeesGBP.formatted(.currency(code: "GBP"))
             )
 
-            Text("Book value uses cash plus the recorded cost basis of current holdings. It does not include unrealised market gains or losses. Realised gains are shown separately for information and are already reflected in cash; they are not added again.")
+            Text("Book value uses cash plus the recorded cost basis of current holdings. It excludes unrealised market gains or losses. Realised gains are shown separately for information and are already reflected in cash; they are not added again.")
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private func valuationCoverageMessage(
+        for valuation: PortfolioMarketValuation
+    ) -> String {
+        var issues: [String] = []
+
+        if valuation.staleHoldingCount > 0 {
+            issues.append("\(valuation.staleHoldingCount) stale price(s)")
+        }
+        if valuation.missingPriceCount > 0 {
+            issues.append("\(valuation.missingPriceCount) missing price(s)")
+        }
+        if valuation.missingExchangeRateCount > 0 {
+            issues.append("\(valuation.missingExchangeRateCount) missing exchange rate(s)")
+        }
+
+        return "Valuation coverage: " + issues.joined(separator: ", ")
+            + ". Total return is withheld until all holdings have usable prices and exchange rates."
     }
 
     private var holdingsSection: some View {
