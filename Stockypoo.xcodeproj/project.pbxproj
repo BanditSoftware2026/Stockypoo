@@ -202,7 +202,6 @@
 				D10000000000000000000002 /* DividendPaymentService.swift */,
 				E20000000000000000000002 /* RealisedGainLossProcessingService.swift */,
 						E10000000000000000000002 /* RealisedGainLossService.swift */,
-				E10000000000000000000002 /* RealisedGainLossService.swift */,
 				F10000000000000000000002 /* PortfolioMarketValuationService.swift */,
 
 			);
@@ -376,7 +375,6 @@
 				D10000000000000000000001 /* DividendPaymentService.swift in Sources */,
 				E20000000000000000000001 /* RealisedGainLossProcessingService.swift in Sources */,
 						E10000000000000000000001 /* RealisedGainLossService.swift in Sources */,
-				E10000000000000000000001 /* RealisedGainLossService.swift in Sources */,
 				F10000000000000000000001 /* PortfolioMarketValuationService.swift in Sources */,
 
 			);
