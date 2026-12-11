@@ -1,4 +1,5 @@
 import SwiftUI
+import Charts
 import CoreData
 
 struct PortfolioDetailView: View {
@@ -10,6 +11,7 @@ struct PortfolioDetailView: View {
     @FetchRequest private var transactions: FetchedResults<TradeTransaction>
     @FetchRequest private var dividendRecords: FetchedResults<DividendRecord>
     @FetchRequest private var taxTransactions: FetchedResults<TaxTransaction>
+    @FetchRequest private var performanceSnapshots: FetchedResults<PortfolioPerformanceSnapshot>
 
     @State private var showingError = false
     @State private var errorMessage = ""
@@ -60,6 +62,14 @@ struct PortfolioDetailView: View {
             sortDescriptors: [
                 NSSortDescriptor(key: "taxYear", ascending: false),
                 NSSortDescriptor(key: "createdAt", ascending: false)
+            ],
+            predicate: portfolioPredicate,
+            animation: .default
+        )
+
+        _performanceSnapshots = FetchRequest(
+            sortDescriptors: [
+                NSSortDescriptor(key: "snapshotDate", ascending: true)
             ],
             predicate: portfolioPredicate,
             animation: .default
@@ -213,6 +223,7 @@ struct PortfolioDetailView: View {
                 portfolioHeader
                 summarySection
                 performanceSection
+                performanceHistorySection
                 holdingsSection
                 activitySection
                 dividendHistorySection
@@ -522,6 +533,94 @@ struct PortfolioDetailView: View {
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var completePerformanceSnapshots: [PortfolioPerformanceSnapshot] {
+        performanceSnapshots.filter {
+            $0.isValuationComplete && $0.totalPortfolioValueGBP != nil
+        }
+    }
+
+    private var incompletePerformanceSnapshotCount: Int {
+        performanceSnapshots.filter { !$0.isValuationComplete }.count
+    }
+
+    private var performanceHistorySection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Performance history")
+                .font(.headline)
+
+            if completePerformanceSnapshots.isEmpty {
+                EmptyPortfolioSection(
+                    image: "chart.xyaxis.line",
+                    title: "No complete history yet",
+                    message: performanceSnapshots.isEmpty
+                        ? "Daily portfolio valuations will build this chart over time."
+                        : "Snapshots exist, but none has a complete market valuation yet. Check missing prices and exchange rates."
+                )
+            } else {
+                Chart {
+                    RuleMark(
+                        y: .value("Starting capital", startingCapitalGBP.doubleValue)
+                    )
+                    .foregroundStyle(.secondary)
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4]))
+
+                    ForEach(completePerformanceSnapshots, id: \.objectID) { snapshot in
+                        if let value = snapshot.totalPortfolioValueGBP {
+                            LineMark(
+                                x: .value("Date", snapshot.snapshotDate ?? snapshot.createdAt ?? Date()),
+                                y: .value("Portfolio value", value.doubleValue)
+                            )
+                            .interpolationMethod(.linear)
+
+                            PointMark(
+                                x: .value("Date", snapshot.snapshotDate ?? snapshot.createdAt ?? Date()),
+                                y: .value("Portfolio value", value.doubleValue)
+                            )
+                        }
+                    }
+                }
+                .frame(height: 230)
+                .chartXAxis {
+                    AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                        AxisGridLine()
+                        AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+                    }
+                }
+                .chartYAxis {
+                    AxisMarks { _ in
+                        AxisGridLine()
+                        AxisValueLabel()
+                    }
+                }
+                .accessibilityLabel("Portfolio value history")
+                .accessibilityHint("Shows complete daily portfolio valuations and a starting capital reference line.")
+
+                HStack(spacing: 14) {
+                    Label("Portfolio value", systemImage: "line.diagonal")
+                        .foregroundColor(.accentColor)
+                    Label("Starting capital", systemImage: "minus")
+                        .foregroundColor(.secondary)
+                }
+                .font(.caption)
+
+                if incompletePerformanceSnapshotCount > 0 {
+                    Text("\(incompletePerformanceSnapshotCount) daily snapshot(s) excluded because prices or exchange rates were missing.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Text("The chart uses complete daily snapshots only. It shows recorded values, not estimated values for days without reliable market data.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(14)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 
     private func valuationCoverageMessage(
