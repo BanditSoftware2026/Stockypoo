@@ -3,6 +3,8 @@ import CoreData
 
 struct ContentView: View {
 
+    @Environment(\.managedObjectContext) private var context
+
     @FetchRequest(
         sortDescriptors: [
             NSSortDescriptor(key: "createdAt", ascending: false)
@@ -54,6 +56,22 @@ struct ContentView: View {
             }
         }
         .navigationViewStyle(.stack)
+        .onAppear(perform: recordDailySnapshots)
+    }
+
+    private func recordDailySnapshots() {
+        do {
+            _ = try PortfolioPerformanceSnapshotService().recordSnapshots(
+                for: Array(portfolios),
+                asOf: Date(),
+                in: context
+            )
+            if context.hasChanges {
+                try context.save()
+            }
+        } catch {
+            print("ContentView recordDailySnapshots", error)
+        }
     }
 
     private var emptyState: some View {
