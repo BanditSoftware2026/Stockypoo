@@ -150,7 +150,7 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
             highPrice: close,
             lowPrice: close,
             closePrice: close,
-            currencyCode: "GBP",
+            currencyCode: stock.currencyCode ?? "GBP",
             sourceIdentifier: "test-provider"
         )
     }
