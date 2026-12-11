@@ -125,6 +125,44 @@ struct PortfolioDetailView: View {
         }
     }
 
+    private var calculatedRealisedGainLossGBP: Decimal? {
+        var stocksByID: [UUID: Stock] = [:]
+
+        for transaction in transactions {
+            guard let stock = transaction.stock, let stockID = stock.id else {
+                continue
+            }
+            stocksByID[stockID] = stock
+        }
+
+        do {
+            return try stocksByID.values.reduce(Decimal.zero) { total, stock in
+                let summary = try RealisedGainLossService().calculate(
+                    for: portfolio,
+                    stock: stock,
+                    in: context
+                )
+                return total + summary.totalRealisedGainLossGBP
+            }
+        } catch {
+            return nil
+        }
+    }
+
+    private var explainedReturnGBP: Decimal? {
+        guard
+            let marketValuation,
+            !marketValuation.hasIncompleteValuation,
+            let realisedGainLoss = calculatedRealisedGainLossGBP
+        else {
+            return nil
+        }
+
+        return realisedGainLoss
+            + marketValuation.totalUnrealisedGainLossGBP
+            + totalDividendNetGBP
+    }
+
     private var totalBanditBankFeesGBP: Decimal {
         transactions.reduce(Decimal.zero) { total, transaction in
             total + (transaction.banditFeeGBP ?? .zero).decimalValue
@@ -523,10 +561,47 @@ struct PortfolioDetailView: View {
                     .foregroundColor(.secondary)
             }
 
+            Divider()
+
+            Text("Return breakdown")
+                .font(.subheadline)
+                .fontWeight(.semibold)
+
             InformationRow(
-                title: "Bandit Bank fees paid",
+                title: "Realised gains / losses",
+                value: calculatedRealisedGainLossGBP?
+                    .formatted(.currency(code: "GBP")) ?? "Unavailable"
+            )
+
+            InformationRow(
+                title: "Unrealised gains / losses",
+                value: marketValuation.map { valuation in
+                    valuation.hasIncompleteValuation
+                        ? "Incomplete valuation"
+                        : valuation.totalUnrealisedGainLossGBP.formatted(.currency(code: "GBP"))
+                } ?? "Unavailable"
+            )
+
+            InformationRow(
+                title: "Net dividends received",
+                value: totalDividendNetGBP.formatted(.currency(code: "GBP"))
+            )
+
+            InformationRow(
+                title: "Explained return",
+                value: explainedReturnGBP?
+                    .formatted(.currency(code: "GBP")) ?? "Unavailable"
+            )
+
+            InformationRow(
+                title: "Bandit Bank fees (shown separately)",
                 value: totalBanditBankFeesGBP.formatted(.currency(code: "GBP"))
             )
+
+            Text("Explained return combines realised gains or losses, unrealised gains or losses, and net dividends. Trading fees are already included in the realised and unrealised calculations, so they are shown separately for visibility and are not deducted again. An incomplete market valuation prevents a complete explained-return figure.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             Text("Book value uses cash plus the recorded cost basis of current holdings. It excludes unrealised market gains or losses. Realised gains are shown separately for information and are already reflected in cash; they are not added again.")
                 .font(.caption)
