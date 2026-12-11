@@ -55,15 +55,27 @@ enum MarketDataCredentialStore {
             kSecAttrAccount as String: account
         ]
 
-        SecItemDelete(query as CFDictionary)
+        let updateAttributes: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        ]
+
+        let updateStatus = SecItemUpdate(query as CFDictionary, updateAttributes as CFDictionary)
+        if updateStatus == errSecSuccess {
+            return
+        }
+
+        guard updateStatus == errSecItemNotFound else {
+            throw MarketDataCredentialError.keychainStatus(updateStatus)
+        }
 
         var attributes = query
         attributes[kSecValueData as String] = data
         attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
 
-        let status = SecItemAdd(attributes as CFDictionary, nil)
-        guard status == errSecSuccess else {
-            throw MarketDataCredentialError.keychainStatus(status)
+        let addStatus = SecItemAdd(attributes as CFDictionary, nil)
+        guard addStatus == errSecSuccess else {
+            throw MarketDataCredentialError.keychainStatus(addStatus)
         }
     }
 
@@ -113,6 +125,7 @@ struct ProviderSettingsView: View {
     @State private var hasSavedCredential = false
     @State private var statusMessage: String?
     @State private var showingError = false
+    @State private var isTestingConnection = false
 
     private var trimmedAPIKey: String {
         apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -162,13 +175,23 @@ struct ProviderSettingsView: View {
                     }
                 }
 
+                Button(action: testConnection) {
+                    HStack {
+                        if isTestingConnection {
+                            ProgressView()
+                        }
+                        Text(isTestingConnection ? "Testing Connection…" : "Test Connection")
+                    }
+                }
+                .disabled(isTestingConnection || trimmedAPIKey.isEmpty)
+
                 if hasSavedCredential {
                     Button("Remove saved API key", role: .destructive, action: removeCredential)
                 }
             } header: {
                 Text("Account connection")
             } footer: {
-                Text("Your API key is stored in Apple's Keychain on this device. It is not saved in Stockypoo's Core Data database or synchronised through iCloud. Saving a key does not yet test the provider connection.")
+                Text("Your API key is stored in Apple's Keychain on this device. It is not saved in Stockypoo's Core Data database or synchronised through iCloud. Test Connection checks that Twelve Data accepts your key.")
             }
 
             if let statusMessage {
@@ -215,6 +238,26 @@ struct ProviderSettingsView: View {
         } catch {
             statusMessage = error.localizedDescription
             showingError = true
+        }
+    }
+
+    private func testConnection() {
+        let key = trimmedAPIKey
+
+        guard !key.isEmpty else { return }
+
+        isTestingConnection = true
+        statusMessage = nil
+
+        Task {
+            do {
+                let message = try await TwelveDataProvider(apiKey: key).testConnection()
+                statusMessage = message
+            } catch {
+                statusMessage = error.localizedDescription
+            }
+
+            isTestingConnection = false
         }
     }
 
