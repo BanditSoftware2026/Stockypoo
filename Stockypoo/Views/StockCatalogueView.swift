@@ -453,7 +453,7 @@ private struct AddStockView: View {
                     .foregroundColor(.primary)
                     .lineLimit(2)
 
-                Text("\(instrument.symbol) · \(instrument.exchange)")
+                Text("\(instrument.symbol) · \(instrument.stockExchange?.displayName ?? instrument.exchange)")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
 
@@ -470,7 +470,7 @@ private struct AddStockView: View {
                 Text(instrument.currencyCode)
                     .font(.caption.weight(.semibold))
                     .foregroundColor(.primary)
-                Text(instrument.countryCode)
+                Text(instrument.countryCode?.rawValue ?? "—")
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }
@@ -511,7 +511,7 @@ private struct AddStockView: View {
         request.fetchLimit = 1
         request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
             NSPredicate(format: "symbol ==[c] %@", instrument.symbol),
-            NSPredicate(format: "exchangeCode ==[c] %@", instrument.stockExchangeCode)
+            NSPredicate(format: "exchangeCode ==[c] %@", instrument.stockExchange?.rawValue ?? instrument.exchange)
         ])
 
         do {
@@ -524,8 +524,8 @@ private struct AddStockView: View {
                 context: context,
                 symbol: instrument.symbol,
                 companyName: instrument.name,
-                exchangeCode: instrument.stockExchangeCode,
-                countryCode: instrument.countryCode,
+                exchangeCode: instrument.stockExchange?.rawValue ?? instrument.exchange,
+                countryCode: instrument.countryCode?.rawValue ?? "",
                 currencyCode: instrument.currencyCode,
                 providerInstrumentID: instrument.providerInstrumentID,
                 assetType: instrument.assetType,
