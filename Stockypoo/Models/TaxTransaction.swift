@@ -12,7 +12,8 @@ extension TaxTransaction {
         taxableAmountGBP: Decimal,
         estimatedTaxGBP: Decimal,
         taxYear: String,
-        taxRulesVersion: String = ""
+        taxRulesVersion: String = "",
+        dividendRecordID: UUID? = nil
     ) {
         self.init(context: context)
         id = UUID()
@@ -24,6 +25,7 @@ extension TaxTransaction {
         self.estimatedTaxGBP = NSDecimalNumber(decimal: estimatedTaxGBP)
         self.taxYear = taxYear
         self.taxRulesVersion = taxRulesVersion
+        self.dividendRecordID = dividendRecordID
         createdAt = Date()
     }
 
