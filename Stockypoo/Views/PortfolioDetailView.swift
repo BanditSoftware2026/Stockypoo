@@ -8,6 +8,7 @@ struct PortfolioDetailView: View {
 
     @FetchRequest private var holdings: FetchedResults<Holding>
     @FetchRequest private var transactions: FetchedResults<TradeTransaction>
+    @FetchRequest private var dividendRecords: FetchedResults<DividendRecord>
 
     @State private var showingError = false
     @State private var errorMessage = ""
@@ -43,6 +44,14 @@ struct PortfolioDetailView: View {
             ]),
             animation: .default
         )
+
+        _dividendRecords = FetchRequest(
+            sortDescriptors: [
+                NSSortDescriptor(key: "paymentDate", ascending: false)
+            ],
+            predicate: portfolioPredicate,
+            animation: .default
+        )
     }
 
     private var investedCostGBP: Decimal {
@@ -59,6 +68,26 @@ struct PortfolioDetailView: View {
         (portfolio.startingCapitalGBP ?? .zero).decimalValue
     }
 
+    private var totalDividendGrossGBP: Decimal {
+        dividendRecords.reduce(Decimal.zero) { total, record in
+            total + (record.grossAmountGBP ?? .zero).decimalValue
+        }
+    }
+
+    private var totalDividendTaxGBP: Decimal {
+        dividendRecords.reduce(Decimal.zero) { total, record in
+            total
+                + (record.withholdingTaxGBP ?? .zero).decimalValue
+                + (record.estimatedDividendTaxGBP ?? .zero).decimalValue
+        }
+    }
+
+    private var totalDividendNetGBP: Decimal {
+        dividendRecords.reduce(Decimal.zero) { total, record in
+            total + (record.netAmountGBP ?? .zero).decimalValue
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
@@ -66,6 +95,7 @@ struct PortfolioDetailView: View {
                 summarySection
                 holdingsSection
                 activitySection
+                dividendHistorySection
                 portfolioInformation
             }
             .padding()
@@ -328,6 +358,66 @@ struct PortfolioDetailView: View {
         }
     }
 
+    private var dividendHistorySection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Dividend income")
+                    .font(.headline)
+
+                Spacer()
+
+                Text("\(dividendRecords.count) payments")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+            }
+
+            if dividendRecords.isEmpty {
+                EmptyPortfolioSection(
+                    image: "sterlingsign.circle",
+                    title: "No dividends received",
+                    message: "Dividend payments credited to this portfolio will appear here."
+                )
+            } else {
+                VStack(spacing: 0) {
+                    VStack(spacing: 8) {
+                        DividendSummaryRow(
+                            title: "Gross dividends",
+                            amount: totalDividendGrossGBP,
+                            currencyCode: "GBP"
+                        )
+                        DividendSummaryRow(
+                            title: "Tax deducted",
+                            amount: totalDividendTaxGBP,
+                            currencyCode: "GBP"
+                        )
+                        Divider()
+                        DividendSummaryRow(
+                            title: "Net income received",
+                            amount: totalDividendNetGBP,
+                            currencyCode: "GBP",
+                            isEmphasized: true
+                        )
+                    }
+                    .padding(14)
+
+                    Divider()
+
+                    ForEach(Array(dividendRecords.enumerated()), id: \.element.objectID) { index, record in
+                        DividendPaymentDetailRow(record: record)
+
+                        if index < dividendRecords.count - 1 {
+                            Divider()
+                                .padding(.leading, 52)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                }
+                .background(Color(.secondarySystemGroupedBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+            }
+        }
+    }
+
     private var portfolioInformation: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Portfolio information")
@@ -549,6 +639,70 @@ private struct EmptyPortfolioSection: View {
         .padding(22)
         .background(Color(.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+private struct DividendSummaryRow: View {
+
+    let title: String
+    let amount: Decimal
+    let currencyCode: String
+    var isEmphasized = false
+
+    var body: some View {
+        HStack {
+            Text(title)
+                .font(isEmphasized ? .subheadline : .caption)
+                .fontWeight(isEmphasized ? .semibold : .regular)
+                .foregroundColor(isEmphasized ? .primary : .secondary)
+
+            Spacer()
+
+            Text(amount, format: .currency(code: currencyCode))
+                .font(isEmphasized ? .headline : .subheadline)
+                .fontWeight(.semibold)
+                .monospacedDigit()
+        }
+    }
+}
+
+private struct DividendPaymentDetailRow: View {
+
+    let record: DividendRecord
+
+    private var netAmount: Decimal {
+        (record.netAmountGBP ?? .zero).decimalValue
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "sterlingsign.circle.fill")
+                .font(.title2)
+                .foregroundColor(.green)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(record.stock?.symbol ?? "Dividend")
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+
+                Text((record.paymentDate ?? Date()).formatted(date: .abbreviated, time: .omitted))
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
+                Text("Gross \((record.grossAmountGBP ?? .zero).decimalValue.formatted(.currency(code: "GBP"))) · Tax \(((record.withholdingTaxGBP ?? .zero).decimalValue + (record.estimatedDividendTaxGBP ?? .zero).decimalValue).formatted(.currency(code: "GBP")))")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
+
+            Spacer(minLength: 8)
+
+            Text(netAmount, format: .currency(code: "GBP"))
+                .font(.subheadline)
+                .fontWeight(.semibold)
+                .foregroundColor(.green)
+                .monospacedDigit()
+        }
+        .padding(.vertical, 12)
     }
 }
 
