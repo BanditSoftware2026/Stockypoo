@@ -72,12 +72,12 @@ enum StockExchange: String, CaseIterable, Identifiable {
 
 extension Stock {
     var country: CountryCode? {
-        get { countryCode.flatMap(CountryCode.init(rawValue:)) }
-        set { countryCode = newValue?.rawValue }
+        get { CountryCode(rawValue: countryCode) }
+        set { countryCode = newValue?.rawValue ?? "" }
     }
 
     var stockExchange: StockExchange? {
-        get { exchangeCode.flatMap(StockExchange.init(rawValue:)) }
-        set { exchangeCode = newValue?.rawValue }
+        get { StockExchange(rawValue: exchangeCode) }
+        set { exchangeCode = newValue?.rawValue ?? "" }
     }
 }
