@@ -81,7 +81,7 @@ struct TwelveDataProvider: MarketDataProvider {
                 URLQueryItem(name: "start_date", value: formatter.string(from: startDate)),
                 URLQueryItem(name: "end_date", value: formatter.string(from: endDate)),
                 URLQueryItem(name: "order", value: "asc"),
-                URLQueryItem(name: "adjust", value: "splits")
+                URLQueryItem(name: "adjust", value: "none")
             ]
         )
 
@@ -103,7 +103,15 @@ struct TwelveDataProvider: MarketDataProvider {
                 throw TwelveDataError.invalidResponse
             }
 
-            let volume = Int64(value.volume ?? "0") ?? 0
+            let volume: Int64
+            if let rawVolume = value.volume {
+                guard let parsedVolume = Int64(rawVolume) else {
+                    throw TwelveDataError.invalidResponse
+                }
+                volume = parsedVolume
+            } else {
+                volume = 0
+            }
 
             return MarketDataPricePoint(
                 tradingDate: date,
@@ -218,14 +226,14 @@ struct TwelveDataProvider: MarketDataProvider {
         }
     }
 
-    private static let dateFormatter: DateFormatter = {
+    private static var dateFormatter: DateFormatter {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter
-    }()
+    }
 
     private struct APIErrorResponse: Decodable {
         let status: String?
