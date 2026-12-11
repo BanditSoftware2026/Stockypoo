@@ -74,6 +74,10 @@ struct TwelveDataInstrument: Identifiable, Equatable {
     }
 
     var providerInstrumentID: String { id }
+
+    var isSupportedByStockypoo: Bool {
+        ["XLON", "AIMX", "XNYS", "XNAS", "XASE"].contains(micCode.uppercased())
+    }
 }
 
 /// First provider adapter. It translates Twelve Data responses into
