@@ -177,8 +177,8 @@ struct MarketDataImportService {
 
         try validateDividendEvents(events, expectedCurrencyCode: stockCurrency)
 
-        guard let earliestDate = events.map(\\.exDate).min(),
-              let latestDate = events.map(\\.exDate).max() else {
+        guard let earliestDate = events.map(\.exDate).min(),
+              let latestDate = events.map(\.exDate).max() else {
             return MarketDataImportSummary(insertedCount: 0, updatedCount: 0)
         }
 
