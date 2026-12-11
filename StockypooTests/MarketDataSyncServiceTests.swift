@@ -108,6 +108,7 @@ final class MarketDataSyncServiceTests: XCTestCase {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
         let stock = makeStock(in: context)
+        try context.obtainPermanentIDs(for: [stock])
         let provider = StubMarketDataProvider(points: [])
         let service = MarketDataSyncService()
         let originalStart = utcDate(year: 2026, month: 1, day: 1)
