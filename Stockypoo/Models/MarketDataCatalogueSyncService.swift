@@ -49,7 +49,11 @@ struct MarketDataCatalogueSyncService {
         progress: ((Int, Int, String) -> Void)? = nil
     ) async throws -> MarketDataCatalogueSyncSummary {
 
-        guard startDate <= endDate else {\n            throw MarketDataSyncError.invalidDateRange\n        }\n\n        let stocks = try await context.perform {
+        guard startDate <= endDate else {
+            throw MarketDataSyncError.invalidDateRange
+        }
+
+        let stocks = try await context.perform {
             let request = NSFetchRequest<Stock>(entityName: "Stock")
             request.predicate = NSPredicate(format: "isActive == YES")
             request.sortDescriptors = [
