@@ -116,7 +116,8 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
                 in: context
             )
         ) { error in
-            guard case .alreadyProcessed = error as? RealisedGainLossProcessingError else {
+            guard let processingError = error as? RealisedGainLossProcessingError,
+                  case .alreadyProcessed = processingError else {
                 return XCTFail("Expected alreadyProcessed, got \(error)")
             }
         }
