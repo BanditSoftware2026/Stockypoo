@@ -32,6 +32,50 @@ enum TwelveDataError: LocalizedError {
     }
 }
 
+/// A real instrument returned by Twelve Data's reference-data search.
+struct TwelveDataInstrument: Identifiable, Equatable {
+    let symbol: String
+    let name: String
+    let exchange: String
+    let micCode: String
+    let country: String
+    let currencyCode: String
+    let instrumentType: String
+
+    var id: String { "\(micCode):\(symbol)" }
+
+    var countryCode: String {
+        switch country.lowercased() {
+        case "united kingdom", "uk", "great britain":
+            return "GB"
+        case "united states", "usa", "us":
+            return "US"
+        default:
+            return country
+        }
+    }
+
+    var stockExchangeCode: String {
+        switch micCode.uppercased() {
+        case "XLON": return "LSE"
+        case "AIMX": return "AIM"
+        case "XNYS": return "NYSE"
+        case "XNAS": return "NASDAQ"
+        case "XASE": return "NYSE American"
+        default: return exchange
+        }
+    }
+
+    var assetType: AssetType {
+        let type = instrumentType.lowercased()
+        if type.contains("etf") { return .etf }
+        if type.contains("fund") { return .fund }
+        return .stock
+    }
+
+    var providerInstrumentID: String { id }
+}
+
 /// First provider adapter. It translates Twelve Data responses into
 /// Stockypoo's provider-neutral market-data models.
 struct TwelveDataProvider: MarketDataProvider {
@@ -58,6 +102,51 @@ struct TwelveDataProvider: MarketDataProvider {
         }
 
         return "Connected to Twelve Data. API allowance: \(limit) credits per minute."
+    }
+
+    /// Searches Twelve Data's reference catalogue by company name or ticker.
+    /// Results include the exchange MIC and trading currency needed by Stockypoo.
+    func searchInstruments(matching query: String) async throws -> [TwelveDataInstrument] {
+        let cleanedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanedQuery.isEmpty else {
+            return []
+        }
+
+        let response: SymbolSearchResponse = try await request(
+            path: "symbol_search",
+            queryItems: [
+                URLQueryItem(name: "symbol", value: cleanedQuery),
+                URLQueryItem(name: "outputsize", value: "30")
+            ]
+        )
+
+        guard let results = response.data else {
+            throw TwelveDataError.invalidResponse
+        }
+
+        return results.compactMap { item in
+            guard
+                let symbol = item.symbol, !symbol.isEmpty,
+                let name = item.instrumentName, !name.isEmpty,
+                let exchange = item.exchange, !exchange.isEmpty,
+                let micCode = item.micCode, !micCode.isEmpty,
+                let country = item.country, !country.isEmpty,
+                let currency = item.currency, !currency.isEmpty,
+                let instrumentType = item.instrumentType, !instrumentType.isEmpty
+            else {
+                return nil
+            }
+
+            return TwelveDataInstrument(
+                symbol: symbol,
+                name: name,
+                exchange: exchange,
+                micCode: micCode,
+                country: country,
+                currencyCode: currency.uppercased(),
+                instrumentType: instrumentType
+            )
+        }
     }
 
     func fetchDailyPrices(
@@ -233,6 +322,31 @@ struct TwelveDataProvider: MarketDataProvider {
         formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter
+    }
+
+    private struct SymbolSearchResponse: Decodable {
+        let data: [SymbolSearchItem]?
+        let status: String?
+    }
+
+    private struct SymbolSearchItem: Decodable {
+        let symbol: String?
+        let instrumentName: String?
+        let exchange: String?
+        let micCode: String?
+        let country: String?
+        let currency: String?
+        let instrumentType: String?
+
+        enum CodingKeys: String, CodingKey {
+            case symbol
+            case instrumentName = "instrument_name"
+            case exchange
+            case micCode = "mic_code"
+            case country
+            case currency
+            case instrumentType = "instrument_type"
+        }
     }
 
     private struct APIErrorResponse: Decodable {
