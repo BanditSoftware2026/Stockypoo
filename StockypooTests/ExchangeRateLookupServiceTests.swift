@@ -75,9 +75,13 @@ final class ExchangeRateLookupServiceTests: XCTestCase {
                 in: context
             )
         ) { error in
-            guard case .rateNotFound = error as? ExchangeRateLookupError else {
-                return XCTFail("Expected rateNotFound, received \(error)")
+            guard let lookupError = error as? ExchangeRateLookupError else {
+                return XCTFail("Expected ExchangeRateLookupError, received \(error)")
             }
+            if case .rateNotFound = lookupError {
+                return
+            }
+            XCTFail("Expected rateNotFound, received \(lookupError)")
         }
     }
 
