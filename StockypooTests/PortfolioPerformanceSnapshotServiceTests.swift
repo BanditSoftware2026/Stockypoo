@@ -88,6 +88,26 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
         XCTAssertEqual(snapshot.cashBalanceGBP?.decimalValue, 500)
     }
 
+    func testRecordsSnapshotsForEveryPortfolio() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let first = makePortfolio(in: context)
+        let second = makePortfolio(in: context)
+        second.name = "Second"
+
+        let snapshots = try PortfolioPerformanceSnapshotService().recordSnapshots(
+            for: [first, second],
+            asOf: utcDate(2026, 12, 10, hour: 12),
+            in: context
+        )
+
+        XCTAssertEqual(snapshots.count, 2)
+        XCTAssertEqual(Set(snapshots.compactMap { $0.portfolio?.id }), Set([
+            first.id,
+            second.id
+        ]))
+    }
+
     func testDoesNotCalculateReturnWhenStartingCapitalIsZero() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
