@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F10000000000000000000001 /* PortfolioMarketValuationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* PortfolioMarketValuationService.swift */; };
+		F10000000000000000000003 /* PortfolioMarketValuationServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000004 /* PortfolioMarketValuationServiceTests.swift */; };
+
 		E20000000000000000000001 /* RealisedGainLossProcessingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000002 /* RealisedGainLossProcessingService.swift */; };
 		E10000000000000000000001 /* RealisedGainLossService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000002 /* RealisedGainLossService.swift */; };
 		E20000000000000000000003 /* RealisedGainLossProcessingServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000004 /* RealisedGainLossProcessingServiceTests.swift */; };
@@ -61,6 +64,9 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		F10000000000000000000002 /* PortfolioMarketValuationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioMarketValuationService.swift; sourceTree = "<group>"; };
+		F10000000000000000000004 /* PortfolioMarketValuationServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioMarketValuationServiceTests.swift; sourceTree = "<group>"; };
+
 		E20000000000000000000002 /* RealisedGainLossProcessingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealisedGainLossProcessingService.swift; sourceTree = "<group>"; };
 		E10000000000000000000002 /* RealisedGainLossService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealisedGainLossService.swift; sourceTree = "<group>"; };
 		E20000000000000000000004 /* RealisedGainLossProcessingServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealisedGainLossProcessingServiceTests.swift; sourceTree = "<group>"; };
@@ -196,6 +202,9 @@
 				D10000000000000000000002 /* DividendPaymentService.swift */,
 				E20000000000000000000002 /* RealisedGainLossProcessingService.swift */,
 						E10000000000000000000002 /* RealisedGainLossService.swift */,
+				E10000000000000000000002 /* RealisedGainLossService.swift */,
+				F10000000000000000000002 /* PortfolioMarketValuationService.swift */,
+
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -233,6 +242,9 @@
 				D10000000000000000000004 /* DividendPaymentServiceTests.swift */,
 				E20000000000000000000004 /* RealisedGainLossProcessingServiceTests.swift */,
 						E10000000000000000000004 /* RealisedGainLossServiceTests.swift */,
+				E10000000000000000000004 /* RealisedGainLossServiceTests.swift */,
+				F10000000000000000000004 /* PortfolioMarketValuationServiceTests.swift */,
+
 			);
 			path = StockypooTests;
 			sourceTree = "<group>";
@@ -364,6 +376,9 @@
 				D10000000000000000000001 /* DividendPaymentService.swift in Sources */,
 				E20000000000000000000001 /* RealisedGainLossProcessingService.swift in Sources */,
 						E10000000000000000000001 /* RealisedGainLossService.swift in Sources */,
+				E10000000000000000000001 /* RealisedGainLossService.swift in Sources */,
+				F10000000000000000000001 /* PortfolioMarketValuationService.swift in Sources */,
+
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -382,6 +397,9 @@
 				D10000000000000000000003 /* DividendPaymentServiceTests.swift in Sources */,
 				E20000000000000000000003 /* RealisedGainLossProcessingServiceTests.swift in Sources */,
 						E10000000000000000000003 /* RealisedGainLossServiceTests.swift in Sources */,
+				E10000000000000000000003 /* RealisedGainLossServiceTests.swift in Sources */,
+				F10000000000000000000003 /* PortfolioMarketValuationServiceTests.swift in Sources */,
+
 				95E0FEEE30CAE6CF00F7251E /* StockypooTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
