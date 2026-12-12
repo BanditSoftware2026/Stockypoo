@@ -1,7 +1,6 @@
 import Foundation
 import CoreData
 
-/// Summary of one stock's dividend-event synchronisation.
 struct MarketDataDividendSyncSummary {
     let requestedRangeCount: Int
     let imported: MarketDataImportSummary
@@ -9,20 +8,10 @@ struct MarketDataDividendSyncSummary {
     let coveredThroughDate: Date
 }
 
-/// Downloads, validates and imports dividend events for one stock.
-///
-/// Dividend coverage is stored in MarketDataSyncState using a namespaced
-/// provider identifier. This keeps dividend coverage independent from price
-/// coverage without adding another Core Data entity.
+/// Downloads, reconciles and caches dividend events independently from prices.
 struct MarketDataDividendSyncService {
     private let importer: MarketDataImportService
     private let correctionLookbackDays: Int
-
-    private var utcCalendar: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        return calendar
-    }
 
     init(
         importer: MarketDataImportService = MarketDataImportService(),
@@ -40,13 +29,15 @@ struct MarketDataDividendSyncService {
         in context: NSManagedObjectContext,
         fetchedAt: Date = Date()
     ) async throws -> MarketDataDividendSyncSummary {
-
         guard requestedStartDate <= requestedEndDate else {
             throw MarketDataSyncError.invalidDateRange
         }
 
         let stockObjectID = stock.objectID
         let coverageIdentifier = provider.identifier + ":dividends"
+        let key = "\(stock.objectID.uriRepresentation().absoluteString)|\(coverageIdentifier)"
+        let token = try MarketDataSyncInFlightRegistry.acquire(key: key)
+        defer { MarketDataSyncInFlightRegistry.release(token, for: key) }
 
         let setup = try await context.perform {
             guard let storedStock = try context.existingObject(with: stockObjectID) as? Stock,
@@ -64,87 +55,75 @@ struct MarketDataDividendSyncService {
                 currencyCode: currencyCode,
                 providerInstrumentID: storedStock.providerInstrumentID ?? ""
             )
-
-            let request = NSFetchRequest<MarketDataSyncState>(entityName: "MarketDataSyncState")
-            request.predicate = NSPredicate(
-                format: "stock == %@ AND providerIdentifier == %@",
-                storedStock,
-                coverageIdentifier
+            let state = try context.marketDataSyncState(
+                for: storedStock,
+                providerIdentifier: coverageIdentifier
             )
-            request.fetchLimit = 1
-
-            let state = try context.fetch(request).first
-            let coverage: DividendCoverage?
-
-            if let from = state?.coveredFromDate,
-               let through = state?.coveredThroughDate {
-                coverage = DividendCoverage(from: from, through: through)
-            } else {
-                coverage = nil
-            }
-
-            return (instrument, coverage)
+            return (instrument, state?.coveredFromDate, state?.coveredThroughDate)
         }
 
-        let ranges = fetchRanges(
+        let ranges = MarketDataSyncCoveragePlanner.ranges(
             requestedStartDate: requestedStartDate,
             requestedEndDate: requestedEndDate,
-            coverage: setup.1
+            coveredFromDate: setup.1,
+            coveredThroughDate: setup.2,
+            asOf: fetchedAt,
+            correctionLookbackDays: correctionLookbackDays
         )
 
         var downloadedEvents: [MarketDataDividendEvent] = []
-
         for range in ranges {
             try Task.checkCancellation()
-            let events = try await provider.fetchDividendEvents(
+            downloadedEvents.append(contentsOf: try await provider.fetchDividendEvents(
                 for: setup.0,
                 from: range.start,
                 through: range.end
-            )
-            downloadedEvents.append(contentsOf: events)
+            ))
+        }
+
+        guard MarketDataSyncInFlightRegistry.isCurrent(token, for: key) else {
+            throw MarketDataSyncError.syncInvalidated
         }
 
         return try await context.perform {
+            guard MarketDataSyncInFlightRegistry.isCurrent(token, for: key) else {
+                throw MarketDataSyncError.syncInvalidated
+            }
             guard let storedStock = try context.existingObject(with: stockObjectID) as? Stock else {
                 throw MarketDataSyncError.missingStockIdentity
             }
 
-            let imported: MarketDataImportSummary
-            if downloadedEvents.isEmpty {
-                imported = MarketDataImportSummary(insertedCount: 0, updatedCount: 0)
-            } else {
-                imported = try importer.importDividendEvents(
-                    downloadedEvents,
-                    for: storedStock,
-                    sourceIdentifier: provider.identifier,
-                    in: context
-                )
-            }
-
-            let request = NSFetchRequest<MarketDataSyncState>(entityName: "MarketDataSyncState")
-            request.predicate = NSPredicate(
-                format: "stock == %@ AND providerIdentifier == %@",
-                storedStock,
-                coverageIdentifier
+            let imported = try importer.importDividendEvents(
+                downloadedEvents,
+                for: storedStock,
+                sourceIdentifier: provider.identifier,
+                in: context,
+                replacingRanges: ranges
             )
-            request.fetchLimit = 1
 
-            let state = try context.fetch(request).first
-            let coveredFrom = min(state?.coveredFromDate ?? requestedStartDate, requestedStartDate)
-            let coveredThrough = max(state?.coveredThroughDate ?? requestedEndDate, requestedEndDate)
+            let bounds = MarketDataSyncCoveragePlanner.coveredBounds(
+                requestedStartDate: requestedStartDate,
+                requestedEndDate: requestedEndDate,
+                existingFrom: setup.1,
+                existingThrough: setup.2,
+                asOf: fetchedAt
+            )
 
-            if !ranges.isEmpty {
-                if let state {
-                    state.coveredFromDate = coveredFrom
-                    state.coveredThroughDate = coveredThrough
+            if let bounds {
+                if let state = try context.marketDataSyncState(
+                    for: storedStock,
+                    providerIdentifier: coverageIdentifier
+                ) {
+                    state.coveredFromDate = bounds.from
+                    state.coveredThroughDate = bounds.through
                     state.lastSyncedAt = fetchedAt
                 } else {
                     _ = MarketDataSyncState(
                         context: context,
                         stock: storedStock,
                         providerIdentifier: coverageIdentifier,
-                        coveredFromDate: coveredFrom,
-                        coveredThroughDate: coveredThrough,
+                        coveredFromDate: bounds.from,
+                        coveredThroughDate: bounds.through,
                         lastSyncedAt: fetchedAt
                     )
                 }
@@ -153,50 +132,9 @@ struct MarketDataDividendSyncService {
             return MarketDataDividendSyncSummary(
                 requestedRangeCount: ranges.count,
                 imported: imported,
-                coveredFromDate: coveredFrom,
-                coveredThroughDate: coveredThrough
+                coveredFromDate: bounds?.from ?? setup.1 ?? requestedStartDate,
+                coveredThroughDate: bounds?.through ?? setup.2 ?? min(requestedEndDate, fetchedAt)
             )
         }
     }
-
-    private func fetchRanges(
-        requestedStartDate: Date,
-        requestedEndDate: Date,
-        coverage: DividendCoverage?
-    ) -> [DividendDateRange] {
-
-        guard let coverage else {
-            return [DividendDateRange(start: requestedStartDate, end: requestedEndDate)]
-        }
-
-        var ranges: [DividendDateRange] = []
-
-        if requestedStartDate < coverage.from {
-            ranges.append(DividendDateRange(start: requestedStartDate, end: coverage.from))
-        }
-
-        if requestedEndDate > coverage.through {
-            let overlapStart = utcCalendar.date(
-                byAdding: .day,
-                value: -correctionLookbackDays,
-                to: coverage.through
-            ) ?? coverage.through
-            let start = requestedStartDate > coverage.through
-                ? overlapStart
-                : max(requestedStartDate, overlapStart)
-            ranges.append(DividendDateRange(start: start, end: requestedEndDate))
-        }
-
-        return ranges
-    }
-}
-
-private struct DividendCoverage {
-    let from: Date
-    let through: Date
-}
-
-private struct DividendDateRange {
-    let start: Date
-    let end: Date
 }
