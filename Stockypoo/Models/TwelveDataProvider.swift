@@ -124,7 +124,7 @@ struct TwelveDataProvider: MarketDataProvider {
             throw TwelveDataError.noSearchResults(cleanedQuery)
         }
 
-        let instruments = results.compactMap { item in
+        let instruments: [TwelveDataInstrument] = results.compactMap { item -> TwelveDataInstrument? in
             guard
                 let symbol = item.symbol?.trimmingCharacters(in: .whitespacesAndNewlines),
                 !symbol.isEmpty,
