@@ -28,6 +28,9 @@ struct MarketDataDividendCatalogueSyncSummary {
     var updatedCount: Int {
         results.reduce(0) { $0 + ($1.syncSummary?.imported.updatedCount ?? 0) }
     }
+    var deletedCount: Int {
+        results.reduce(0) { $0 + ($1.syncSummary?.imported.deletedCount ?? 0) }
+    }
 }
 
 /// Synchronises dividend history for every active stock in the catalogue.
