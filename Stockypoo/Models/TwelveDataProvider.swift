@@ -150,59 +150,129 @@ struct TwelveDataProvider: MarketDataProvider {
 
         let micCode = try Self.micCode(for: instrument.exchangeCode)
         let formatter = Self.dateFormatter
+        let ranges = Self.requestDateRanges(from: startDate, through: endDate)
 
-        let response: TimeSeriesResponse = try await request(
-            path: "time_series",
-            queryItems: [
-                URLQueryItem(name: "symbol", value: instrument.symbol),
-                URLQueryItem(name: "mic_code", value: micCode),
-                URLQueryItem(name: "interval", value: "1day"),
-                URLQueryItem(name: "start_date", value: formatter.string(from: startDate)),
-                URLQueryItem(name: "end_date", value: formatter.string(from: endDate)),
-                URLQueryItem(name: "order", value: "asc"),
-                URLQueryItem(name: "adjust", value: "none")
-            ]
-        )
+        // Keep results keyed by session date. This also protects the importer
+        // if a provider ever returns an overlapping boundary record.
+        var pointsByDate: [Date: MarketDataPricePoint] = [:]
 
-        guard let values = response.values, !values.isEmpty else {
+        for range in ranges {
+            let response: TimeSeriesResponse = try await request(
+                path: "time_series",
+                queryItems: [
+                    URLQueryItem(name: "symbol", value: instrument.symbol),
+                    URLQueryItem(name: "mic_code", value: micCode),
+                    URLQueryItem(name: "interval", value: "1day"),
+                    URLQueryItem(name: "start_date", value: formatter.string(from: range.start)),
+                    URLQueryItem(name: "end_date", value: formatter.string(from: range.end)),
+                    URLQueryItem(name: "outputsize", value: "5000"),
+                    URLQueryItem(name: "order", value: "asc"),
+                    URLQueryItem(name: "adjust", value: "none")
+                ]
+            )
+
+            guard let values = response.values, !values.isEmpty else {
+                // A window can legitimately contain no observations (for
+                // example, before an instrument began trading).
+                continue
+            }
+
+            let currencyCode = response.meta?.currency?.uppercased()
+                ?? instrument.currencyCode.uppercased()
+
+            for value in values {
+                guard
+                    let date = formatter.date(from: value.datetime),
+                    let open = Self.decimal(value.open),
+                    let high = Self.decimal(value.high),
+                    let low = Self.decimal(value.low),
+                    let close = Self.decimal(value.close)
+                else {
+                    throw TwelveDataError.invalidResponse
+                }
+
+                let volume: Int64
+                if let rawVolume = value.volume {
+                    guard let parsedVolume = Int64(rawVolume) else {
+                        throw TwelveDataError.invalidResponse
+                    }
+                    volume = parsedVolume
+                } else {
+                    volume = 0
+                }
+
+                pointsByDate[date] = MarketDataPricePoint(
+                    tradingDate: date,
+                    openPrice: open,
+                    highPrice: high,
+                    lowPrice: low,
+                    closePrice: close,
+                    adjustedClosePrice: nil,
+                    volume: volume,
+                    currencyCode: currencyCode
+                )
+            }
+        }
+
+        guard !pointsByDate.isEmpty else {
             throw TwelveDataError.noPriceData
         }
 
-        let responseCurrency = response.meta?.currency?.uppercased()
-        let currencyCode = responseCurrency ?? instrument.currencyCode.uppercased()
-
-        return try values.map { value in
-            guard
-                let date = formatter.date(from: value.datetime),
-                let open = Self.decimal(value.open),
-                let high = Self.decimal(value.high),
-                let low = Self.decimal(value.low),
-                let close = Self.decimal(value.close)
-            else {
-                throw TwelveDataError.invalidResponse
-            }
-
-            let volume: Int64
-            if let rawVolume = value.volume {
-                guard let parsedVolume = Int64(rawVolume) else {
-                    throw TwelveDataError.invalidResponse
-                }
-                volume = parsedVolume
-            } else {
-                volume = 0
-            }
-
-            return MarketDataPricePoint(
-                tradingDate: date,
-                openPrice: open,
-                highPrice: high,
-                lowPrice: low,
-                closePrice: close,
-                adjustedClosePrice: nil,
-                volume: volume,
-                currencyCode: currencyCode
-            )
+        return pointsByDate.values.sorted {
+            $0.tradingDate < $1.tradingDate
         }
+    }
+
+    /// Splits inclusive history requests into conservative ten-year windows.
+    /// Daily equity data normally contains roughly 2,500 sessions per decade,
+    /// leaving a wide margin below Twelve Data's 5,000-record response limit.
+    /// Kept internal so the date-window behaviour can be unit tested.
+    static func requestDateRanges(
+        from startDate: Date,
+        through endDate: Date
+    ) -> [(start: Date, end: Date)] {
+        guard startDate <= endDate else {
+            return []
+        }
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        let maximumYearsPerRequest = 10
+        var ranges: [(start: Date, end: Date)] = []
+        var rangeStart = calendar.startOfDay(for: startDate)
+
+        while rangeStart <= endDate {
+            guard let nextWindowStart = calendar.date(
+                byAdding: .year,
+                value: maximumYearsPerRequest,
+                to: rangeStart
+            ) else {
+                ranges.append((start: rangeStart, end: endDate))
+                break
+            }
+
+            let dayBeforeNextWindow = calendar.date(
+                byAdding: .day,
+                value: -1,
+                to: nextWindowStart
+            ) ?? endDate
+            let rangeEnd = min(endDate, dayBeforeNextWindow)
+
+            ranges.append((start: rangeStart, end: rangeEnd))
+
+            guard let nextStart = calendar.date(
+                byAdding: .day,
+                value: 1,
+                to: rangeEnd
+            ), nextStart > rangeStart else {
+                break
+            }
+
+            rangeStart = nextStart
+        }
+
+        return ranges
     }
 
     func fetchDividendEvents(
