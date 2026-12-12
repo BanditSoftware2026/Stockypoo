@@ -62,6 +62,25 @@ extension MarketDividendEvent {
     }
 }
 
+extension StockSplitEvent {
+    convenience init(
+        context: NSManagedObjectContext,
+        stock: Stock,
+        effectiveDate: Date,
+        numerator: Decimal,
+        denominator: Decimal,
+        sourceIdentifier: String
+    ) {
+        self.init(context: context)
+        id = UUID()
+        self.stock = stock
+        self.effectiveDate = effectiveDate
+        self.numerator = NSDecimalNumber(decimal: numerator)
+        self.denominator = NSDecimalNumber(decimal: denominator)
+        self.sourceIdentifier = sourceIdentifier
+    }
+}
+
 extension ExchangeRate {
     // Direction is explicit: 1 unit of baseCurrencyCode equals rate units
     // of quoteCurrencyCode on rateDate.
