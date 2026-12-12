@@ -291,15 +291,15 @@ struct TwelveDataProvider: MarketDataProvider {
     /// Converts Stockypoo's canonical exchange identifier into Twelve Data's MIC.
     private static func micCode(for exchangeCode: String) throws -> String {
         switch exchangeCode.uppercased() {
-        case StockExchange.londonStockExchange.rawValue.uppercased():
+        case "LSE":
             return "XLON"
-        case StockExchange.alternativeInvestmentMarket.rawValue.uppercased():
+        case "AIM":
             return "AIMX"
-        case StockExchange.newYorkStockExchange.rawValue.uppercased():
+        case "NYSE":
             return "XNYS"
-        case StockExchange.nasdaq.rawValue.uppercased():
+        case "NASDAQ":
             return "XNAS"
-        case StockExchange.nyseAmerican.rawValue.uppercased():
+        case "NYSE AMERICAN":
             return "XASE"
         default:
             throw TwelveDataError.unsupportedExchange(exchangeCode)
