@@ -109,6 +109,117 @@ final class MarketDataDividendSyncServiceTests: XCTestCase {
         XCTAssertEqual(result.requestedRangeCount, 0)
     }
 
+    func testCoveragePlannerFillsRequestedRangeBeforeExistingCoverage() {
+        let ranges = MarketDataSyncCoveragePlanner.ranges(
+            requestedStartDate: utcDate(year: 2025, month: 1, day: 1),
+            requestedEndDate: utcDate(year: 2025, month: 6, day: 30),
+            coveredFromDate: utcDate(year: 2026, month: 1, day: 1),
+            coveredThroughDate: utcDate(year: 2026, month: 6, day: 30),
+            asOf: utcDate(year: 2026, month: 12, day: 31),
+            correctionLookbackDays: 30
+        )
+
+        XCTAssertEqual(ranges, [
+            MarketDataDateRange(
+                start: utcDate(year: 2025, month: 1, day: 1),
+                end: utcDate(year: 2026, month: 1, day: 1)
+            )
+        ])
+    }
+
+    func testCoveragePlannerFillsGapWhenRequestStartsAfterExistingCoverage() {
+        let ranges = MarketDataSyncCoveragePlanner.ranges(
+            requestedStartDate: utcDate(year: 2026, month: 9, day: 1),
+            requestedEndDate: utcDate(year: 2026, month: 12, day: 1),
+            coveredFromDate: utcDate(year: 2026, month: 1, day: 1),
+            coveredThroughDate: utcDate(year: 2026, month: 6, day: 30),
+            asOf: utcDate(year: 2026, month: 12, day: 31),
+            correctionLookbackDays: 30
+        )
+
+        XCTAssertEqual(ranges, [
+            MarketDataDateRange(
+                start: utcDate(year: 2026, month: 5, day: 31),
+                end: utcDate(year: 2026, month: 12, day: 1)
+            )
+        ])
+    }
+
+    func testCoveragePlannerRefreshesRecentPartOfAnAlreadyCoveredRange() {
+        let ranges = MarketDataSyncCoveragePlanner.ranges(
+            requestedStartDate: utcDate(year: 2026, month: 2, day: 1),
+            requestedEndDate: utcDate(year: 2026, month: 5, day: 1),
+            coveredFromDate: utcDate(year: 2026, month: 1, day: 1),
+            coveredThroughDate: utcDate(year: 2026, month: 6, day: 30),
+            asOf: utcDate(year: 2026, month: 12, day: 31),
+            correctionLookbackDays: 30
+        )
+
+        XCTAssertEqual(ranges, [
+            MarketDataDateRange(
+                start: utcDate(year: 2026, month: 4, day: 1),
+                end: utcDate(year: 2026, month: 5, day: 1)
+            )
+        ])
+    }
+
+    func testCoveragePlannerSeparatesUncoveredRangesAroundExistingCoverage() {
+        let ranges = MarketDataSyncCoveragePlanner.ranges(
+            requestedStartDate: utcDate(year: 2025, month: 12, day: 1),
+            requestedEndDate: utcDate(year: 2026, month: 9, day: 1),
+            coveredFromDate: utcDate(year: 2026, month: 1, day: 1),
+            coveredThroughDate: utcDate(year: 2026, month: 6, day: 30),
+            asOf: utcDate(year: 2026, month: 12, day: 31),
+            correctionLookbackDays: 30
+        )
+
+        XCTAssertEqual(ranges, [
+            MarketDataDateRange(
+                start: utcDate(year: 2025, month: 12, day: 1),
+                end: utcDate(year: 2026, month: 1, day: 1)
+            ),
+            MarketDataDateRange(
+                start: utcDate(year: 2026, month: 5, day: 31),
+                end: utcDate(year: 2026, month: 9, day: 1)
+            )
+        ])
+    }
+
+    func testFutureDatesAreRefetchedAndNeverMarkedAsCovered() {
+        let start = utcDate(year: 2026, month: 12, day: 1)
+        let end = utcDate(year: 2027, month: 3, day: 1)
+        let today = utcDate(year: 2026, month: 12, day: 31)
+
+        let ranges = MarketDataSyncCoveragePlanner.ranges(
+            requestedStartDate: start,
+            requestedEndDate: end,
+            coveredFromDate: utcDate(year: 2026, month: 1, day: 1),
+            coveredThroughDate: today,
+            asOf: today,
+            correctionLookbackDays: 30
+        )
+
+        XCTAssertEqual(ranges, [
+            MarketDataDateRange(
+                start: utcDate(year: 2026, month: 12, day: 1),
+                end: today
+            ),
+            MarketDataDateRange(
+                start: utcDate(year: 2027, month: 1, day: 1),
+                end: end
+            )
+        ])
+
+        let bounds = MarketDataSyncCoveragePlanner.coveredBounds(
+            requestedStartDate: start,
+            requestedEndDate: end,
+            existingFrom: utcDate(year: 2026, month: 1, day: 1),
+            existingThrough: today,
+            asOf: today
+        )
+        XCTAssertEqual(bounds?.through, today)
+    }
+
     private func makeStock(in context: NSManagedObjectContext) -> Stock {
         Stock(
             context: context,
