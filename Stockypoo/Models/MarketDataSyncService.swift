@@ -86,17 +86,10 @@ struct MarketDataSyncService {
                 providerInstrumentID: storedStock.providerInstrumentID ?? ""
             )
 
-            let stateRequest = NSFetchRequest<MarketDataSyncState>(
-                entityName: "MarketDataSyncState"
+            let state = try context.marketDataSyncState(
+                for: storedStock,
+                providerIdentifier: providerIdentifier
             )
-            stateRequest.predicate = NSPredicate(
-                format: "stock == %@ AND providerIdentifier == %@",
-                storedStock,
-                providerIdentifier
-            )
-            stateRequest.fetchLimit = 1
-
-            let state = try context.fetch(stateRequest).first
             let coverage: CoverageSnapshot?
 
             if let from = state?.coveredFromDate,
@@ -148,17 +141,10 @@ struct MarketDataSyncService {
                 )
             }
 
-            let stateRequest = NSFetchRequest<MarketDataSyncState>(
-                entityName: "MarketDataSyncState"
+            let state = try context.marketDataSyncState(
+                for: storedStock,
+                providerIdentifier: providerIdentifier
             )
-            stateRequest.predicate = NSPredicate(
-                format: "stock == %@ AND providerIdentifier == %@",
-                storedStock,
-                providerIdentifier
-            )
-            stateRequest.fetchLimit = 1
-
-            let state = try context.fetch(stateRequest).first
             let coveredFrom = min(
                 state?.coveredFromDate ?? requestedStartDate,
                 requestedStartDate
