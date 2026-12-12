@@ -41,15 +41,6 @@ enum StockExchange: String, CaseIterable, Identifiable {
 
     var displayName: String { rawValue }
 
-    var providerMIC: String {
-        switch self {
-        case .londonStockExchange: return "XLON"
-        case .alternativeInvestmentMarket: return "AIMX"
-        case .newYorkStockExchange: return "XNYS"
-        case .nasdaq: return "XNAS"
-        case .nyseAmerican: return "XASE"
-        }
-    }
 
     var countryCode: CountryCode {
         switch self {
@@ -60,14 +51,6 @@ enum StockExchange: String, CaseIterable, Identifiable {
         }
     }
 
-    init?(providerMIC: String) {
-        guard let exchange = Self.allCases.first(where: {
-            $0.providerMIC.caseInsensitiveCompare(providerMIC) == .orderedSame
-        }) else {
-            return nil
-        }
-        self = exchange
-    }
 }
 
 extension Stock {
