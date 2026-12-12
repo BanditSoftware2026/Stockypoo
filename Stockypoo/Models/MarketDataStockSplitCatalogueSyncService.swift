@@ -48,7 +48,7 @@ struct MarketDataStockSplitCatalogueSyncService {
             let request: NSFetchRequest<Stock> = Stock.fetchRequest()
             request.predicate = NSPredicate(format: "%K == YES", #keyPath(Stock.isActive))
             request.sortDescriptors = [
-                NSSortDescriptor(keyPath: \\Stock.symbol, ascending: true)
+                NSSortDescriptor(keyPath: \Stock.symbol, ascending: true)
             ]
 
             return try context.fetch(request).compactMap { stock -> SplitStockSnapshot? in
