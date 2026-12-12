@@ -299,14 +299,41 @@ struct BuyInvestmentView: View {
 
                 if stock.currencyCode?.uppercased() != "GBP",
                    let date = price.tradingDate {
-                    let rate = try? ExchangeRateLookupService().rate(
-                        from: stock.currencyCode ?? "USD",
+                    let baseCurrency = stock.currencyCode ?? "USD"
+                    let storedRate = try? ExchangeRateLookupService().rate(
+                        from: baseCurrency,
                         to: "GBP",
                         on: date,
                         in: context
                     )
-                    if let rate {
-                        exchangeRateText = NSDecimalNumber(decimal: rate).stringValue
+
+                    if let storedRate {
+                        exchangeRateText = NSDecimalNumber(decimal: storedRate).stringValue
+                    } else {
+                        // If no historical rate is cached, request the rate
+                        // for the same date as the closing share price.
+                        guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
+                              !apiKey.isEmpty else {
+                            throw MarketPriceLoadError.missingCredential
+                        }
+
+                        let provider = TwelveDataProvider(apiKey: apiKey)
+                        let fetchedRate = try await provider.fetchExchangeRate(
+                            from: baseCurrency,
+                            to: "GBP",
+                            on: date
+                        )
+
+                        _ = ExchangeRate(
+                            context: context,
+                            rateDate: date,
+                            baseCurrencyCode: baseCurrency,
+                            quoteCurrencyCode: "GBP",
+                            rate: fetchedRate,
+                            sourceIdentifier: "twelve-data"
+                        )
+                        try context.save()
+                        exchangeRateText = NSDecimalNumber(decimal: fetchedRate).stringValue
                     }
                 }
             } catch {
