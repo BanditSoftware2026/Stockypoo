@@ -14,6 +14,9 @@ struct StockCatalogueView: View {
     @State private var searchText = ""
     @State private var showingAddStock = false
     @State private var showingWatchlistOnly = false
+    @State private var stockPendingRemoval: Stock?
+    @State private var showingRemoveConfirmation = false
+    @State private var removalError: String?
 
     private var filteredStocks: [Stock] {
         stocks.filter { stock in
@@ -50,6 +53,14 @@ struct StockCatalogueView: View {
                     } label: {
                         StockCatalogueRow(stock: stock)
                     }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button(role: .destructive) {
+                            stockPendingRemoval = stock
+                            showingRemoveConfirmation = true
+                        } label: {
+                            Label("Remove", systemImage: "trash")
+                        }
+                    }
                 }
             }
         }
@@ -85,6 +96,52 @@ struct StockCatalogueView: View {
                     .environment(\.managedObjectContext, context)
             }
             .navigationViewStyle(.stack)
+        }
+        .alert("Remove investment from catalogue?", isPresented: $showingRemoveConfirmation) {
+            Button("Cancel", role: .cancel) {
+                stockPendingRemoval = nil
+            }
+            Button("Remove", role: .destructive) {
+                if let stock = stockPendingRemoval {
+                    removeFromCatalogue(stock)
+                }
+                stockPendingRemoval = nil
+            }
+        } message: {
+            Text("The investment will be removed from the catalogue but its historical records will be preserved. Investments currently held in a portfolio cannot be removed.")
+        }
+        .alert("Unable to remove investment", isPresented: Binding(
+            get: { removalError != nil },
+            set: { if !$0 { removalError = nil } }
+        )) {
+            Button("OK", role: .cancel) { removalError = nil }
+        } message: {
+            Text(removalError ?? "")
+        }
+    }
+
+    private func removeFromCatalogue(_ stock: Stock) {
+        let request = NSFetchRequest<Holding>(entityName: "Holding")
+        request.fetchLimit = 1
+        request.predicate = NSPredicate(
+            format: "stock == %@ AND quantity > 0",
+            stock
+        )
+
+        do {
+            guard try context.count(for: request) == 0 else {
+                removalError = "You cannot remove this investment while it is held in a portfolio. Sell the holding first."
+                return
+            }
+
+            // Archive rather than physically deleting: trade and dividend
+            // history may still refer to this Stock record.
+            stock.isActive = false
+            stock.isWatchlisted = false
+            try context.save()
+        } catch {
+            context.rollback()
+            removalError = error.localizedDescription
         }
     }
 
