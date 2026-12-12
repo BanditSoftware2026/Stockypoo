@@ -189,6 +189,19 @@ struct PortfolioDetailView: View {
         return totalReturnGBP / startingCapitalGBP * 100
     }
 
+    private func portfolioHoldingDidChange(_ notification: Notification) -> Bool {
+        let changedObjects = (
+            notification.userInfo?[NSInsertedObjectsKey] as? Set<NSManagedObject> ?? []
+        )
+        .union(notification.userInfo?[NSUpdatedObjectsKey] as? Set<NSManagedObject> ?? [])
+        .union(notification.userInfo?[NSDeletedObjectsKey] as? Set<NSManagedObject> ?? [])
+
+        return changedObjects.contains { object in
+            guard let holding = object as? Holding else { return false }
+            return holding.portfolio?.objectID == portfolio.objectID
+        }
+    }
+
     private func refreshMarketValuation() {
         do {
             let valuationDate = Date()
@@ -272,6 +285,20 @@ struct PortfolioDetailView: View {
         }
         .background(Color(.systemGroupedBackground))
         .onAppear(perform: refreshMarketValuation)
+        .onReceive(
+            NotificationCenter.default.publisher(
+                for: .NSManagedObjectContextObjectsDidChange,
+                object: context
+            )
+        ) { notification in
+            guard portfolioHoldingDidChange(notification) else { return }
+
+            // Let the purchase/sale operation finish its current context
+            // updates before recalculating the portfolio valuation.
+            DispatchQueue.main.async {
+                refreshMarketValuation()
+            }
+        }
         .navigationTitle(portfolio.name ?? "Portfolio")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
