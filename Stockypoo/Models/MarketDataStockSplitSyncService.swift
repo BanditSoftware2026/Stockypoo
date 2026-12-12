@@ -86,9 +86,7 @@ struct MarketDataStockSplitSyncService {
         }
 
         return try await context.perform {
-            guard MarketDataSyncInFlightRegistry.isCurrent(token, for: key) else {
-                throw MarketDataSyncError.syncInvalidated
-            }
+            try MarketDataSyncInFlightRegistry.performIfCurrent(token, for: key) {
             guard let storedStock = try context.existingObject(with: stockObjectID) as? Stock else {
                 throw MarketDataSyncError.missingStockIdentity
             }
@@ -135,6 +133,7 @@ struct MarketDataStockSplitSyncService {
                 coveredFromDate: bounds?.from ?? setup.1 ?? requestedStartDate,
                 coveredThroughDate: bounds?.through ?? setup.2 ?? min(requestedEndDate, fetchedAt)
             )
+            }
         }
     }
 }
