@@ -66,6 +66,9 @@ struct MarketDataSyncService {
 
         let stockObjectID = stock.objectID
         let providerIdentifier = provider.identifier
+        let syncKey = "\(stock.objectID.uriRepresentation().absoluteString)|\(providerIdentifier)"
+        let syncToken = try MarketDataSyncInFlightRegistry.acquire(key: syncKey)
+        defer { MarketDataSyncInFlightRegistry.release(syncToken, for: syncKey) }
 
         // Read Core Data objects on their context queue, then carry only value
         // types across the provider's asynchronous network requests.
@@ -121,7 +124,11 @@ struct MarketDataSyncService {
 
         // Import only after every provider request succeeds. A failed later
         // request therefore cannot leave a partially imported historical range.
+        guard MarketDataSyncInFlightRegistry.isCurrent(syncToken, for: syncKey) else {
+            throw MarketDataSyncError.syncInvalidated
+        }
         return try await context.perform {
+            try MarketDataSyncInFlightRegistry.performIfCurrent(syncToken, for: syncKey) {
             guard let storedStock = try context.existingObject(with: stockObjectID) as? Stock else {
                 throw MarketDataSyncError.missingStockIdentity
             }
@@ -177,6 +184,7 @@ struct MarketDataSyncService {
                 coveredFromDate: coveredFrom,
                 coveredThroughDate: coveredThrough
             )
+            }
         }
     }
 
@@ -455,6 +463,19 @@ enum MarketDataSyncInFlightRegistry {
         defer { lock.unlock() }
         guard active[key] == token else { return }
         active.removeValue(forKey: key)
+    }
+
+    static func performIfCurrent<T>(
+        _ token: UUID,
+        for key: String,
+        operation: () throws -> T
+    ) throws -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        guard active[key] == token else {
+            throw MarketDataSyncError.syncInvalidated
+        }
+        return try operation()
     }
 
     /// Call immediately before resetting/replacing the persistent store.
