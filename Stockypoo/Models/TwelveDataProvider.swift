@@ -350,6 +350,11 @@ struct TwelveDataProvider: MarketDataProvider {
             throw TwelveDataError.invalidResponse
         }
 
+        // Decode Twelve Data's error body before handling HTTP status codes.
+        // This preserves the provider's explanation for unavailable symbols
+        // and exchange/data combinations instead of showing only "HTTP 404".
+        let apiError = try? JSONDecoder().decode(APIErrorResponse.self, from: data)
+
         if httpResponse.statusCode == 401 || httpResponse.statusCode == 403 {
             throw TwelveDataError.invalidAPIKey
         }
@@ -360,13 +365,13 @@ struct TwelveDataProvider: MarketDataProvider {
 
         guard (200...299).contains(httpResponse.statusCode) else {
             throw TwelveDataError.provider(
-                message: "Twelve Data returned HTTP \(httpResponse.statusCode).",
-                code: httpResponse.statusCode
+                message: apiError?.message
+                    ?? "Twelve Data returned HTTP \\(httpResponse.statusCode).",
+                code: apiError?.code ?? httpResponse.statusCode
             )
         }
 
-        if let apiError = try? JSONDecoder().decode(APIErrorResponse.self, from: data),
-           apiError.status == "error" {
+        if let apiError, apiError.status == "error" {
             let code = apiError.code
             if code == 401 || code == 403 {
                 throw TwelveDataError.invalidAPIKey
