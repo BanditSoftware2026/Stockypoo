@@ -25,7 +25,7 @@ enum AlphaVantageError: LocalizedError {
 
 /// Alpha Vantage supplies corporate-action data. Twelve Data remains the
 /// primary provider for daily prices and foreign-exchange rates.
-struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider {
+struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, MarketDataFullHistoryCorporateActionsProvider {
     let identifier = "alpha-vantage"
 
     private let apiKey: String
