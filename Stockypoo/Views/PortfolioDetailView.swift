@@ -16,6 +16,7 @@ struct PortfolioDetailView: View {
     @State private var showingError = false
     @State private var errorMessage = ""
     @State private var showingEditPortfolio = false
+    @State private var showingBuyInvestment = false
     @State private var showingArchiveConfirmation = false
     @State private var marketValuation: PortfolioMarketValuation?
     @State private var marketValuationErrorMessage: String?
@@ -276,6 +277,14 @@ struct PortfolioDetailView: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
+                    showingBuyInvestment = true
+                } label: {
+                    Label("Buy", systemImage: "plus.circle")
+                }
+                .disabled(portfolio.isArchived)
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button {
                     showingEditPortfolio = true
                 } label: {
                     Label("Edit", systemImage: "pencil")
@@ -316,6 +325,13 @@ struct PortfolioDetailView: View {
                 }
                 .accessibilityLabel("Portfolio actions")
             }
+        }
+        .sheet(isPresented: $showingBuyInvestment) {
+            NavigationView {
+                BuyInvestmentView(portfolio: portfolio)
+                    .environment(\.managedObjectContext, context)
+            }
+            .navigationViewStyle(.stack)
         }
         .sheet(isPresented: $showingEditPortfolio) {
             NavigationView {
