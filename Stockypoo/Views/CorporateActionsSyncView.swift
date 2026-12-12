@@ -110,10 +110,20 @@ struct CorporateActionsSyncView: View {
     }
 
     private func dateRange() -> (Date, Date) {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let start = calendar.startOfDay(for: startDate)
-        let end = calendar.startOfDay(for: Date())
+        var utcCalendar = Calendar(identifier: .gregorian)
+        utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        let startComponents = Calendar.current.dateComponents(
+            [.year, .month, .day],
+            from: startDate
+        )
+        let endComponents = Calendar.current.dateComponents(
+            [.year, .month, .day],
+            from: Date()
+        )
+
+        let start = utcCalendar.date(from: startComponents) ?? startDate
+        let end = utcCalendar.date(from: endComponents) ?? Date()
         return (start, end)
     }
 
