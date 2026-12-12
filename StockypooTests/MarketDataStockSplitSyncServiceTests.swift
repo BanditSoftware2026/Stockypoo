@@ -54,8 +54,16 @@ final class MarketDataStockSplitSyncServiceTests: XCTestCase {
             in: context
         )
 
-        XCTAssertEqual(second.requestedRangeCount, 0)
-        XCTAssertTrue(provider.requestedRanges.isEmpty)
+        XCTAssertEqual(second.requestedRangeCount, 1)
+        XCTAssertEqual(provider.requestedRanges.count, 1)
+        XCTAssertEqual(
+            provider.requestedRanges[0].start,
+            utcDate(year: 2024, month: 12, day: 2)
+        )
+        XCTAssertEqual(
+            provider.requestedRanges[0].end,
+            utcDate(year: 2025, month: 1, day: 1)
+        )
     }
 
     private func utcDate(year: Int, month: Int, day: Int) -> Date {
