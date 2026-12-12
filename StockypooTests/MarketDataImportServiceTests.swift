@@ -166,6 +166,43 @@ final class MarketDataImportServiceTests: XCTestCase {
         )
     }
 
+    func testStockSplitImportRemovesCancelledEventsWithinRefreshedRanges() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let splitDate = utcDate(year: 2026, month: 12, day: 8)
+        let range = MarketDataDateRange(
+            start: utcDate(year: 2026, month: 12, day: 1),
+            end: utcDate(year: 2026, month: 12, day: 31)
+        )
+
+        _ = try MarketDataImportService().importStockSplitEvents(
+            [
+                MarketDataStockSplitEvent(
+                    effectiveDate: splitDate,
+                    numerator: Decimal(4),
+                    denominator: Decimal(1)
+                )
+            ],
+            for: stock,
+            sourceIdentifier: "test-provider",
+            in: context
+        )
+        try context.save()
+
+        let result = try MarketDataImportService().importStockSplitEvents(
+            [],
+            for: stock,
+            sourceIdentifier: "test-provider",
+            in: context,
+            replacingRanges: [range]
+        )
+
+        XCTAssertEqual(result.deletedCount, 1)
+        let request = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
+        XCTAssertEqual(try context.fetch(request).count, 0)
+    }
+
     func testDividendImportRemovesCancelledAndMovedEventsWithinRefreshedRanges() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
