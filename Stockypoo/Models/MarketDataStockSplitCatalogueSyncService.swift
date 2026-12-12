@@ -1,0 +1,114 @@
+import Foundation
+import CoreData
+
+struct MarketDataStockSplitCatalogueSyncItemResult {
+    let stockID: UUID
+    let symbol: String
+    let companyName: String
+    let syncSummary: MarketDataStockSplitSyncSummary?
+    let failureMessage: String?
+
+    var succeeded: Bool { syncSummary != nil }
+}
+
+struct MarketDataStockSplitCatalogueSyncSummary {
+    let results: [MarketDataStockSplitCatalogueSyncItemResult]
+
+    var totalCount: Int { results.count }
+    var succeededCount: Int { results.filter { $0.succeeded }.count }
+    var failedCount: Int { results.filter { !$0.succeeded }.count }
+    var importedCount: Int {
+        results.reduce(0) {
+            $0 + ($1.syncSummary?.imported.totalCount ?? 0)
+        }
+    }
+}
+
+/// Synchronises split history for each active catalogue investment.
+struct MarketDataStockSplitCatalogueSyncService {
+    private let stockSyncService: MarketDataStockSplitSyncService
+
+    init(stockSyncService: MarketDataStockSplitSyncService = MarketDataStockSplitSyncService()) {
+        self.stockSyncService = stockSyncService
+    }
+
+    func synchroniseActiveStocks(
+        from startDate: Date,
+        through endDate: Date,
+        using provider: MarketDataStockSplitProvider,
+        in context: NSManagedObjectContext,
+        fetchedAt: Date = Date(),
+        progress: ((Int, Int, String) -> Void)? = nil
+    ) async throws -> MarketDataStockSplitCatalogueSyncSummary {
+        guard startDate <= endDate else {
+            throw MarketDataSyncError.invalidDateRange
+        }
+
+        let stocks = try await context.perform {
+            let request: NSFetchRequest<Stock> = Stock.fetchRequest()
+            request.predicate = NSPredicate(format: "%K == YES", #keyPath(Stock.isActive))
+            request.sortDescriptors = [
+                NSSortDescriptor(keyPath: \\Stock.symbol, ascending: true)
+            ]
+
+            return try context.fetch(request).compactMap { stock -> SplitStockSnapshot? in
+                guard let id = stock.id else { return nil }
+                return SplitStockSnapshot(
+                    objectID: stock.objectID,
+                    id: id,
+                    symbol: stock.symbol ?? "",
+                    companyName: stock.companyName ?? stock.symbol ?? "Unknown stock"
+                )
+            }
+        }
+
+        var results: [MarketDataStockSplitCatalogueSyncItemResult] = []
+        for (index, snapshot) in stocks.enumerated() {
+            try Task.checkCancellation()
+            do {
+                let stock = try await context.perform {
+                    try context.existingObject(with: snapshot.objectID) as? Stock
+                }
+                guard let stock else {
+                    throw MarketDataSyncError.missingStockIdentity
+                }
+
+                let summary = try await stockSyncService.synchronise(
+                    stock: stock,
+                    from: startDate,
+                    through: endDate,
+                    using: provider,
+                    in: context,
+                    fetchedAt: fetchedAt
+                )
+                results.append(MarketDataStockSplitCatalogueSyncItemResult(
+                    stockID: snapshot.id,
+                    symbol: snapshot.symbol,
+                    companyName: snapshot.companyName,
+                    syncSummary: summary,
+                    failureMessage: nil
+                ))
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                results.append(MarketDataStockSplitCatalogueSyncItemResult(
+                    stockID: snapshot.id,
+                    symbol: snapshot.symbol,
+                    companyName: snapshot.companyName,
+                    syncSummary: nil,
+                    failureMessage: error.localizedDescription
+                ))
+            }
+            progress?(index + 1, stocks.count, snapshot.symbol)
+        }
+
+        return MarketDataStockSplitCatalogueSyncSummary(results: results)
+    }
+}
+
+private struct SplitStockSnapshot {
+    let objectID: NSManagedObjectID
+    let id: UUID
+    let symbol: String
+    let companyName: String
+}
