@@ -16,6 +16,9 @@ enum MarketDataImportError: Error, LocalizedError {
     case nonPositiveDividendAmount(date: Date)
     case missingDividendCurrency
     case invalidDividendEventType
+    case splitDateNotNormalized(Date)
+    case duplicateStockSplit(Date)
+    case invalidStockSplitRatio(Date)
 
     var errorDescription: String? {
         switch self {
@@ -45,6 +48,12 @@ enum MarketDataImportError: Error, LocalizedError {
             return "The dividend currency code is missing."
         case .invalidDividendEventType:
             return "The dividend event type is missing."
+        case .splitDateNotNormalized(let date):
+            return "The stock split effective date is not normalized to midnight UTC: \\(date)."
+        case .duplicateStockSplit(let date):
+            return "The import contains more than one stock split for \\(date)."
+        case .invalidStockSplitRatio(let date):
+            return "The stock split ratio must contain positive numerator and denominator values for \\(date)."
         }
     }
 }
@@ -238,6 +247,75 @@ struct MarketDataImportService {
             insertedCount: insertedCount,
             updatedCount: updatedCount
         )
+    }
+
+    /// Validates and upserts stock split events by stock and effective date.
+    func importStockSplitEvents(
+        _ events: [MarketDataStockSplitEvent],
+        for stock: Stock,
+        sourceIdentifier: String,
+        in context: NSManagedObjectContext
+    ) throws -> MarketDataImportSummary {
+        let source = sourceIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !source.isEmpty else {
+            throw MarketDataImportError.missingSourceIdentifier
+        }
+
+        var seenDates = Set<Date>()
+        for event in events {
+            guard isMidnightUTC(event.effectiveDate) else {
+                throw MarketDataImportError.splitDateNotNormalized(event.effectiveDate)
+            }
+            guard seenDates.insert(event.effectiveDate).inserted else {
+                throw MarketDataImportError.duplicateStockSplit(event.effectiveDate)
+            }
+            guard event.numerator > .zero, event.denominator > .zero else {
+                throw MarketDataImportError.invalidStockSplitRatio(event.effectiveDate)
+            }
+        }
+
+        guard let earliestDate = events.map(\\.effectiveDate).min(),
+              let latestDate = events.map(\\.effectiveDate).max() else {
+            return MarketDataImportSummary(insertedCount: 0, updatedCount: 0)
+        }
+
+        let request = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
+        request.predicate = NSPredicate(
+            format: "stock == %@ AND effectiveDate >= %@ AND effectiveDate <= %@",
+            stock,
+            earliestDate as NSDate,
+            latestDate as NSDate
+        )
+        let existing = try context.fetch(request)
+        var byDate: [Date: StockSplitEvent] = [:]
+        for event in existing {
+            if let date = event.effectiveDate {
+                byDate[date] = event
+            }
+        }
+
+        var inserted = 0
+        var updated = 0
+        for split in events.sorted(by: { $0.effectiveDate < $1.effectiveDate }) {
+            let stored: StockSplitEvent
+            if let existing = byDate[split.effectiveDate] {
+                stored = existing
+                updated += 1
+            } else {
+                stored = StockSplitEvent(context: context)
+                stored.id = UUID()
+                stored.stock = stock
+                stored.effectiveDate = split.effectiveDate
+                inserted += 1
+                byDate[split.effectiveDate] = stored
+            }
+
+            stored.numerator = NSDecimalNumber(decimal: split.numerator)
+            stored.denominator = NSDecimalNumber(decimal: split.denominator)
+            stored.sourceIdentifier = source
+        }
+
+        return MarketDataImportSummary(insertedCount: inserted, updatedCount: updated)
     }
 
     private func validateDividendEvents(
