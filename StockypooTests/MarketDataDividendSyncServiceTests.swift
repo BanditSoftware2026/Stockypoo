@@ -228,6 +228,54 @@ final class MarketDataDividendSyncServiceTests: XCTestCase {
         XCTAssertEqual(bounds?.through, today)
     }
 
+    func testLegacyFutureCoverageIsClampedAndFutureRangeIsRefetched() {
+        let today = utcDate(year: 2026, month: 12, day: 31)
+        let ranges = MarketDataSyncCoveragePlanner.ranges(
+            requestedStartDate: utcDate(year: 2026, month: 1, day: 1),
+            requestedEndDate: utcDate(year: 2027, month: 3, day: 1),
+            coveredFromDate: utcDate(year: 2026, month: 1, day: 1),
+            coveredThroughDate: utcDate(year: 2027, month: 3, day: 1),
+            asOf: today,
+            correctionLookbackDays: 30
+        )
+
+        XCTAssertEqual(ranges, [
+            MarketDataDateRange(
+                start: utcDate(year: 2026, month: 12, day: 1),
+                end: today
+            ),
+            MarketDataDateRange(
+                start: utcDate(year: 2027, month: 1, day: 1),
+                end: utcDate(year: 2027, month: 3, day: 1)
+            )
+        ])
+
+        let bounds = MarketDataSyncCoveragePlanner.coveredBounds(
+            requestedStartDate: utcDate(year: 2026, month: 1, day: 1),
+            requestedEndDate: utcDate(year: 2027, month: 3, day: 1),
+            existingFrom: utcDate(year: 2026, month: 1, day: 1),
+            existingThrough: utcDate(year: 2027, month: 3, day: 1),
+            asOf: today
+        )
+        XCTAssertEqual(bounds?.through, today)
+    }
+
+    func testSyncRegistryRejectsOverlapAndInvalidatesInFlightWork() throws {
+        let key = "registry-test-\(UUID().uuidString)"
+        let firstToken = try MarketDataSyncInFlightRegistry.acquire(key: key)
+
+        XCTAssertThrowsError(try MarketDataSyncInFlightRegistry.acquire(key: key))
+        XCTAssertTrue(MarketDataSyncInFlightRegistry.isCurrent(firstToken, for: key))
+
+        MarketDataSyncInFlightRegistry.invalidateAll()
+        XCTAssertFalse(MarketDataSyncInFlightRegistry.isCurrent(firstToken, for: key))
+
+        let secondToken = try MarketDataSyncInFlightRegistry.acquire(key: key)
+        MarketDataSyncInFlightRegistry.release(firstToken, for: key)
+        XCTAssertTrue(MarketDataSyncInFlightRegistry.isCurrent(secondToken, for: key))
+        MarketDataSyncInFlightRegistry.release(secondToken, for: key)
+    }
+
     private func makeStock(in context: NSManagedObjectContext) -> Stock {
         Stock(
             context: context,
