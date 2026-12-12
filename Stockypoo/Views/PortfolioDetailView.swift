@@ -272,6 +272,7 @@ struct PortfolioDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 portfolioHeader
+                portfolioValueSection
                 summarySection
                 performanceSection
                 performanceHistorySection
@@ -449,6 +450,73 @@ struct PortfolioDetailView: View {
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
+    private var portfolioValueSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("TOTAL PORTFOLIO VALUE")
+                .font(.caption)
+                .fontWeight(.semibold)
+                .foregroundColor(.secondary)
+                .tracking(0.8)
+
+            if let currentPortfolioMarketValueGBP {
+                Text(currentPortfolioMarketValueGBP, format: .currency(code: "GBP"))
+                    .font(.system(size: 36, weight: .bold, design: .rounded))
+                    .minimumScaleFactor(0.7)
+                    .lineLimit(1)
+                    .contentTransition(.numericText())
+
+                if let totalReturnGBP, let totalReturnPercentage {
+                    HStack(spacing: 6) {
+                        Image(systemName: totalReturnGBP >= .zero ? "arrow.up.right" : "arrow.down.right")
+                        Text("\(totalReturnGBP.formatted(.currency(code: "GBP"))) (\(totalReturnPercentage.formatted(.number.precision(.fractionLength(2))))%)")
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundColor(totalReturnGBP >= .zero ? .green : .red)
+                } else {
+                    Text("Compared with starting capital of \(startingCapitalGBP.formatted(.currency(code: "GBP")))")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            } else {
+                Text("Incomplete valuation")
+                    .font(.title2.weight(.semibold))
+                Text("Some investments do not yet have a usable market price or exchange rate.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Divider()
+
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Available cash")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Text(portfolio.availableCashGBP, format: .currency(code: "GBP"))
+                        .font(.subheadline.weight(.semibold))
+                }
+
+                Spacer()
+
+                VStack(alignment: .trailing, spacing: 3) {
+                    Text("Investments")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Text(
+                        marketValuation?.totalMarketValueGBP ?? .zero,
+                        format: .currency(code: "GBP")
+                    )
+                    .font(.subheadline.weight(.semibold))
+                }
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+    }
+
     private var summarySection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Portfolio summary")
@@ -487,7 +555,7 @@ struct PortfolioDetailView: View {
                 )
             }
 
-            Text("Invested cost is the recorded cost basis of your holdings. Market value and performance will appear when market prices are available.")
+            Text("Invested cost is the recorded cost basis of your holdings. Portfolio value includes available cash and the current market value of your investments.")
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -557,18 +625,6 @@ struct PortfolioDetailView: View {
                     title: "Unrealised gain / loss",
                     value: marketValuation.totalUnrealisedGainLossGBP.formatted(.currency(code: "GBP"))
                 )
-
-                if let currentPortfolioMarketValueGBP {
-                    InformationRow(
-                        title: "Current portfolio value",
-                        value: currentPortfolioMarketValueGBP.formatted(.currency(code: "GBP"))
-                    )
-                } else {
-                    InformationRow(
-                        title: "Current portfolio value",
-                        value: "Incomplete valuation"
-                    )
-                }
 
                 if let totalReturnGBP, let totalReturnPercentage {
                     InformationRow(
