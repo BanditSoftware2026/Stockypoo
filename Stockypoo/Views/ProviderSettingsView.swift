@@ -171,6 +171,18 @@ struct ProviderSettingsView: View {
             }
 
             Section {
+                NavigationLink {
+                    CorporateActionsSyncView()
+                } label: {
+                    Label("Sync Dividends & Splits", systemImage: "arrow.triangle.2.circlepath")
+                }
+            } header: {
+                Text("Corporate actions")
+            } footer: {
+                Text("Synchronise dividend and stock split history for your active catalogue investments.")
+            }
+
+            Section {
                 SecureField("API key", text: $apiKey)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
