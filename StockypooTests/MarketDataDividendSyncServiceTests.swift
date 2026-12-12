@@ -80,7 +80,7 @@ final class MarketDataDividendSyncServiceTests: XCTestCase {
         XCTAssertEqual(states.count, 2)
     }
 
-    func testAlreadyCoveredDividendRangeDoesNotDownloadAgain() async throws {
+    func testAlreadyCoveredDividendRangeRefreshesItsRecentCorrectionWindow() async throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
         let stock = makeStock(in: context)
@@ -105,8 +105,16 @@ final class MarketDataDividendSyncServiceTests: XCTestCase {
             in: context
         )
 
-        XCTAssertTrue(provider.requestedRanges.isEmpty)
-        XCTAssertEqual(result.requestedRangeCount, 0)
+        XCTAssertEqual(result.requestedRangeCount, 1)
+        XCTAssertEqual(provider.requestedRanges.count, 1)
+        XCTAssertEqual(
+            provider.requestedRanges[0].start,
+            utcDate(year: 2026, month: 8, day: 2)
+        )
+        XCTAssertEqual(
+            provider.requestedRanges[0].end,
+            utcDate(year: 2026, month: 9, day: 1)
+        )
     }
 
     func testCoveragePlannerFillsRequestedRangeBeforeExistingCoverage() {
