@@ -294,10 +294,13 @@ enum MarketDataSyncCoveragePlanner {
 
         let today = calendar.startOfDay(for: asOf)
         let historicalEnd = min(requestedEndDate, today)
+        let safeCoveredFrom = coveredFromDate.flatMap { $0 <= today ? $0 : nil }
+        let safeCoveredThrough = coveredThroughDate.map { min($0, today) }
         var ranges: [MarketDataDateRange] = []
 
         if requestedStartDate <= historicalEnd {
-            guard let coveredFromDate, let coveredThroughDate else {
+            guard let coveredFromDate = safeCoveredFrom,
+                  let coveredThroughDate = safeCoveredThrough else {
                 ranges.append(MarketDataDateRange(
                     start: requestedStartDate,
                     end: historicalEnd
@@ -367,11 +370,14 @@ enum MarketDataSyncCoveragePlanner {
     ) -> (from: Date, through: Date)? {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let historicalEnd = min(requestedEndDate, calendar.startOfDay(for: asOf))
+        let today = calendar.startOfDay(for: asOf)
+        let historicalEnd = min(requestedEndDate, today)
         guard requestedStartDate <= historicalEnd else { return nil }
+        let safeExistingFrom = existingFrom.flatMap { $0 <= today ? $0 : nil }
+        let safeExistingThrough = existingThrough.map { min($0, today) }
         return (
-            min(existingFrom ?? requestedStartDate, requestedStartDate),
-            max(existingThrough ?? historicalEnd, historicalEnd)
+            min(safeExistingFrom ?? requestedStartDate, requestedStartDate),
+            max(safeExistingThrough ?? historicalEnd, historicalEnd)
         )
     }
 
