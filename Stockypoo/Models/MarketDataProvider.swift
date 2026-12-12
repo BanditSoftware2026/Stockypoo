@@ -82,22 +82,14 @@ protocol MarketDataProvider {
         through endDate: Date
     ) async throws -> [MarketDataDividendEvent]
 
-    /// Fetch stock splits for an inclusive effective-date range.
+}
+
+protocol MarketDataStockSplitProvider {
+    var identifier: String { get }
+
     func fetchStockSplits(
         for instrument: MarketDataInstrument,
         from startDate: Date,
         through endDate: Date
     ) async throws -> [MarketDataStockSplitEvent]
-}
-
-extension MarketDataProvider {
-    /// Existing price/dividend providers remain source-compatible when they
-    /// do not supply corporate-action split data.
-    func fetchStockSplits(
-        for instrument: MarketDataInstrument,
-        from startDate: Date,
-        through endDate: Date
-    ) async throws -> [MarketDataStockSplitEvent] {
-        []
-    }
 }
