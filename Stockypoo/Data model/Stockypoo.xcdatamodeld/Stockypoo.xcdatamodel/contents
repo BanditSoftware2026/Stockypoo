@@ -67,6 +67,7 @@
         <relationship name="dailyPriceBars" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="DailyPriceBar" inverseName="stock" inverseEntity="DailyPriceBar"/>
         <relationship name="marketDividendEvents" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="MarketDividendEvent" inverseName="stock" inverseEntity="MarketDividendEvent"/>
         <relationship name="marketDataSyncStates" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="MarketDataSyncState" inverseName="stock" inverseEntity="MarketDataSyncState"/>
+        <relationship name="stockSplitEvents" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="StockSplitEvent" inverseName="stock" inverseEntity="StockSplitEvent"/>
     </entity>
     <entity name="DailyPriceBar" representedClassName="DailyPriceBar" syncable="YES" codeGenerationType="class">
         <attribute name="adjustedClosePrice" optional="YES" attributeType="Decimal"/>
@@ -92,6 +93,14 @@
         <attribute name="recordDate" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="sourceIdentifier" attributeType="String"/>
         <relationship name="stock" maxCount="1" deletionRule="Nullify" destinationEntity="Stock" inverseName="marketDividendEvents" inverseEntity="Stock"/>
+    </entity>
+    <entity name="StockSplitEvent" representedClassName="StockSplitEvent" syncable="YES" codeGenerationType="class">
+        <attribute name="denominator" attributeType="Decimal" defaultValueString="1"/>
+        <attribute name="effectiveDate" attributeType="Date" usesScalarValueType="NO"/>
+        <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
+        <attribute name="numerator" attributeType="Decimal" defaultValueString="1"/>
+        <attribute name="sourceIdentifier" attributeType="String"/>
+        <relationship name="stock" maxCount="1" deletionRule="Nullify" destinationEntity="Stock" inverseName="stockSplitEvents" inverseEntity="Stock"/>
     </entity>
     <entity name="ExchangeRate" representedClassName="ExchangeRate" syncable="YES" codeGenerationType="class">
         <attribute name="baseCurrencyCode" attributeType="String"/>
