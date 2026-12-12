@@ -47,6 +47,7 @@ struct TwelveDataInstrument: Identifiable, Equatable {
     let country: String
     let currencyCode: String
     let instrumentType: String
+    let minimumPlan: String?
 
     var id: String { "\(micCode):\(symbol)" }
 
@@ -70,6 +71,7 @@ struct TwelveDataInstrument: Identifiable, Equatable {
     var isSupportedByStockypoo: Bool {
         countryCode != nil && stockExchange != nil
     }
+
 }
 
 /// First provider adapter. It translates Twelve Data responses into
@@ -108,11 +110,18 @@ struct TwelveDataProvider: MarketDataProvider {
             return []
         }
 
+        let usage: APIUsageResponse = try await request(
+            path: "api_usage",
+            queryItems: []
+        )
+        let accountPlan = usage.planCategory ?? "basic"
+
         let response: SymbolSearchResponse = try await request(
             path: "symbol_search",
             queryItems: [
                 URLQueryItem(name: "symbol", value: cleanedQuery),
-                URLQueryItem(name: "outputsize", value: "120")
+                URLQueryItem(name: "outputsize", value: "120"),
+                URLQueryItem(name: "show_plan", value: "true")
             ]
         )
 
@@ -166,7 +175,8 @@ struct TwelveDataProvider: MarketDataProvider {
                 micCode: micCode,
                 country: country,
                 currencyCode: currency.uppercased(),
-                instrumentType: item.instrumentType ?? "Common Stock"
+                instrumentType: item.instrumentType ?? "Common Stock",
+                minimumPlan: item.access?.plan
             )
         }
 
@@ -174,7 +184,15 @@ struct TwelveDataProvider: MarketDataProvider {
             throw TwelveDataError.unusableSearchResults(results.count)
         }
 
-        return instruments
+        // Only show instruments supported by Stockypoo and accessible on
+        // the connected account's subscription. Twelve Data's catalogue can
+        // include symbols whose price data requires a higher plan.
+        let availableInstruments = instruments.filter {
+            $0.isSupportedByStockypoo &&
+            Self.planRank(for: $0.minimumPlan ?? "basic") <= Self.planRank(for: accountPlan)
+        }
+
+        return availableInstruments
     }
 
     func fetchDailyPrices(
@@ -456,12 +474,31 @@ struct TwelveDataProvider: MarketDataProvider {
             return .alternativeInvestmentMarket
         case "XNYS":
             return .newYorkStockExchange
-        case "XNAS":
+        case "XNAS", "XNGS", "XNMS", "XNCM":
             return .nasdaq
         case "XASE":
             return .nyseAmerican
         default:
             return nil
+        }
+    }
+
+    fileprivate static func planRank(for plan: String) -> Int {
+        switch plan.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "basic", "free":
+            return 0
+        case "grow":
+            return 1
+        case "pro":
+            return 2
+        case "ultra":
+            return 3
+        case "venture":
+            return 4
+        case "enterprise", "enterprise+":
+            return 5
+        default:
+            return Int.max
         }
     }
 
@@ -487,6 +524,7 @@ struct TwelveDataProvider: MarketDataProvider {
         let country: String?
         let currency: String?
         let instrumentType: String?
+        let access: SymbolAccess?
 
         enum CodingKeys: String, CodingKey {
             case symbol
@@ -498,6 +536,7 @@ struct TwelveDataProvider: MarketDataProvider {
             case currency
             case instrumentType = "instrument_type"
             case type
+            case access
         }
 
         init(from decoder: Decoder) throws {
@@ -511,6 +550,17 @@ struct TwelveDataProvider: MarketDataProvider {
             currency = try container.decodeIfPresent(String.self, forKey: .currency)
             instrumentType = try container.decodeIfPresent(String.self, forKey: .instrumentType)
                 ?? container.decodeIfPresent(String.self, forKey: .type)
+            access = try container.decodeIfPresent(SymbolAccess.self, forKey: .access)
+        }
+    }
+
+    private struct SymbolAccess: Decodable {
+        let plan: String?
+        let planBusiness: String?
+
+        enum CodingKeys: String, CodingKey {
+            case plan
+            case planBusiness = "plan_business"
         }
     }
 
@@ -523,10 +573,12 @@ struct TwelveDataProvider: MarketDataProvider {
     private struct APIUsageResponse: Decodable {
         let currentUsage: Int?
         let planLimit: Int?
+        let planCategory: String?
 
         enum CodingKeys: String, CodingKey {
             case currentUsage = "current_usage"
             case planLimit = "plan_limit"
+            case planCategory = "plan_category"
         }
     }
 
