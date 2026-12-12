@@ -204,7 +204,14 @@ struct TwelveDataProvider: MarketDataProvider {
             return []
         }
 
-        let micCode = try Self.micCode(for: instrument.exchangeCode)
+        // Preserve the exact MIC returned by Twelve Data at catalogue
+        // selection time (for example XNGS rather than the broader XNAS).
+        // The canonical Stockypoo exchange remains provider-neutral, but the
+        // provider request must use the exact listing identifier.
+        let micCode = try Self.providerMICCode(
+            providerInstrumentID: instrument.providerInstrumentID,
+            exchangeCode: instrument.exchangeCode
+        )
         let formatter = Self.dateFormatter
         let ranges = Self.requestDateRanges(from: startDate, through: endDate)
 
@@ -417,6 +424,23 @@ struct TwelveDataProvider: MarketDataProvider {
     private static func decimal(_ value: String?) -> Decimal? {
         guard let value else { return nil }
         return Decimal(string: value, locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    /// Uses the exact Twelve Data MIC stored when the instrument was selected.
+    /// Falls back to Stockypoo's canonical exchange mapping for older records.
+    private static func providerMICCode(
+        providerInstrumentID: String,
+        exchangeCode: String
+    ) throws -> String {
+        let parts = providerInstrumentID.split(separator: ":", maxSplits: 1)
+        if parts.count == 2 {
+            let storedMIC = String(parts[0]).uppercased()
+            let storedSymbol = String(parts[1])
+            if !storedMIC.isEmpty && !storedSymbol.isEmpty {
+                return storedMIC
+            }
+        }
+        return try micCode(for: exchangeCode)
     }
 
     /// Converts Stockypoo's canonical exchange identifier into Twelve Data's MIC.
