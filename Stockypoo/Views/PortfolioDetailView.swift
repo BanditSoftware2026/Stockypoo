@@ -326,7 +326,10 @@ struct PortfolioDetailView: View {
                 .accessibilityLabel("Portfolio actions")
             }
         }
-        .sheet(isPresented: $showingBuyInvestment) {
+        .sheet(
+            isPresented: $showingBuyInvestment,
+            onDismiss: refreshMarketValuation
+        ) {
             NavigationView {
                 BuyInvestmentView(portfolio: portfolio)
                     .environment(\.managedObjectContext, context)
