@@ -161,7 +161,7 @@ struct CorporateActionsSyncView: View {
                 try await context.perform {
                     if context.hasChanges { try context.save() }
                 }
-                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.importedCount) events imported or refreshed."
+                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.importedCount) events imported or refreshed; \(summary.deletedCount) removed."
                 dividendProgress = "Finished"
                 if summary.failedCount > 0 {
                     errorMessage = summary.results.compactMap {
@@ -171,6 +171,7 @@ struct CorporateActionsSyncView: View {
                     showingError = true
                 }
             } catch {
+                await context.perform { context.rollback() }
                 errorMessage = error.localizedDescription
                 showingError = true
                 dividendProgress = "Failed"
@@ -204,7 +205,7 @@ struct CorporateActionsSyncView: View {
                 try await context.perform {
                     if context.hasChanges { try context.save() }
                 }
-                splitResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.importedCount) split events imported or refreshed."
+                splitResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.importedCount) split events imported or refreshed; \(summary.deletedCount) removed."
                 splitProgress = "Finished"
                 if summary.failedCount > 0 {
                     errorMessage = summary.results.compactMap {
@@ -214,6 +215,7 @@ struct CorporateActionsSyncView: View {
                     showingError = true
                 }
             } catch {
+                await context.perform { context.rollback() }
                 errorMessage = error.localizedDescription
                 showingError = true
                 splitProgress = "Failed"
