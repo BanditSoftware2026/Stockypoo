@@ -1,0 +1,224 @@
+import SwiftUI
+import CoreData
+
+struct CorporateActionsSyncView: View {
+    @Environment(\.managedObjectContext) private var context
+    @State private var startDate = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2000, month: 1, day: 1)) ?? Date()
+    @State private var isSyncingDividends = false
+    @State private var isSyncingSplits = false
+    @State private var dividendProgress = "Not started"
+    @State private var splitProgress = "Not started"
+    @State private var dividendResult: String?
+    @State private var splitResult: String?
+    @State private var currentDividendStock = ""
+    @State private var currentSplitStock = ""
+    @State private var errorMessage: String?
+    @State private var showingError = false
+
+    private var isSyncing: Bool { isSyncingDividends || isSyncingSplits }
+
+    var body: some View {
+        Form {
+            Section {
+                DatePicker("History from", selection: $startDate, displayedComponents: .date)
+                Text("Stockypoo will synchronise events from this date through today. Previously covered date ranges are skipped, with a correction lookback for newer data.")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+            } header: {
+                Text("History range")
+            }
+
+            Section {
+                Button(action: synchroniseDividends) {
+                    HStack {
+                        if isSyncingDividends { ProgressView() }
+                        Label(isSyncingDividends ? "Syncing dividends…" : "Sync Dividends", systemImage: "calendar.badge dollar")
+                    }
+                }
+                .disabled(isSyncing)
+
+                if isSyncingDividends {
+                    ProgressView(value: dividendProgressValue)
+                    Text(currentDividendStock.isEmpty ? dividendProgress : "Dividends: \(currentDividendStock) (\(dividendProgress))")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                } else {
+                    Text(dividendResult ?? dividendProgress)
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                }
+            } header: {
+                Text("Dividend history")
+            } footer: {
+                Text("Uses your saved Alpha Vantage account and the existing dividend-event cache.")
+            }
+
+            Section {
+                Button(action: synchroniseSplits) {
+                    HStack {
+                        if isSyncingSplits { ProgressView() }
+                        Label(isSyncingSplits ? "Syncing stock splits…" : "Sync Stock Splits", systemImage: "arrow.left.arrow.right")
+                    }
+                }
+                .disabled(isSyncing)
+
+                if isSyncingSplits {
+                    ProgressView(value: splitProgressValue)
+                    Text(currentSplitStock.isEmpty ? splitProgress : "Splits: \(currentSplitStock) (\(splitProgress))")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                } else {
+                    Text(splitResult ?? splitProgress)
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                }
+            } header: {
+                Text("Stock split history")
+            } footer: {
+                Text("Split events are stored separately and cached independently from prices and dividends.")
+            }
+
+            Section {
+                Text("Each operation runs independently. A failure during dividend synchronisation does not prevent you from running stock-split synchronisation, and vice versa.")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+            }
+        }
+        .navigationTitle("Corporate Actions")
+        .navigationBarTitleDisplayMode(.inline)
+        .alert("Unable to synchronise", isPresented: $showingError) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(errorMessage ?? "An unexpected error occurred.")
+        }
+    }
+
+    private var dividendProgressValue: Double {
+        progressFraction(from: dividendProgress)
+    }
+
+    private var splitProgressValue: Double {
+        progressFraction(from: splitProgress)
+    }
+
+    private func progressFraction(from text: String) -> Double {
+        let parts = text.split(separator: "/")
+        guard parts.count == 2,
+              let completed = Double(parts[0]),
+              let total = Double(parts[1]), total > 0 else { return 0 }
+        return completed / total
+    }
+
+    private func dateRange() -> (Date, Date) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let start = calendar.startOfDay(for: startDate)
+        let end = calendar.startOfDay(for: Date())
+        return (start, end)
+    }
+
+    private func provider() throws -> AlphaVantageProvider {
+        guard let key = try MarketDataCredentialStore.credential(for: .alphaVantage),
+              !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw CorporateActionsSyncError.missingAPIKey
+        }
+        return AlphaVantageProvider(apiKey: key)
+    }
+
+    private func synchroniseDividends() {
+        guard !isSyncing else { return }
+        isSyncingDividends = true
+        dividendResult = nil
+        dividendProgress = "Preparing…"
+        currentDividendStock = ""
+
+        Task {
+            defer { isSyncingDividends = false }
+            do {
+                let alphaVantage = try provider()
+                let (start, end) = dateRange()
+                let summary = try await MarketDataDividendCatalogueSyncService().synchroniseActiveStocks(
+                    from: start,
+                    through: end,
+                    using: alphaVantage,
+                    in: context
+                ) { completed, total, symbol in
+                    DispatchQueue.main.async {
+                        dividendProgress = "\(completed)/\(total)"
+                        currentDividendStock = symbol
+                    }
+                }
+                try await context.perform {
+                    if context.hasChanges { try context.save() }
+                }
+                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.importedCount) events imported or refreshed."
+                dividendProgress = "Finished"
+                if summary.failedCount > 0 {
+                    errorMessage = summary.results.compactMap {
+                        guard let message = $0.failureMessage else { return nil }
+                        return "\($0.symbol): \(message)"
+                    }.joined(separator: "\n")
+                    showingError = true
+                }
+            } catch {
+                errorMessage = error.localizedDescription
+                showingError = true
+                dividendProgress = "Failed"
+            }
+        }
+    }
+
+    private func synchroniseSplits() {
+        guard !isSyncing else { return }
+        isSyncingSplits = true
+        splitResult = nil
+        splitProgress = "Preparing…"
+        currentSplitStock = ""
+
+        Task {
+            defer { isSyncingSplits = false }
+            do {
+                let alphaVantage = try provider()
+                let (start, end) = dateRange()
+                let summary = try await MarketDataStockSplitCatalogueSyncService().synchroniseActiveStocks(
+                    from: start,
+                    through: end,
+                    using: alphaVantage,
+                    in: context
+                ) { completed, total, symbol in
+                    DispatchQueue.main.async {
+                        splitProgress = "\(completed)/\(total)"
+                        currentSplitStock = symbol
+                    }
+                }
+                try await context.perform {
+                    if context.hasChanges { try context.save() }
+                }
+                splitResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.importedCount) split events imported or refreshed."
+                splitProgress = "Finished"
+                if summary.failedCount > 0 {
+                    errorMessage = summary.results.compactMap {
+                        guard let message = $0.failureMessage else { return nil }
+                        return "\($0.symbol): \(message)"
+                    }.joined(separator: "\n")
+                    showingError = true
+                }
+            } catch {
+                errorMessage = error.localizedDescription
+                showingError = true
+                splitProgress = "Failed"
+            }
+        }
+    }
+}
+
+private enum CorporateActionsSyncError: LocalizedError {
+    case missingAPIKey
+
+    var errorDescription: String? {
+        switch self {
+        case .missingAPIKey:
+            return "Save and test your Alpha Vantage API key in Provider Settings before synchronising corporate actions."
+        }
+    }
+}
