@@ -210,6 +210,19 @@ struct MarketDataImportService {
         } else {
             existingEvents = []
         }
+        var staleEvents: [MarketDividendEvent] = []
+        for range in replacingRanges {
+            let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+            request.predicate = NSPredicate(
+                format: "stock == %@ AND sourceIdentifier == %@ AND exDate >= %@ AND exDate <= %@",
+                stock,
+                source,
+                range.start as NSDate,
+                range.end as NSDate
+            )
+            staleEvents.append(contentsOf: try context.fetch(request))
+        }
+
         var eventsByKey: [DividendEventKey: MarketDividendEvent] = [:]
 
         for event in existingEvents {
@@ -261,27 +274,16 @@ struct MarketDataImportService {
             )
         })
         var deletedCount = 0
-
-        for range in replacingRanges {
-            let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
-            request.predicate = NSPredicate(
-                format: "stock == %@ AND sourceIdentifier == %@ AND exDate >= %@ AND exDate <= %@",
-                stock,
-                source,
-                range.start as NSDate,
-                range.end as NSDate
+        for stored in staleEvents {
+            guard let exDate = stored.exDate else { continue }
+            let key = DividendEventKey(
+                exDate: exDate,
+                eventTypeRawValue: stored.eventTypeRawValue ?? "cash",
+                currencyCode: (stored.currencyCode ?? "").uppercased()
             )
-            for stored in try context.fetch(request) {
-                guard let exDate = stored.exDate else { continue }
-                let key = DividendEventKey(
-                    exDate: exDate,
-                    eventTypeRawValue: stored.eventTypeRawValue ?? "cash",
-                    currencyCode: (stored.currencyCode ?? "").uppercased()
-                )
-                if !incomingKeys.contains(key) {
-                    context.delete(stored)
-                    deletedCount += 1
-                }
+            if !incomingKeys.contains(key) {
+                context.delete(stored)
+                deletedCount += 1
             }
         }
 
@@ -334,6 +336,19 @@ struct MarketDataImportService {
         } else {
             existing = []
         }
+        var staleEvents: [StockSplitEvent] = []
+        for range in replacingRanges {
+            let request = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
+            request.predicate = NSPredicate(
+                format: "stock == %@ AND sourceIdentifier == %@ AND effectiveDate >= %@ AND effectiveDate <= %@",
+                stock,
+                source,
+                range.start as NSDate,
+                range.end as NSDate
+            )
+            staleEvents.append(contentsOf: try context.fetch(request))
+        }
+
         var byDate: [Date: StockSplitEvent] = [:]
         for event in existing {
             if let date = event.effectiveDate {
@@ -364,21 +379,11 @@ struct MarketDataImportService {
 
         let incomingDates = Set(events.map(\.effectiveDate))
         var deleted = 0
-        for range in replacingRanges {
-            let request = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
-            request.predicate = NSPredicate(
-                format: "stock == %@ AND sourceIdentifier == %@ AND effectiveDate >= %@ AND effectiveDate <= %@",
-                stock,
-                source,
-                range.start as NSDate,
-                range.end as NSDate
-            )
-            for stored in try context.fetch(request) {
-                guard let date = stored.effectiveDate else { continue }
-                if !incomingDates.contains(date) {
-                    context.delete(stored)
-                    deleted += 1
-                }
+        for stored in staleEvents {
+            guard let date = stored.effectiveDate else { continue }
+            if !incomingDates.contains(date) {
+                context.delete(stored)
+                deleted += 1
             }
         }
 
