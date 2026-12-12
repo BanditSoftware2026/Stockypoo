@@ -274,8 +274,8 @@ struct MarketDataImportService {
             }
         }
 
-        guard let earliestDate = events.map(\\.effectiveDate).min(),
-              let latestDate = events.map(\\.effectiveDate).max() else {
+        guard let earliestDate = events.map(\.effectiveDate).min(),
+              let latestDate = events.map(\.effectiveDate).max() else {
             return MarketDataImportSummary(insertedCount: 0, updatedCount: 0)
         }
 
