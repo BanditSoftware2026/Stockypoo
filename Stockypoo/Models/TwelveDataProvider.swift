@@ -360,8 +360,8 @@ struct TwelveDataProvider: MarketDataProvider {
             ]
         )
 
-        guard let rate = Decimal(string: response.rate, locale: Locale(identifier: "en_US_POSIX")),
-              rate > .zero else {
+        let rate = Decimal(response.rate)
+        guard rate > .zero else {
             throw TwelveDataError.invalidResponse
         }
         return rate
@@ -618,18 +618,9 @@ struct TwelveDataProvider: MarketDataProvider {
     }
 
     private struct ExchangeRateResponse: Decodable {
-        let rate: String
-
-        init(from decoder: Decoder) throws {
-            let container = try decoder.singleValueContainer()
-            if let stringValue = try? container.decode(String.self) {
-                rate = stringValue
-            } else if let doubleValue = try? container.decode(Double.self) {
-                rate = String(doubleValue)
-            } else {
-                throw TwelveDataError.invalidResponse
-            }
-        }
+        let symbol: String
+        let rate: Double
+        let timestamp: Int64
     }
 
     private struct APIErrorResponse: Decodable {
