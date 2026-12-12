@@ -35,7 +35,7 @@ struct MarketDataDividendSyncService {
 
         let stockObjectID = stock.objectID
         let coverageIdentifier = provider.identifier + ":dividends"
-        let key = "\(stock.objectID.uriRepresentation().absoluteString)|\(coverageIdentifier)"
+        let key = stock.objectID.uriRepresentation().absoluteString
         let token = try MarketDataSyncInFlightRegistry.acquire(key: key)
         defer { MarketDataSyncInFlightRegistry.release(token, for: key) }
 
