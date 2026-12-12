@@ -49,7 +49,7 @@ struct TwelveDataInstrument: Identifiable, Equatable {
     }
 
     var stockExchange: StockExchange? {
-        StockExchange(providerMIC: micCode)
+        TwelveDataProvider.stockExchange(forMIC: micCode)
     }
 
     var assetType: AssetType {
@@ -288,20 +288,39 @@ struct TwelveDataProvider: MarketDataProvider {
         return Decimal(string: value, locale: Locale(identifier: "en_US_POSIX"))
     }
 
+    /// Converts Stockypoo's canonical exchange identifier into Twelve Data's MIC.
     private static func micCode(for exchangeCode: String) throws -> String {
         switch exchangeCode.uppercased() {
-        case "LSE", "XLON":
+        case StockExchange.londonStockExchange.rawValue.uppercased():
             return "XLON"
-        case "AIM", "AIMX":
+        case StockExchange.alternativeInvestmentMarket.rawValue.uppercased():
             return "AIMX"
-        case "NYSE", "XNYS":
+        case StockExchange.newYorkStockExchange.rawValue.uppercased():
             return "XNYS"
-        case "NASDAQ", "XNAS":
+        case StockExchange.nasdaq.rawValue.uppercased():
             return "XNAS"
-        case "NYSE AMERICAN", "NYSE AMERICAN LLC", "XASE":
+        case StockExchange.nyseAmerican.rawValue.uppercased():
             return "XASE"
         default:
             throw TwelveDataError.unsupportedExchange(exchangeCode)
+        }
+    }
+
+    /// Converts a MIC returned by Twelve Data into Stockypoo's canonical exchange.
+    static func stockExchange(forMIC micCode: String) -> StockExchange? {
+        switch micCode.uppercased() {
+        case "XLON":
+            return .londonStockExchange
+        case "AIMX":
+            return .alternativeInvestmentMarket
+        case "XNYS":
+            return .newYorkStockExchange
+        case "XNAS":
+            return .nasdaq
+        case "XASE":
+            return .nyseAmerican
+        default:
+            return nil
         }
     }
 
