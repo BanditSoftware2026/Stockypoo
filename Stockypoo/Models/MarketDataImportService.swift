@@ -49,11 +49,11 @@ enum MarketDataImportError: Error, LocalizedError {
         case .invalidDividendEventType:
             return "The dividend event type is missing."
         case .splitDateNotNormalized(let date):
-            return "The stock split effective date is not normalized to midnight UTC: \\(date)."
+            return "The stock split effective date is not normalized to midnight UTC: \(date)."
         case .duplicateStockSplit(let date):
-            return "The import contains more than one stock split for \\(date)."
+            return "The import contains more than one stock split for \(date)."
         case .invalidStockSplitRatio(let date):
-            return "The stock split ratio must contain positive numerator and denominator values for \\(date)."
+            return "The stock split ratio must contain positive numerator and denominator values for \(date)."
         }
     }
 }
