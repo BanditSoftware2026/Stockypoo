@@ -5,6 +5,7 @@ enum AlphaVantageError: LocalizedError {
     case rateLimitExceeded
     case provider(message: String)
     case invalidResponse
+    case invalidResponseDetails(String)
     case unsupportedOperation(String)
 
     var errorDescription: String? {
@@ -17,6 +18,8 @@ enum AlphaVantageError: LocalizedError {
             return message
         case .invalidResponse:
             return "Alpha Vantage returned a response Stockypoo could not understand."
+        case .invalidResponseDetails(let details):
+            return "Alpha Vantage response could not be read: \(details)"
         case .unsupportedOperation(let operation):
             return "Alpha Vantage does not provide \(operation) through this adapter."
         }
@@ -145,9 +148,14 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
         let (data, response) = try await session.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse,
-              (200...299).contains(httpResponse.statusCode) else {
-            throw AlphaVantageError.invalidResponse
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw AlphaVantageError.invalidResponseDetails("The server response was not an HTTP response.")
+        }
+        guard (200...299).contains(httpResponse.statusCode) else {
+            let body = Self.responsePreview(data)
+            throw AlphaVantageError.invalidResponseDetails(
+                "HTTP \(httpResponse.statusCode). \(body)"
+            )
         }
 
         let decoder = JSONDecoder()
@@ -170,7 +178,10 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
         do {
             return try decoder.decode(Response.self, from: data)
         } catch {
-            throw AlphaVantageError.invalidResponse
+            let preview = Self.responsePreview(data)
+            throw AlphaVantageError.invalidResponseDetails(
+                "JSON decoding failed: \(error.localizedDescription). Response: \(preview)"
+            )
         }
     }
 
@@ -186,6 +197,12 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
         default:
             return baseSymbol
         }
+    }
+
+    private static func responsePreview(_ data: Data) -> String {
+        let text = String(data: data, encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? "<non-text response>"
+        return String(text.prefix(600))
     }
 
     private static func decimal(_ value: String) -> Decimal? {
