@@ -4,6 +4,8 @@ import CoreData
 enum MarketDataSyncError: Error, LocalizedError {
     case invalidDateRange
     case missingStockIdentity
+    case syncAlreadyInProgress
+    case syncInvalidated
 
     var errorDescription: String? {
         switch self {
@@ -11,6 +13,10 @@ enum MarketDataSyncError: Error, LocalizedError {
             return "The requested market-data start date must be on or before the end date."
         case .missingStockIdentity:
             return "The stock is missing information required by the market-data provider."
+        case .syncAlreadyInProgress:
+            return "A synchronisation for this investment and data type is already running."
+        case .syncInvalidated:
+            return "This synchronisation was invalidated because the market-data store was reset."
         }
     }
 }
@@ -267,4 +273,202 @@ private struct CoverageSnapshot {
 private struct DateRange {
     let start: Date
     let end: Date
+}
+
+
+/// Inclusive UTC date range requested from a market-data provider.
+struct MarketDataDateRange: Equatable {
+    let start: Date
+    let end: Date
+}
+
+/// Plans missing historical ranges, a rolling correction window, and an
+/// always-refreshed future range. Future dates are deliberately never treated
+/// as permanently covered because providers can announce events later.
+enum MarketDataSyncCoveragePlanner {
+
+    static func ranges(
+        requestedStartDate: Date,
+        requestedEndDate: Date,
+        coveredFromDate: Date?,
+        coveredThroughDate: Date?,
+        asOf: Date = Date(),
+        correctionLookbackDays: Int
+    ) -> [MarketDataDateRange] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        let today = calendar.startOfDay(for: asOf)
+        let historicalEnd = min(requestedEndDate, today)
+        var ranges: [MarketDataDateRange] = []
+
+        if requestedStartDate <= historicalEnd {
+            guard let coveredFromDate, let coveredThroughDate else {
+                ranges.append(MarketDataDateRange(
+                    start: requestedStartDate,
+                    end: historicalEnd
+                ))
+                return appendFutureRange(
+                    to: ranges,
+                    requestedStartDate: requestedStartDate,
+                    requestedEndDate: requestedEndDate,
+                    today: today,
+                    calendar: calendar
+                )
+            }
+
+            if requestedStartDate < coveredFromDate {
+                ranges.append(MarketDataDateRange(
+                    start: requestedStartDate,
+                    end: min(historicalEnd, coveredFromDate)
+                ))
+            }
+
+            if historicalEnd > coveredThroughDate {
+                let overlapStart = calendar.date(
+                    byAdding: .day,
+                    value: -max(0, correctionLookbackDays),
+                    to: coveredThroughDate
+                ) ?? coveredThroughDate
+                ranges.append(MarketDataDateRange(
+                    start: max(requestedStartDate, overlapStart),
+                    end: historicalEnd
+                ))
+            }
+
+            // Refresh recent history even when the requested range is already
+            // covered, so provider corrections are not missed.
+            let correctionStart = calendar.date(
+                byAdding: .day,
+                value: -max(0, correctionLookbackDays),
+                to: today
+            ) ?? today
+            let start = max(requestedStartDate, correctionStart)
+            if start <= historicalEnd {
+                ranges.append(MarketDataDateRange(start: start, end: historicalEnd))
+            }
+        }
+
+        return appendFutureRange(
+            to: merge(ranges, calendar: calendar),
+            requestedStartDate: requestedStartDate,
+            requestedEndDate: requestedEndDate,
+            today: today,
+            calendar: calendar
+        )
+    }
+
+    static func coveredBounds(
+        requestedStartDate: Date,
+        requestedEndDate: Date,
+        existingFrom: Date?,
+        existingThrough: Date?,
+        asOf: Date = Date()
+    ) -> (from: Date, through: Date)? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let historicalEnd = min(requestedEndDate, calendar.startOfDay(for: asOf))
+        guard requestedStartDate <= historicalEnd else { return nil }
+        return (
+            min(existingFrom ?? requestedStartDate, requestedStartDate),
+            max(existingThrough ?? historicalEnd, historicalEnd)
+        )
+    }
+
+    private static func appendFutureRange(
+        to historicalRanges: [MarketDataDateRange],
+        requestedStartDate: Date,
+        requestedEndDate: Date,
+        today: Date,
+        calendar: Calendar
+    ) -> [MarketDataDateRange] {
+        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) else {
+            return historicalRanges
+        }
+        let futureStart = max(requestedStartDate, tomorrow)
+        guard futureStart <= requestedEndDate else { return historicalRanges }
+        return historicalRanges + [MarketDataDateRange(
+            start: futureStart,
+            end: requestedEndDate
+        )]
+    }
+
+    private static func merge(
+        _ ranges: [MarketDataDateRange],
+        calendar: Calendar
+    ) -> [MarketDataDateRange] {
+        let sorted = ranges.sorted { $0.start < $1.start }
+        guard var current = sorted.first else { return [] }
+        var result: [MarketDataDateRange] = []
+
+        for next in sorted.dropFirst() {
+            let nextDay = calendar.date(byAdding: .day, value: 1, to: current.end) ?? current.end
+            if next.start <= nextDay {
+                current = MarketDataDateRange(
+                    start: current.start,
+                    end: max(current.end, next.end)
+                )
+            } else {
+                result.append(current)
+                current = next
+            }
+        }
+        result.append(current)
+        return result
+    }
+}
+
+/// Shared fetch helper keeps dividend, split and price coverage lookups aligned.
+extension NSManagedObjectContext {
+    func marketDataSyncState(
+        for stock: Stock,
+        providerIdentifier: String
+    ) throws -> MarketDataSyncState? {
+        let request = NSFetchRequest<MarketDataSyncState>(entityName: "MarketDataSyncState")
+        request.predicate = NSPredicate(
+            format: "stock == %@ AND providerIdentifier == %@",
+            stock,
+            providerIdentifier
+        )
+        request.fetchLimit = 1
+        return try fetch(request).first
+    }
+}
+
+/// A synchronous lease prevents overlapping async sync operations for the same
+/// stock/data stream. The token also lets a store reset invalidate in-flight work.
+enum MarketDataSyncInFlightRegistry {
+    private static let lock = NSLock()
+    private static var active: [String: UUID] = [:]
+
+    static func acquire(key: String) throws -> UUID {
+        lock.lock()
+        defer { lock.unlock() }
+        guard active[key] == nil else {
+            throw MarketDataSyncError.syncAlreadyInProgress
+        }
+        let token = UUID()
+        active[key] = token
+        return token
+    }
+
+    static func isCurrent(_ token: UUID, for key: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return active[key] == token
+    }
+
+    static func release(_ token: UUID, for key: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard active[key] == token else { return }
+        active.removeValue(forKey: key)
+    }
+
+    /// Call immediately before resetting/replacing the persistent store.
+    static func invalidateAll() {
+        lock.lock()
+        defer { lock.unlock() }
+        active.removeAll()
+    }
 }
