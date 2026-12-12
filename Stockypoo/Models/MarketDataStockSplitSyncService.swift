@@ -71,8 +71,17 @@ struct MarketDataStockSplitSyncService {
             correctionLookbackDays: correctionLookbackDays
         )
 
+        let providerRanges: [MarketDataDateRange]
+        if provider is MarketDataFullHistoryCorporateActionsProvider,
+           let firstDate = ranges.map(\.start).min(),
+           let lastDate = ranges.map(\.end).max() {
+            providerRanges = [MarketDataDateRange(start: firstDate, end: lastDate)]
+        } else {
+            providerRanges = ranges
+        }
+
         var downloaded: [MarketDataStockSplitEvent] = []
-        for range in ranges {
+        for range in providerRanges {
             try Task.checkCancellation()
             downloaded.append(contentsOf: try await provider.fetchStockSplits(
                 for: setup.0,
@@ -129,7 +138,7 @@ struct MarketDataStockSplitSyncService {
             }
 
             return MarketDataStockSplitSyncSummary(
-                requestedRangeCount: ranges.count,
+                requestedRangeCount: providerRanges.count,
                 imported: imported,
                 coveredFromDate: bounds?.from ?? setup.1 ?? requestedStartDate,
                 coveredThroughDate: bounds?.through ?? setup.2 ?? min(requestedEndDate, fetchedAt)
