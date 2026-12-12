@@ -92,9 +92,7 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider {
     ) async throws -> [MarketDataStockSplitEvent] {
         let response: SplitResponse = try await request(
             function: "SPLITS",
-            parameters: [URLQueryItem(name: "symbol", value: instrument.providerInstrumentID.isEmpty
-                ? instrument.symbol
-                : instrument.providerInstrumentID)]
+            parameters: [URLQueryItem(name: "symbol", value: Self.alphaVantageSymbol(for: instrument))]
         )
 
         let formatter = Self.dateFormatter
