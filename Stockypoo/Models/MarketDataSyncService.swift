@@ -133,6 +133,10 @@ struct MarketDataSyncService {
                 throw MarketDataSyncError.missingStockIdentity
             }
 
+            let state = try context.marketDataSyncState(
+                for: storedStock,
+                providerIdentifier: providerIdentifier
+            )
             var importSummary = MarketDataImportSummary(
                 insertedCount: 0,
                 updatedCount: 0
@@ -148,10 +152,6 @@ struct MarketDataSyncService {
                 )
             }
 
-            let state = try context.marketDataSyncState(
-                for: storedStock,
-                providerIdentifier: providerIdentifier
-            )
             let coveredFrom = min(
                 state?.coveredFromDate ?? requestedStartDate,
                 requestedStartDate
