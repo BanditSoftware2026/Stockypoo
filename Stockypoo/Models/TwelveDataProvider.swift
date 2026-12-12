@@ -338,6 +338,35 @@ struct TwelveDataProvider: MarketDataProvider {
         return ranges
     }
 
+    /// Fetches the historical FX rate for the requested date.
+    /// The returned rate follows Stockypoo's convention:
+    /// 1 unit of the source currency = rate units of the target currency.
+    func fetchExchangeRate(
+        from baseCurrencyCode: String,
+        to quoteCurrencyCode: String,
+        on date: Date
+    ) async throws -> Decimal {
+        let formatter = Self.dateFormatter
+        let response: ExchangeRateResponse = try await request(
+            path: "exchange_rate",
+            queryItems: [
+                URLQueryItem(
+                    name: "symbol",
+                    value: "\(baseCurrencyCode.uppercased())/\(quoteCurrencyCode.uppercased())"
+                ),
+                URLQueryItem(name: "date", value: formatter.string(from: date)),
+                URLQueryItem(name: "dp", value: "6"),
+                URLQueryItem(name: "timezone", value: "UTC")
+            ]
+        )
+
+        guard let rate = Decimal(string: response.rate, locale: Locale(identifier: "en_US_POSIX")),
+              rate > .zero else {
+            throw TwelveDataError.invalidResponse
+        }
+        return rate
+    }
+
     func fetchDividendEvents(
         for instrument: MarketDataInstrument,
         from startDate: Date,
@@ -585,6 +614,21 @@ struct TwelveDataProvider: MarketDataProvider {
         enum CodingKeys: String, CodingKey {
             case plan
             case planBusiness = "plan_business"
+        }
+    }
+
+    private struct ExchangeRateResponse: Decodable {
+        let rate: String
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            if let stringValue = try? container.decode(String.self) {
+                rate = stringValue
+            } else if let doubleValue = try? container.decode(Double.self) {
+                rate = String(doubleValue)
+            } else {
+                throw TwelveDataError.invalidResponse
+            }
         }
     }
 
