@@ -59,9 +59,7 @@ struct AlphaVantageProvider: MarketDataProvider {
     ) async throws -> [MarketDataDividendEvent] {
         let response: DividendResponse = try await request(
             function: "DIVIDENDS",
-            parameters: [URLQueryItem(name: "symbol", value: instrument.providerInstrumentID.isEmpty
-                ? instrument.symbol
-                : instrument.providerInstrumentID)]
+            parameters: [URLQueryItem(name: "symbol", value: Self.alphaVantageSymbol(for: instrument))]
         )
 
         let formatter = Self.dateFormatter
@@ -175,6 +173,20 @@ struct AlphaVantageProvider: MarketDataProvider {
             return try decoder.decode(Response.self, from: data)
         } catch {
             throw AlphaVantageError.invalidResponse
+        }
+    }
+
+    private static func alphaVantageSymbol(for instrument: MarketDataInstrument) -> String {
+        let storedParts = instrument.providerInstrumentID.split(separator: ":", maxSplits: 1)
+        let baseSymbol = storedParts.count == 2
+            ? String(storedParts[1])
+            : instrument.symbol
+
+        switch instrument.exchangeCode.uppercased() {
+        case "LSE", "AIM":
+            return baseSymbol.hasSuffix(".LON") ? baseSymbol : baseSymbol + ".LON"
+        default:
+            return baseSymbol
         }
     }
 
