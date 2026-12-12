@@ -343,11 +343,12 @@ enum MarketDataSyncCoveragePlanner {
 
             // Refresh recent history even when the requested range is already
             // covered, so provider corrections are not missed.
+            let correctionAnchor = min(requestedEndDate, today)
             let correctionStart = calendar.date(
                 byAdding: .day,
                 value: -max(0, correctionLookbackDays),
-                to: today
-            ) ?? today
+                to: correctionAnchor
+            ) ?? correctionAnchor
             let start = max(requestedStartDate, correctionStart)
             if start <= historicalEnd {
                 ranges.append(MarketDataDateRange(start: start, end: historicalEnd))
