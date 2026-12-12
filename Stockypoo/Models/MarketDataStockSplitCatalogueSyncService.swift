@@ -22,6 +22,9 @@ struct MarketDataStockSplitCatalogueSyncSummary {
             $0 + ($1.syncSummary?.imported.totalCount ?? 0)
         }
     }
+    var deletedCount: Int {
+        results.reduce(0) { $0 + ($1.syncSummary?.imported.deletedCount ?? 0) }
+    }
 }
 
 /// Synchronises split history for each active catalogue investment.
