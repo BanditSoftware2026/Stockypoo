@@ -44,6 +44,18 @@ struct MarketDataDividendEvent {
     let eventTypeRawValue: String
 }
 
+/// A normalized stock split. The ratio describes new shares received for
+/// each old share: 4:1 is represented as numerator 4, denominator 1.
+struct MarketDataStockSplitEvent {
+    let effectiveDate: Date
+    let numerator: Decimal
+    let denominator: Decimal
+
+    var ratio: Decimal {
+        numerator / denominator
+    }
+}
+
 /// The common interface implemented by each market-data supplier.
 ///
 /// Implementations are responsible for translating the supplier's response
@@ -69,4 +81,23 @@ protocol MarketDataProvider {
         from startDate: Date,
         through endDate: Date
     ) async throws -> [MarketDataDividendEvent]
+
+    /// Fetch stock splits for an inclusive effective-date range.
+    func fetchStockSplits(
+        for instrument: MarketDataInstrument,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataStockSplitEvent]
+}
+
+extension MarketDataProvider {
+    /// Existing price/dividend providers remain source-compatible when they
+    /// do not supply corporate-action split data.
+    func fetchStockSplits(
+        for instrument: MarketDataInstrument,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataStockSplitEvent] {
+        []
+    }
 }
