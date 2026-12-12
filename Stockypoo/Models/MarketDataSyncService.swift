@@ -66,7 +66,7 @@ struct MarketDataSyncService {
 
         let stockObjectID = stock.objectID
         let providerIdentifier = provider.identifier
-        let syncKey = "\(stock.objectID.uriRepresentation().absoluteString)|\(providerIdentifier)"
+        let syncKey = stock.objectID.uriRepresentation().absoluteString
         let syncToken = try MarketDataSyncInFlightRegistry.acquire(key: syncKey)
         defer { MarketDataSyncInFlightRegistry.release(syncToken, for: syncKey) }
 
