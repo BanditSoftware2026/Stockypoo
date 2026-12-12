@@ -166,6 +166,47 @@ final class MarketDataImportServiceTests: XCTestCase {
         )
     }
 
+    func testDividendImportRemovesCancelledAndMovedEventsWithinRefreshedRanges() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let service = MarketDataImportService()
+        let oldDate = utcDate(year: 2026, month: 12, day: 8)
+        let cancelledDate = utcDate(year: 2026, month: 12, day: 20)
+        let movedDate = utcDate(year: 2026, month: 12, day: 9)
+        let range = MarketDataDateRange(
+            start: utcDate(year: 2026, month: 12, day: 1),
+            end: utcDate(year: 2026, month: 12, day: 31)
+        )
+
+        _ = try service.importDividendEvents(
+            [
+                dividendEvent(exDate: oldDate, amount: "0.42"),
+                dividendEvent(exDate: cancelledDate, amount: "0.30")
+            ],
+            for: stock,
+            sourceIdentifier: "test-provider",
+            in: context
+        )
+        try context.save()
+
+        let result = try service.importDividendEvents(
+            [dividendEvent(exDate: movedDate, amount: "0.42")],
+            for: stock,
+            sourceIdentifier: "test-provider",
+            in: context,
+            replacingRanges: [range]
+        )
+
+        XCTAssertEqual(result.insertedCount, 1)
+        XCTAssertEqual(result.deletedCount, 2)
+
+        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let saved = try context.fetch(request)
+        XCTAssertEqual(saved.count, 1)
+        XCTAssertEqual(saved.first?.exDate, movedDate)
+    }
+
     func testDividendImportRejectsCurrencyMismatch() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
