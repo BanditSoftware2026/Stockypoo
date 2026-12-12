@@ -91,6 +91,10 @@ struct MarketDataDividendSyncService {
                 throw MarketDataSyncError.missingStockIdentity
             }
 
+            let state = try context.marketDataSyncState(
+                for: storedStock,
+                providerIdentifier: coverageIdentifier
+            )
             let imported = try importer.importDividendEvents(
                 downloadedEvents,
                 for: storedStock,
@@ -108,10 +112,7 @@ struct MarketDataDividendSyncService {
             )
 
             if let bounds {
-                if let state = try context.marketDataSyncState(
-                    for: storedStock,
-                    providerIdentifier: coverageIdentifier
-                ) {
+                if let state {
                     state.coveredFromDate = bounds.from
                     state.coveredThroughDate = bounds.through
                     state.lastSyncedAt = fetchedAt
