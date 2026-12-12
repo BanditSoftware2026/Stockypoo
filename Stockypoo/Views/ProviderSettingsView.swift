@@ -3,6 +3,7 @@ import Security
 
 enum MarketDataProviderOption: String, CaseIterable, Identifiable {
     case twelveData
+    case alphaVantage
 
     var id: String { rawValue }
 
@@ -10,6 +11,8 @@ enum MarketDataProviderOption: String, CaseIterable, Identifiable {
         switch self {
         case .twelveData:
             return "Twelve Data"
+        case .alphaVantage:
+            return "Alpha Vantage"
         }
     }
 
@@ -17,13 +20,17 @@ enum MarketDataProviderOption: String, CaseIterable, Identifiable {
         switch self {
         case .twelveData:
             return URL(string: "https://twelvedata.com")!
+        case .alphaVantage:
+            return URL(string: "https://www.alphavantage.co/support/#api-key")!
         }
     }
 
     var summary: String {
         switch self {
         case .twelveData:
-            return "Daily and historical market prices. Dividend and exchange-rate support will follow."
+            return "Daily and historical market prices, plus exchange rates."
+        case .alphaVantage:
+            return "Historical and declared dividends, plus historical stock splits."
         }
     }
 }
@@ -134,6 +141,12 @@ struct ProviderSettingsView: View {
     var body: some View {
         Form {
             Section {
+                Picker("Provider", selection: $selectedProvider) {
+                    ForEach(MarketDataProviderOption.allCases) { provider in
+                        Text(provider.displayName).tag(provider)
+                    }
+                }
+
                 HStack(spacing: 12) {
                     Image(systemName: "chart.xyaxis.line")
                         .font(.title2)
@@ -191,7 +204,7 @@ struct ProviderSettingsView: View {
             } header: {
                 Text("Account connection")
             } footer: {
-                Text("Your API key is stored in Apple's Keychain on this device. It is not saved in Stockypoo's Core Data database or synchronised through iCloud. Test Connection checks that Twelve Data accepts your key.")
+                Text("Your API key is stored in Apple's Keychain on this device. It is not saved in Stockypoo's Core Data database or synchronised through iCloud. Test Connection checks that the selected provider accepts your key.")
             }
 
             if let statusMessage {
@@ -212,6 +225,11 @@ struct ProviderSettingsView: View {
             }
         }
         .onAppear(perform: loadCredential)
+        .onChange(of: selectedProvider) { _ in
+            apiKey = ""
+            statusMessage = nil
+            loadCredential()
+        }
         .alert("Provider credential error", isPresented: $showingError) {
             Button("OK", role: .cancel) { }
         } message: {
@@ -251,7 +269,13 @@ struct ProviderSettingsView: View {
 
         Task {
             do {
-                let message = try await TwelveDataProvider(apiKey: key).testConnection()
+                let message: String
+                switch selectedProvider {
+                case .twelveData:
+                    message = try await TwelveDataProvider(apiKey: key).testConnection()
+                case .alphaVantage:
+                    message = try await AlphaVantageProvider(apiKey: key).testConnection()
+                }
                 statusMessage = message
             } catch {
                 statusMessage = error.localizedDescription
