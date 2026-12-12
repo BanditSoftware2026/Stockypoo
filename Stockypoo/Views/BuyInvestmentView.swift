@@ -135,17 +135,22 @@ struct BuyInvestmentView: View {
     }
 
     private var portfolioSection: some View {
-        Section("Portfolio") {
+        Section {
+
             LabeledContent("Name", value: portfolio.name ?? "Portfolio")
             LabeledContent(
                 "Available cash",
                 value: portfolio.availableCashGBP.formatted(.currency(code: "GBP"))
             )
+        
+        } header: {
+            Text("Portfolio")
         }
     }
 
     private var investmentSection: some View {
-        Section("Investment") {
+        Section {
+
             if stocks.isEmpty {
                 Text("There are no investments in your Stock Catalogue yet.")
                     .foregroundColor(.secondary)
@@ -158,11 +163,15 @@ struct BuyInvestmentView: View {
                     }
                 }
             }
+        
+        } header: {
+            Text("Investment")
         }
     }
 
     private var priceSection: some View {
-        Section("Market price") {
+        Section {
+
             if isLoadingPrice {
                 HStack {
                     ProgressView()
@@ -204,20 +213,28 @@ struct BuyInvestmentView: View {
             } else if selectedStock != nil {
                 LabeledContent("Currency conversion", value: "1.000000 (GBP)")
             }
+        
+        } header: {
+            Text("Market price")
         } footer: {
             Text("Stockypoo uses the latest available daily closing price, not a live intraday quote.")
         }
     }
 
     private var quantitySection: some View {
-        Section("Quantity") {
+        Section {
+
             TextField("Number of shares or units", text: $quantityText)
                 .keyboardType(.decimalPad)
+        
+        } header: {
+            Text("Quantity")
         }
     }
 
     private var costSection: some View {
-        Section("Purchase estimate") {
+        Section {
+
             LabeledContent(
                 "Investment value",
                 value: (grossValueGBP ?? .zero).formatted(.currency(code: "GBP"))
@@ -237,6 +254,9 @@ struct BuyInvestmentView: View {
                     .font(.footnote)
                     .foregroundColor(.red)
             }
+        
+        } header: {
+            Text("Purchase estimate")
         }
     }
 
