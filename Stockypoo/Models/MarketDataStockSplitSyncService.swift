@@ -8,16 +8,10 @@ struct MarketDataStockSplitSyncSummary {
     let coveredThroughDate: Date
 }
 
-/// Downloads and caches stock splits independently from dividend and price data.
+/// Downloads, reconciles and caches stock splits independently from prices and dividends.
 struct MarketDataStockSplitSyncService {
     private let importer: MarketDataImportService
     private let correctionLookbackDays: Int
-
-    private var utcCalendar: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        return calendar
-    }
 
     init(
         importer: MarketDataImportService = MarketDataImportService(),
@@ -41,6 +35,9 @@ struct MarketDataStockSplitSyncService {
 
         let stockObjectID = stock.objectID
         let coverageIdentifier = provider.identifier + ":splits"
+        let key = "\(stock.objectID.uriRepresentation().absoluteString)|\(coverageIdentifier)"
+        let token = try MarketDataSyncInFlightRegistry.acquire(key: key)
+        defer { MarketDataSyncInFlightRegistry.release(token, for: key) }
 
         let setup = try await context.perform {
             guard let storedStock = try context.existingObject(with: stockObjectID) as? Stock,
@@ -58,29 +55,20 @@ struct MarketDataStockSplitSyncService {
                 currencyCode: currencyCode,
                 providerInstrumentID: storedStock.providerInstrumentID ?? ""
             )
-
-            let request = NSFetchRequest<MarketDataSyncState>(entityName: "MarketDataSyncState")
-            request.predicate = NSPredicate(
-                format: "stock == %@ AND providerIdentifier == %@",
-                storedStock,
-                coverageIdentifier
+            let state = try context.marketDataSyncState(
+                for: storedStock,
+                providerIdentifier: coverageIdentifier
             )
-            request.fetchLimit = 1
-
-            let state = try context.fetch(request).first
-            let coverage: SplitCoverage?
-            if let from = state?.coveredFromDate, let through = state?.coveredThroughDate {
-                coverage = SplitCoverage(from: from, through: through)
-            } else {
-                coverage = nil
-            }
-            return (instrument, coverage)
+            return (instrument, state?.coveredFromDate, state?.coveredThroughDate)
         }
 
-        let ranges = fetchRanges(
+        let ranges = MarketDataSyncCoveragePlanner.ranges(
             requestedStartDate: requestedStartDate,
             requestedEndDate: requestedEndDate,
-            coverage: setup.1
+            coveredFromDate: setup.1,
+            coveredThroughDate: setup.2,
+            asOf: fetchedAt,
+            correctionLookbackDays: correctionLookbackDays
         )
 
         var downloaded: [MarketDataStockSplitEvent] = []
@@ -93,7 +81,14 @@ struct MarketDataStockSplitSyncService {
             ))
         }
 
+        guard MarketDataSyncInFlightRegistry.isCurrent(token, for: key) else {
+            throw MarketDataSyncError.syncInvalidated
+        }
+
         return try await context.perform {
+            guard MarketDataSyncInFlightRegistry.isCurrent(token, for: key) else {
+                throw MarketDataSyncError.syncInvalidated
+            }
             guard let storedStock = try context.existingObject(with: stockObjectID) as? Stock else {
                 throw MarketDataSyncError.missingStockIdentity
             }
@@ -102,33 +97,33 @@ struct MarketDataStockSplitSyncService {
                 downloaded,
                 for: storedStock,
                 sourceIdentifier: provider.identifier,
-                in: context
+                in: context,
+                replacingRanges: ranges
             )
 
-            let request = NSFetchRequest<MarketDataSyncState>(entityName: "MarketDataSyncState")
-            request.predicate = NSPredicate(
-                format: "stock == %@ AND providerIdentifier == %@",
-                storedStock,
-                coverageIdentifier
+            let bounds = MarketDataSyncCoveragePlanner.coveredBounds(
+                requestedStartDate: requestedStartDate,
+                requestedEndDate: requestedEndDate,
+                existingFrom: setup.1,
+                existingThrough: setup.2,
+                asOf: fetchedAt
             )
-            request.fetchLimit = 1
 
-            let state = try context.fetch(request).first
-            let coveredFrom = min(state?.coveredFromDate ?? requestedStartDate, requestedStartDate)
-            let coveredThrough = max(state?.coveredThroughDate ?? requestedEndDate, requestedEndDate)
-
-            if !ranges.isEmpty {
-                if let state {
-                    state.coveredFromDate = coveredFrom
-                    state.coveredThroughDate = coveredThrough
+            if let bounds {
+                if let state = try context.marketDataSyncState(
+                    for: storedStock,
+                    providerIdentifier: coverageIdentifier
+                ) {
+                    state.coveredFromDate = bounds.from
+                    state.coveredThroughDate = bounds.through
                     state.lastSyncedAt = fetchedAt
                 } else {
                     _ = MarketDataSyncState(
                         context: context,
                         stock: storedStock,
                         providerIdentifier: coverageIdentifier,
-                        coveredFromDate: coveredFrom,
-                        coveredThroughDate: coveredThrough,
+                        coveredFromDate: bounds.from,
+                        coveredThroughDate: bounds.through,
                         lastSyncedAt: fetchedAt
                     )
                 }
@@ -137,46 +132,9 @@ struct MarketDataStockSplitSyncService {
             return MarketDataStockSplitSyncSummary(
                 requestedRangeCount: ranges.count,
                 imported: imported,
-                coveredFromDate: coveredFrom,
-                coveredThroughDate: coveredThrough
+                coveredFromDate: bounds?.from ?? setup.1 ?? requestedStartDate,
+                coveredThroughDate: bounds?.through ?? setup.2 ?? min(requestedEndDate, fetchedAt)
             )
         }
     }
-
-    private func fetchRanges(
-        requestedStartDate: Date,
-        requestedEndDate: Date,
-        coverage: SplitCoverage?
-    ) -> [SplitDateRange] {
-        guard let coverage else {
-            return [SplitDateRange(start: requestedStartDate, end: requestedEndDate)]
-        }
-
-        var ranges: [SplitDateRange] = []
-        if requestedStartDate < coverage.from {
-            ranges.append(SplitDateRange(start: requestedStartDate, end: coverage.from))
-        }
-        if requestedEndDate > coverage.through {
-            let overlapStart = utcCalendar.date(
-                byAdding: .day,
-                value: -correctionLookbackDays,
-                to: coverage.through
-            ) ?? coverage.through
-            let start = requestedStartDate > coverage.through
-                ? overlapStart
-                : max(requestedStartDate, overlapStart)
-            ranges.append(SplitDateRange(start: start, end: requestedEndDate))
-        }
-        return ranges
-    }
-}
-
-private struct SplitCoverage {
-    let from: Date
-    let through: Date
-}
-
-private struct SplitDateRange {
-    let start: Date
-    let end: Date
 }
