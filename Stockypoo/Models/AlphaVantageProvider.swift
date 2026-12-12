@@ -1,0 +1,262 @@
+import Foundation
+
+enum AlphaVantageError: LocalizedError {
+    case invalidAPIKey
+    case rateLimitExceeded
+    case provider(message: String)
+    case invalidResponse
+    case unsupportedOperation(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidAPIKey:
+            return "Alpha Vantage rejected the API key. Check the key and try again."
+        case .rateLimitExceeded:
+            return "The Alpha Vantage request limit has been reached. Please try again later."
+        case .provider(let message):
+            return message
+        case .invalidResponse:
+            return "Alpha Vantage returned a response Stockypoo could not understand."
+        case .unsupportedOperation(let operation):
+            return "Alpha Vantage does not provide \(operation) through this adapter."
+        }
+    }
+}
+
+/// A normalized stock split. The ratio describes new shares received for
+/// each old share: 4:1 is represented as numerator 4, denominator 1.
+struct MarketDataStockSplitEvent {
+    let effectiveDate: Date
+    let numerator: Decimal
+    let denominator: Decimal
+
+    var ratio: Decimal {
+        numerator / denominator
+    }
+}
+
+/// Alpha Vantage supplies corporate-action data. Twelve Data remains the
+/// primary provider for daily prices and foreign-exchange rates.
+struct AlphaVantageProvider: MarketDataProvider {
+    let identifier = "alpha-vantage"
+
+    private let apiKey: String
+    private let session: URLSession
+
+    init(apiKey: String, session: URLSession = .shared) {
+        self.apiKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.session = session
+    }
+
+    func testConnection() async throws -> String {
+        let _: SymbolSearchResponse = try await request(
+            function: "SYMBOL_SEARCH",
+            parameters: [URLQueryItem(name: "keywords", value: "IBM")]
+        )
+        return "Connected to Alpha Vantage."
+    }
+
+    func fetchDailyPrices(
+        for instrument: MarketDataInstrument,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataPricePoint] {
+        throw AlphaVantageError.unsupportedOperation("daily price history")
+    }
+
+    func fetchDividendEvents(
+        for instrument: MarketDataInstrument,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataDividendEvent] {
+        let response: DividendResponse = try await request(
+            function: "DIVIDENDS",
+            parameters: [URLQueryItem(name: "symbol", value: instrument.providerInstrumentID.isEmpty
+                ? instrument.symbol
+                : instrument.providerInstrumentID)]
+        )
+
+        let formatter = Self.dateFormatter
+        return try response.data.compactMap { item in
+            guard let exDate = formatter.date(from: item.exDividendDate) else {
+                throw AlphaVantageError.invalidResponse
+            }
+            guard exDate >= startDate && exDate <= endDate else {
+                return nil
+            }
+            guard let amount = Self.decimal(item.amount), amount > .zero else {
+                throw AlphaVantageError.invalidResponse
+            }
+
+            return MarketDataDividendEvent(
+                exDate: exDate,
+                amountPerShare: amount,
+                currencyCode: instrument.currencyCode.uppercased(),
+                paymentDate: Self.optionalDate(item.paymentDate),
+                recordDate: Self.optionalDate(item.recordDate),
+                eventTypeRawValue: "cash"
+            )
+        }
+    }
+
+    func fetchStockSplits(
+        for instrument: MarketDataInstrument,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataStockSplitEvent] {
+        let response: SplitResponse = try await request(
+            function: "SPLITS",
+            parameters: [URLQueryItem(name: "symbol", value: instrument.providerInstrumentID.isEmpty
+                ? instrument.symbol
+                : instrument.providerInstrumentID)]
+        )
+
+        let formatter = Self.dateFormatter
+        return try response.data.compactMap { item in
+            guard let effectiveDate = formatter.date(from: item.effectiveDate) else {
+                throw AlphaVantageError.invalidResponse
+            }
+            guard effectiveDate >= startDate && effectiveDate <= endDate else {
+                return nil
+            }
+
+            let parts = item.splitFactor.split(separator: ":")
+            guard parts.count == 2,
+                  let numerator = Decimal(string: String(parts[0]), locale: Locale(identifier: "en_US_POSIX")),
+                  let denominator = Decimal(string: String(parts[1]), locale: Locale(identifier: "en_US_POSIX")),
+                  numerator > .zero,
+                  denominator > .zero else {
+                throw AlphaVantageError.invalidResponse
+            }
+
+            return MarketDataStockSplitEvent(
+                effectiveDate: effectiveDate,
+                numerator: numerator,
+                denominator: denominator
+            )
+        }
+    }
+
+    private func request<Response: Decodable>(
+        function: String,
+        parameters: [URLQueryItem]
+    ) async throws -> Response {
+        guard !apiKey.isEmpty else {
+            throw AlphaVantageError.invalidAPIKey
+        }
+
+        var components = URLComponents(string: "https://www.alphavantage.co/query")
+        components?.queryItems = [
+            URLQueryItem(name: "function", value: function)
+        ] + parameters + [
+            URLQueryItem(name: "apikey", value: apiKey)
+        ]
+
+        guard let url = components?.url else {
+            throw AlphaVantageError.invalidResponse
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        let (data, response) = try await session.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse,
+              (200...299).contains(httpResponse.statusCode) else {
+            throw AlphaVantageError.invalidResponse
+        }
+
+        let decoder = JSONDecoder()
+        if let apiError = try? decoder.decode(APIErrorResponse.self, from: data) {
+            if let message = apiError.errorMessage, !message.isEmpty {
+                throw AlphaVantageError.provider(message: message)
+            }
+            if let message = apiError.information, !message.isEmpty {
+                if message.localizedCaseInsensitiveContains("call frequency") ||
+                    message.localizedCaseInsensitiveContains("rate limit") {
+                    throw AlphaVantageError.rateLimitExceeded
+                }
+                throw AlphaVantageError.provider(message: message)
+            }
+            if let message = apiError.note, !message.isEmpty {
+                throw AlphaVantageError.rateLimitExceeded
+            }
+        }
+
+        do {
+            return try decoder.decode(Response.self, from: data)
+        } catch {
+            throw AlphaVantageError.invalidResponse
+        }
+    }
+
+    private static func decimal(_ value: String) -> Decimal? {
+        Decimal(string: value, locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    private static func optionalDate(_ value: String?) -> Date? {
+        guard let value else { return nil }
+        return dateFormatter.date(from: value)
+    }
+
+    private static var dateFormatter: DateFormatter {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }
+
+    private struct DividendResponse: Decodable {
+        let data: [DividendItem]
+    }
+
+    private struct DividendItem: Decodable {
+        let exDividendDate: String
+        let paymentDate: String?
+        let recordDate: String?
+        let amount: String
+
+        enum CodingKeys: String, CodingKey {
+            case exDividendDate = "ex_dividend_date"
+            case paymentDate = "payment_date"
+            case recordDate = "record_date"
+            case amount
+        }
+    }
+
+    private struct SplitResponse: Decodable {
+        let data: [SplitItem]
+    }
+
+    private struct SplitItem: Decodable {
+        let effectiveDate: String
+        let splitFactor: String
+
+        enum CodingKeys: String, CodingKey {
+            case effectiveDate = "effective_date"
+            case splitFactor = "split_factor"
+        }
+    }
+
+    private struct SymbolSearchResponse: Decodable {
+        let bestMatches: [[String: String]]?
+
+        enum CodingKeys: String, CodingKey {
+            case bestMatches = "bestMatches"
+        }
+    }
+
+    private struct APIErrorResponse: Decodable {
+        let errorMessage: String?
+        let information: String?
+        let note: String?
+
+        enum CodingKeys: String, CodingKey {
+            case errorMessage = "Error Message"
+            case information = "Information"
+            case note = "Note"
+        }
+    }
+}
