@@ -23,6 +23,7 @@ struct BuyInvestmentView: View {
     @State private var errorMessage: String?
     @State private var showingConfirmation = false
     @State private var purchaseSummary = ""
+    @State private var showingPurchaseComplete = false
 
     private var selectedStock: Stock? {
         stocks.first { $0.id == selectedStockID }
@@ -126,8 +127,10 @@ struct BuyInvestmentView: View {
         } message: {
             Text("Buy \(quantityText) of \(selectedStock?.symbol ?? "this investment") for \(totalCostGBP.formatted(.currency(code: "GBP"))), including the 0.50% Bandit Bank fee.")
         }
-        .alert("Purchase complete", isPresented: $showingConfirmation == false && .constant(false)) {
+        .alert("Purchase complete", isPresented: $showingPurchaseComplete) {
             Button("OK") { dismiss() }
+        } message: {
+            Text(purchaseSummary)
         }
     }
 
@@ -247,7 +250,7 @@ struct BuyInvestmentView: View {
                 if forceRefresh || latestStoredPrice(for: stock) == nil {
                     guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
                           !apiKey.isEmpty else {
-                        throw AddInvestmentSearchError.missingCredential
+                        throw MarketPriceLoadError.missingCredential
                     }
 
                     let provider = TwelveDataProvider(apiKey: apiKey)
@@ -349,7 +352,7 @@ struct BuyInvestmentView: View {
             }
 
             purchaseSummary = "Bought \(quantityText) \(stock.symbol ?? "units"). Total cost \(result.totalCostGBP.formatted(.currency(code: "GBP"))), including a Bandit Bank fee of \(result.banditFeeGBP.formatted(.currency(code: "GBP")))."
-            dismiss()
+            showingPurchaseComplete = true
         } catch {
             context.rollback()
             errorMessage = error.localizedDescription
@@ -360,8 +363,14 @@ struct BuyInvestmentView: View {
 
 private enum MarketPriceLoadError: Error, LocalizedError {
     case noPrice
+    case missingCredential
 
     var errorDescription: String? {
-        "Twelve Data did not provide a recent daily closing price for this investment."
+        switch self {
+        case .noPrice:
+            return "Twelve Data did not provide a recent daily closing price for this investment."
+        case .missingCredential:
+            return "Add your Twelve Data API key in Data settings before loading market prices."
+        }
     }
 }
