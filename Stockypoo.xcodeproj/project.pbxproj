@@ -34,7 +34,7 @@
 		A60000000000000000000001 /* MarketDataSyncState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000002 /* MarketDataSyncState.swift */; };
 		A60000000000000000000003 /* MarketDataSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000004 /* MarketDataSyncService.swift */; };
 		A60000000000000000000005 /* MarketDataSyncServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000006 /* MarketDataSyncServiceTests.swift */; };
-		D10000000000000000000001 /* TwelveDataProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000002 /* TwelveDataProviderTests.swift */; };
+		D40000000000000000000001 /* TwelveDataProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D40000000000000000000002 /* TwelveDataProviderTests.swift */; };
 		A50000000000000000000001 /* MarketDataImportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50000000000000000000002 /* MarketDataImportService.swift */; };
 		A50000000000000000000003 /* MarketDataImportServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50000000000000000000004 /* MarketDataImportServiceTests.swift */; };
 		A40000000000000000000001 /* MarketDataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = A40000000000000000000002 /* MarketDataProvider.swift */; };
@@ -97,7 +97,7 @@
 		A60000000000000000000002 /* MarketDataSyncState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataSyncState.swift; sourceTree = "<group>"; };
 		A60000000000000000000004 /* MarketDataSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataSyncService.swift; sourceTree = "<group>"; };
 		A60000000000000000000006 /* MarketDataSyncServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataSyncServiceTests.swift; sourceTree = "<group>"; };
-		D10000000000000000000002 /* TwelveDataProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwelveDataProviderTests.swift; sourceTree = "<group>"; };
+		D40000000000000000000002 /* TwelveDataProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwelveDataProviderTests.swift; sourceTree = "<group>"; };
 		A50000000000000000000002 /* MarketDataImportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataImportService.swift; sourceTree = "<group>"; };
 		A50000000000000000000004 /* MarketDataImportServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataImportServiceTests.swift; sourceTree = "<group>"; };
 		A40000000000000000000002 /* MarketDataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataProvider.swift; sourceTree = "<group>"; };
@@ -249,7 +249,7 @@
 				95E0FEF430CAE74500F7251E /* PersistenceControllerTests.swift */,
 				A50000000000000000000004 /* MarketDataImportServiceTests.swift */,
 				A60000000000000000000006 /* MarketDataSyncServiceTests.swift */,
-				D10000000000000000000002 /* TwelveDataProviderTests.swift */,
+				D40000000000000000000002 /* TwelveDataProviderTests.swift */,
 				B70000000000000000000004 /* MarketDataCatalogueSyncServiceTests.swift */,
 				B90000000000000000000002 /* MarketDataDividendSyncServiceTests.swift */,
 				BA0000000000000000000004 /* MarketDataDividendCatalogueSyncServiceTests.swift */,
@@ -408,7 +408,7 @@
 				95E0FEF530CAE74500F7251E /* PersistenceControllerTests.swift in Sources */,
 				A50000000000000000000003 /* MarketDataImportServiceTests.swift in Sources */,
 				A60000000000000000000005 /* MarketDataSyncServiceTests.swift in Sources */,
-				D10000000000000000000001 /* TwelveDataProviderTests.swift in Sources */,
+				D40000000000000000000001 /* TwelveDataProviderTests.swift in Sources */,
 				B70000000000000000000003 /* MarketDataCatalogueSyncServiceTests.swift in Sources */,
 				B90000000000000000000001 /* MarketDataDividendSyncServiceTests.swift in Sources */,
 				BA0000000000000000000003 /* MarketDataDividendCatalogueSyncServiceTests.swift in Sources */,
