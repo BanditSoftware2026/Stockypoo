@@ -62,6 +62,13 @@ enum MarketDataImportError: Error, LocalizedError {
 struct MarketDataImportSummary {
     let insertedCount: Int
     let updatedCount: Int
+    let deletedCount: Int
+
+    init(insertedCount: Int, updatedCount: Int, deletedCount: Int = 0) {
+        self.insertedCount = insertedCount
+        self.updatedCount = updatedCount
+        self.deletedCount = deletedCount
+    }
 
     var totalCount: Int {
         insertedCount + updatedCount
@@ -170,7 +177,8 @@ struct MarketDataImportService {
         _ events: [MarketDataDividendEvent],
         for stock: Stock,
         sourceIdentifier: String,
-        in context: NSManagedObjectContext
+        in context: NSManagedObjectContext,
+        replacingRanges: [MarketDataDateRange] = []
     ) throws -> MarketDataImportSummary {
 
         let source = sourceIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -186,20 +194,22 @@ struct MarketDataImportService {
 
         try validateDividendEvents(events, expectedCurrencyCode: stockCurrency)
 
-        guard let earliestDate = events.map(\.exDate).min(),
-              let latestDate = events.map(\.exDate).max() else {
-            return MarketDataImportSummary(insertedCount: 0, updatedCount: 0)
+        let earliestDate = events.map(\.exDate).min()
+        let latestDate = events.map(\.exDate).max()
+        let existingEvents: [MarketDividendEvent]
+
+        if let earliestDate, let latestDate {
+            let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+            request.predicate = NSPredicate(
+                format: "stock == %@ AND exDate >= %@ AND exDate <= %@",
+                stock,
+                earliestDate as NSDate,
+                latestDate as NSDate
+            )
+            existingEvents = try context.fetch(request)
+        } else {
+            existingEvents = []
         }
-
-        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
-        request.predicate = NSPredicate(
-            format: "stock == %@ AND exDate >= %@ AND exDate <= %@",
-            stock,
-            earliestDate as NSDate,
-            latestDate as NSDate
-        )
-
-        let existingEvents = try context.fetch(request)
         var eventsByKey: [DividendEventKey: MarketDividendEvent] = [:]
 
         for event in existingEvents {
@@ -243,9 +253,42 @@ struct MarketDataImportService {
             event.sourceIdentifier = source
         }
 
+        let incomingKeys = Set(events.map {
+            DividendEventKey(
+                exDate: $0.exDate,
+                eventTypeRawValue: $0.eventTypeRawValue,
+                currencyCode: $0.currencyCode.uppercased()
+            )
+        })
+        var deletedCount = 0
+
+        for range in replacingRanges {
+            let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+            request.predicate = NSPredicate(
+                format: "stock == %@ AND sourceIdentifier == %@ AND exDate >= %@ AND exDate <= %@",
+                stock,
+                source,
+                range.start as NSDate,
+                range.end as NSDate
+            )
+            for stored in try context.fetch(request) {
+                guard let exDate = stored.exDate else { continue }
+                let key = DividendEventKey(
+                    exDate: exDate,
+                    eventTypeRawValue: stored.eventTypeRawValue ?? "cash",
+                    currencyCode: (stored.currencyCode ?? "").uppercased()
+                )
+                if !incomingKeys.contains(key) {
+                    context.delete(stored)
+                    deletedCount += 1
+                }
+            }
+        }
+
         return MarketDataImportSummary(
             insertedCount: insertedCount,
-            updatedCount: updatedCount
+            updatedCount: updatedCount,
+            deletedCount: deletedCount
         )
     }
 
@@ -254,7 +297,8 @@ struct MarketDataImportService {
         _ events: [MarketDataStockSplitEvent],
         for stock: Stock,
         sourceIdentifier: String,
-        in context: NSManagedObjectContext
+        in context: NSManagedObjectContext,
+        replacingRanges: [MarketDataDateRange] = []
     ) throws -> MarketDataImportSummary {
         let source = sourceIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !source.isEmpty else {
@@ -274,19 +318,22 @@ struct MarketDataImportService {
             }
         }
 
-        guard let earliestDate = events.map(\.effectiveDate).min(),
-              let latestDate = events.map(\.effectiveDate).max() else {
-            return MarketDataImportSummary(insertedCount: 0, updatedCount: 0)
-        }
+        let earliestDate = events.map(\.effectiveDate).min()
+        let latestDate = events.map(\.effectiveDate).max()
+        let existing: [StockSplitEvent]
 
-        let request = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
-        request.predicate = NSPredicate(
-            format: "stock == %@ AND effectiveDate >= %@ AND effectiveDate <= %@",
-            stock,
-            earliestDate as NSDate,
-            latestDate as NSDate
-        )
-        let existing = try context.fetch(request)
+        if let earliestDate, let latestDate {
+            let request = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
+            request.predicate = NSPredicate(
+                format: "stock == %@ AND effectiveDate >= %@ AND effectiveDate <= %@",
+                stock,
+                earliestDate as NSDate,
+                latestDate as NSDate
+            )
+            existing = try context.fetch(request)
+        } else {
+            existing = []
+        }
         var byDate: [Date: StockSplitEvent] = [:]
         for event in existing {
             if let date = event.effectiveDate {
@@ -315,7 +362,31 @@ struct MarketDataImportService {
             stored.sourceIdentifier = source
         }
 
-        return MarketDataImportSummary(insertedCount: inserted, updatedCount: updated)
+        let incomingDates = Set(events.map(\.effectiveDate))
+        var deleted = 0
+        for range in replacingRanges {
+            let request = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
+            request.predicate = NSPredicate(
+                format: "stock == %@ AND sourceIdentifier == %@ AND effectiveDate >= %@ AND effectiveDate <= %@",
+                stock,
+                source,
+                range.start as NSDate,
+                range.end as NSDate
+            )
+            for stored in try context.fetch(request) {
+                guard let date = stored.effectiveDate else { continue }
+                if !incomingDates.contains(date) {
+                    context.delete(stored)
+                    deleted += 1
+                }
+            }
+        }
+
+        return MarketDataImportSummary(
+            insertedCount: inserted,
+            updatedCount: updated,
+            deletedCount: deleted
+        )
     }
 
     private func validateDividendEvents(
