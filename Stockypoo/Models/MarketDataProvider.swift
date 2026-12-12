@@ -93,3 +93,8 @@ protocol MarketDataStockSplitProvider {
         through endDate: Date
     ) async throws -> [MarketDataStockSplitEvent]
 }
+
+/// Marker for providers whose corporate-action endpoints return complete history
+/// and whose adapters apply the requested date filter locally. Such providers
+/// should be called once for a combined range, not once per uncovered segment.
+protocol MarketDataFullHistoryCorporateActionsProvider { }
