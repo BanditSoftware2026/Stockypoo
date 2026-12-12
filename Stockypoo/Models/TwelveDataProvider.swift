@@ -106,7 +106,7 @@ struct TwelveDataProvider: MarketDataProvider {
             path: "symbol_search",
             queryItems: [
                 URLQueryItem(name: "symbol", value: cleanedQuery),
-                URLQueryItem(name: "outputsize", value: "30")
+                URLQueryItem(name: "outputsize", value: "120")
             ]
         )
 
@@ -116,16 +116,38 @@ struct TwelveDataProvider: MarketDataProvider {
 
         return results.compactMap { item in
             guard
-                let symbol = item.symbol, !symbol.isEmpty,
-                let name = item.instrumentName, !name.isEmpty,
-                let exchange = item.exchange, !exchange.isEmpty,
-                let micCode = item.micCode, !micCode.isEmpty,
-                let country = item.country, !country.isEmpty,
-                let currency = item.currency, !currency.isEmpty,
-                let instrumentType = item.instrumentType, !instrumentType.isEmpty
+                let symbol = item.symbol?.trimmingCharacters(in: .whitespacesAndNewlines),
+                !symbol.isEmpty,
+                let name = item.instrumentName?.trimmingCharacters(in: .whitespacesAndNewlines),
+                !name.isEmpty,
+                let exchange = item.exchange?.trimmingCharacters(in: .whitespacesAndNewlines),
+                !exchange.isEmpty
             else {
                 return nil
             }
+
+            // Some catalogue responses omit secondary metadata. Recover the
+            // well-known UK/US exchange details rather than silently dropping
+            // an otherwise valid search result.
+            let micCode = item.micCode?.isEmpty == false
+                ? item.micCode!
+                : Self.micCode(forExchangeName: exchange)
+
+            guard let micCode else {
+                return nil
+            }
+
+            let country = item.country?.isEmpty == false
+                ? item.country!
+                : Self.countryName(forMIC: micCode)
+
+            guard let country else {
+                return nil
+            }
+
+            let currency = item.currency?.isEmpty == false
+                ? item.currency!
+                : (country == "United Kingdom" ? "GBP" : "USD")
 
             return TwelveDataInstrument(
                 symbol: symbol,
@@ -134,7 +156,7 @@ struct TwelveDataProvider: MarketDataProvider {
                 micCode: micCode,
                 country: country,
                 currencyCode: currency.uppercased(),
-                instrumentType: instrumentType
+                instrumentType: item.instrumentType ?? "Common Stock"
             )
         }
     }
@@ -376,6 +398,34 @@ struct TwelveDataProvider: MarketDataProvider {
         }
     }
 
+    private static func micCode(forExchangeName exchange: String) -> String? {
+        switch exchange.uppercased() {
+        case "LSE", "LONDON STOCK EXCHANGE":
+            return "XLON"
+        case "AIM", "ALTERNATIVE INVESTMENT MARKET":
+            return "AIMX"
+        case "NYSE", "NEW YORK STOCK EXCHANGE":
+            return "XNYS"
+        case "NASDAQ", "NASDAQ STOCK MARKET":
+            return "XNAS"
+        case "NYSE AMERICAN", "NYSE AMERICAN LLC":
+            return "XASE"
+        default:
+            return nil
+        }
+    }
+
+    private static func countryName(forMIC micCode: String) -> String? {
+        switch micCode.uppercased() {
+        case "XLON", "AIMX":
+            return "United Kingdom"
+        case "XNYS", "XNAS", "XNGS", "XNMS", "XNCM", "XASE":
+            return "United States"
+        default:
+            return nil
+        }
+    }
+
     /// Converts a MIC returned by Twelve Data into Stockypoo's canonical exchange.
     static func stockExchange(forMIC micCode: String) -> StockExchange? {
         switch micCode.uppercased() {
@@ -420,11 +470,26 @@ struct TwelveDataProvider: MarketDataProvider {
         enum CodingKeys: String, CodingKey {
             case symbol
             case instrumentName = "instrument_name"
+            case name
             case exchange
             case micCode = "mic_code"
             case country
             case currency
             case instrumentType = "instrument_type"
+            case type
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            symbol = try container.decodeIfPresent(String.self, forKey: .symbol)
+            instrumentName = try container.decodeIfPresent(String.self, forKey: .instrumentName)
+                ?? container.decodeIfPresent(String.self, forKey: .name)
+            exchange = try container.decodeIfPresent(String.self, forKey: .exchange)
+            micCode = try container.decodeIfPresent(String.self, forKey: .micCode)
+            country = try container.decodeIfPresent(String.self, forKey: .country)
+            currency = try container.decodeIfPresent(String.self, forKey: .currency)
+            instrumentType = try container.decodeIfPresent(String.self, forKey: .instrumentType)
+                ?? container.decodeIfPresent(String.self, forKey: .type)
         }
     }
 
