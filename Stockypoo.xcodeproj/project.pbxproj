@@ -11,6 +11,7 @@
 		A80000000000000000000001 /* BuyInvestmentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A80000000000000000000002 /* BuyInvestmentView.swift */; };
 		E30000000000000000000001 /* MarketReferenceData.swift in Sources */ = {isa = PBXBuildFile; fileRef = E30000000000000000000002 /* MarketReferenceData.swift */; };
 		D30000000000000000000001 /* TwelveDataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000002 /* TwelveDataProvider.swift */; };
+		D50000000000000000000001 /* AlphaVantageProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50000000000000000000002 /* AlphaVantageProvider.swift */; };
 		D20000000000000000000001 /* ProviderSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000002 /* ProviderSettingsView.swift */; };
 		C10000000000000000000001 /* PortfolioPerformanceSnapshotService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000002 /* PortfolioPerformanceSnapshotService.swift */; };
 		C10000000000000000000003 /* PortfolioPerformanceSnapshotServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000004 /* PortfolioPerformanceSnapshotServiceTests.swift */; };
@@ -76,6 +77,7 @@
 		A80000000000000000000002 /* BuyInvestmentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyInvestmentView.swift; sourceTree = "<group>"; };
 		E30000000000000000000002 /* MarketReferenceData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketReferenceData.swift; sourceTree = "<group>"; };
 		D30000000000000000000002 /* TwelveDataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwelveDataProvider.swift; sourceTree = "<group>"; };
+		D50000000000000000000002 /* AlphaVantageProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlphaVantageProvider.swift; sourceTree = "<group>"; };
 		D20000000000000000000002 /* ProviderSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderSettingsView.swift; sourceTree = "<group>"; };
 		C10000000000000000000002 /* PortfolioPerformanceSnapshotService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioPerformanceSnapshotService.swift; sourceTree = "<group>"; };
 		C10000000000000000000004 /* PortfolioPerformanceSnapshotServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioPerformanceSnapshotServiceTests.swift; sourceTree = "<group>"; };
@@ -221,6 +223,7 @@
 				F10000000000000000000002 /* PortfolioMarketValuationService.swift */,
 				C10000000000000000000002 /* PortfolioPerformanceSnapshotService.swift */,
 				D30000000000000000000002 /* TwelveDataProvider.swift */,
+				D50000000000000000000002 /* AlphaVantageProvider.swift */,
 				E30000000000000000000002 /* MarketReferenceData.swift */,
 				A70000000000000000000002 /* InvestmentPurchaseService.swift */,
 
@@ -401,6 +404,7 @@
 				F10000000000000000000001 /* PortfolioMarketValuationService.swift in Sources */,
 				C10000000000000000000001 /* PortfolioPerformanceSnapshotService.swift in Sources */,
 				D30000000000000000000001 /* TwelveDataProvider.swift in Sources */,
+				D50000000000000000000001 /* AlphaVantageProvider.swift in Sources */,
 				E30000000000000000000001 /* MarketReferenceData.swift in Sources */,
 				D20000000000000000000001 /* ProviderSettingsView.swift in Sources */,
 				A70000000000000000000001 /* InvestmentPurchaseService.swift in Sources */,
