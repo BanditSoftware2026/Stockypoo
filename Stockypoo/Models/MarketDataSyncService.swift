@@ -318,9 +318,11 @@ enum MarketDataSyncCoveragePlanner {
             }
 
             if requestedStartDate < coveredFromDate {
+                // Fill through the existing lower boundary so the single
+                // coverage interval remains genuinely continuous.
                 ranges.append(MarketDataDateRange(
                     start: requestedStartDate,
-                    end: min(historicalEnd, coveredFromDate)
+                    end: coveredFromDate
                 ))
             }
 
@@ -330,8 +332,11 @@ enum MarketDataSyncCoveragePlanner {
                     value: -max(0, correctionLookbackDays),
                     to: coveredThroughDate
                 ) ?? coveredThroughDate
+                let start = requestedStartDate > coveredThroughDate
+                    ? overlapStart
+                    : max(requestedStartDate, overlapStart)
                 ranges.append(MarketDataDateRange(
-                    start: max(requestedStartDate, overlapStart),
+                    start: start,
                     end: historicalEnd
                 ))
             }
