@@ -347,7 +347,7 @@ struct BuyInvestmentView: View {
                         rate: exchangeRate,
                         sourceIdentifier: "user-entered"
                     )
-                    try context.save()
+                    try? context.save()
                 }
             }
 
