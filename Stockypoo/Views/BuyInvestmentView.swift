@@ -1,0 +1,367 @@
+import SwiftUI
+import CoreData
+
+struct BuyInvestmentView: View {
+    @Environment(\.managedObjectContext) private var context
+    @Environment(\.dismiss) private var dismiss
+
+    @ObservedObject var portfolio: Portfolio
+
+    @FetchRequest(
+        sortDescriptors: [NSSortDescriptor(key: "companyName", ascending: true)],
+        predicate: NSPredicate(format: "isActive == YES"),
+        animation: .default
+    ) private var stocks: FetchedResults<Stock>
+
+    @State private var selectedStockID: UUID?
+    @State private var quantityText = "1"
+    @State private var exchangeRateText = ""
+    @State private var marketPrice: Decimal?
+    @State private var marketPriceDate: Date?
+    @State private var isLoadingPrice = false
+    @State private var isPurchasing = false
+    @State private var errorMessage: String?
+    @State private var showingConfirmation = false
+    @State private var purchaseSummary = ""
+
+    private var selectedStock: Stock? {
+        stocks.first { $0.id == selectedStockID }
+    }
+
+    private var quantity: Decimal? {
+        Decimal(
+            string: quantityText.trimmingCharacters(in: .whitespacesAndNewlines),
+            locale: Locale(identifier: "en_GB")
+        )
+    }
+
+    private var exchangeRate: Decimal? {
+        guard let stock = selectedStock else { return nil }
+        if stock.currencyCode?.uppercased() == "GBP" { return 1 }
+        return Decimal(
+            string: exchangeRateText.trimmingCharacters(in: .whitespacesAndNewlines),
+            locale: Locale(identifier: "en_GB")
+        )
+    }
+
+    private var grossValueGBP: Decimal? {
+        guard let quantity, quantity > .zero,
+              let marketPrice, let exchangeRate, exchangeRate > .zero else {
+            return nil
+        }
+        return quantity * marketPrice * exchangeRate
+    }
+
+    private var banditFeeGBP: Decimal {
+        (grossValueGBP ?? .zero) * Decimal(string: "0.005")!
+    }
+
+    private var totalCostGBP: Decimal {
+        (grossValueGBP ?? .zero) + banditFeeGBP
+    }
+
+    private var canPurchase: Bool {
+        !portfolio.isArchived
+            && !isLoadingPrice
+            && !isPurchasing
+            && selectedStock != nil
+            && marketPrice != nil
+            && marketPriceDate != nil
+            && (quantity ?? .zero) > .zero
+            && (exchangeRate ?? .zero) > .zero
+            && totalCostGBP <= portfolio.availableCashGBP
+    }
+
+    var body: some View {
+        Form {
+            portfolioSection
+            investmentSection
+            priceSection
+            quantitySection
+            costSection
+
+            if let errorMessage {
+                Section {
+                    Text(errorMessage)
+                        .font(.footnote)
+                        .foregroundColor(.red)
+                }
+            }
+        }
+        .navigationTitle("Buy Investment")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") { dismiss() }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Buy") {
+                    showingConfirmation = true
+                }
+                .disabled(!canPurchase)
+            }
+        }
+        .onAppear {
+            if selectedStockID == nil {
+                selectedStockID = stocks.first?.id
+                loadMarketPrice()
+            }
+        }
+        .onChange(of: selectedStockID) { _ in
+            marketPrice = nil
+            marketPriceDate = nil
+            exchangeRateText = ""
+            errorMessage = nil
+            loadMarketPrice()
+        }
+        .confirmationDialog(
+            "Confirm simulated purchase?",
+            isPresented: $showingConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Buy Investment") {
+                completePurchase()
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("Buy \(quantityText) of \(selectedStock?.symbol ?? "this investment") for \(totalCostGBP.formatted(.currency(code: "GBP"))), including the 0.50% Bandit Bank fee.")
+        }
+        .alert("Purchase complete", isPresented: $showingConfirmation == false && .constant(false)) {
+            Button("OK") { dismiss() }
+        }
+    }
+
+    private var portfolioSection: some View {
+        Section("Portfolio") {
+            LabeledContent("Name", value: portfolio.name ?? "Portfolio")
+            LabeledContent(
+                "Available cash",
+                value: portfolio.availableCashGBP.formatted(.currency(code: "GBP"))
+            )
+        }
+    }
+
+    private var investmentSection: some View {
+        Section("Investment") {
+            if stocks.isEmpty {
+                Text("There are no investments in your Stock Catalogue yet.")
+                    .foregroundColor(.secondary)
+            } else {
+                Picker("Investment", selection: $selectedStockID) {
+                    Text("Select an investment").tag(UUID?.none)
+                    ForEach(stocks, id: \.objectID) { stock in
+                        Text("\(stock.companyName ?? stock.symbol ?? "Investment") (\(stock.symbol ?? "—"))")
+                            .tag(stock.id as UUID?)
+                    }
+                }
+            }
+        }
+    }
+
+    private var priceSection: some View {
+        Section("Market price") {
+            if isLoadingPrice {
+                HStack {
+                    ProgressView()
+                    Text("Loading latest market price…")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                }
+            } else if let marketPrice, let stock = selectedStock {
+                LabeledContent(
+                    "Latest closing price",
+                    value: marketPrice.formatted(.currency(code: stock.currencyCode ?? "GBP"))
+                )
+                if let marketPriceDate {
+                    LabeledContent(
+                        "Price date",
+                        value: marketPriceDate.formatted(date: .abbreviated, time: .omitted)
+                    )
+                }
+                Button("Refresh market price") {
+                    loadMarketPrice(forceRefresh: true)
+                }
+                .disabled(isLoadingPrice)
+            } else {
+                Text("No market price is available yet.")
+                    .foregroundColor(.secondary)
+                Button("Load market price") {
+                    loadMarketPrice(forceRefresh: true)
+                }
+                .disabled(selectedStock == nil || isLoadingPrice)
+            }
+
+            if let stock = selectedStock,
+               stock.currencyCode?.uppercased() != "GBP" {
+                TextField("GBP per 1 \(stock.currencyCode ?? "foreign currency")", text: $exchangeRateText)
+                    .keyboardType(.decimalPad)
+                Text("Enter the conversion rate: how many pounds one unit of the trading currency is worth. This rate will be saved with the simulated purchase.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            } else if selectedStock != nil {
+                LabeledContent("Currency conversion", value: "1.000000 (GBP)")
+            }
+        } footer: {
+            Text("Stockypoo uses the latest available daily closing price, not a live intraday quote.")
+        }
+    }
+
+    private var quantitySection: some View {
+        Section("Quantity") {
+            TextField("Number of shares or units", text: $quantityText)
+                .keyboardType(.decimalPad)
+        }
+    }
+
+    private var costSection: some View {
+        Section("Purchase estimate") {
+            LabeledContent(
+                "Investment value",
+                value: (grossValueGBP ?? .zero).formatted(.currency(code: "GBP"))
+            )
+            LabeledContent(
+                "Bandit Bank fee (0.50%)",
+                value: banditFeeGBP.formatted(.currency(code: "GBP"))
+            )
+            LabeledContent(
+                "Total cost",
+                value: totalCostGBP.formatted(.currency(code: "GBP"))
+            )
+            .fontWeight(.semibold)
+
+            if totalCostGBP > portfolio.availableCashGBP, grossValueGBP != nil {
+                Text("This purchase exceeds the portfolio's available cash.")
+                    .font(.footnote)
+                    .foregroundColor(.red)
+            }
+        }
+    }
+
+    private func loadMarketPrice(forceRefresh: Bool = false) {
+        guard let stock = selectedStock else { return }
+        isLoadingPrice = true
+        errorMessage = nil
+
+        Task {
+            do {
+                if forceRefresh || latestStoredPrice(for: stock) == nil {
+                    guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
+                          !apiKey.isEmpty else {
+                        throw AddInvestmentSearchError.missingCredential
+                    }
+
+                    let provider = TwelveDataProvider(apiKey: apiKey)
+                    let endDate = Date()
+                    let startDate = Calendar.current.date(
+                        byAdding: .day,
+                        value: -30,
+                        to: endDate
+                    ) ?? endDate
+
+                    _ = try await MarketDataSyncService().synchronise(
+                        stock: stock,
+                        from: startDate,
+                        through: endDate,
+                        using: provider,
+                        in: context
+                    )
+                }
+
+                guard let price = latestStoredPrice(for: stock) else {
+                    throw MarketPriceLoadError.noPrice
+                }
+
+                marketPrice = price.closePrice?.decimalValue
+                marketPriceDate = price.tradingDate
+
+                if stock.currencyCode?.uppercased() != "GBP",
+                   let date = price.tradingDate {
+                    let rate = try? ExchangeRateLookupService().rate(
+                        from: stock.currencyCode ?? "USD",
+                        to: "GBP",
+                        on: date,
+                        in: context
+                    )
+                    if let rate {
+                        exchangeRateText = NSDecimalNumber(decimal: rate).stringValue
+                    }
+                }
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+
+            isLoadingPrice = false
+        }
+    }
+
+    private func latestStoredPrice(for stock: Stock) -> DailyPriceBar? {
+        let request = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+        request.fetchLimit = 1
+        request.sortDescriptors = [
+            NSSortDescriptor(key: "tradingDate", ascending: false)
+        ]
+        request.predicate = NSPredicate(format: "stock == %@", stock)
+        return try? context.fetch(request).first
+    }
+
+    private func completePurchase() {
+        guard let stock = selectedStock,
+              let quantity,
+              let marketPrice,
+              let exchangeRate,
+              let marketPriceDate else {
+            errorMessage = "Check the investment, quantity, market price and currency conversion."
+            return
+        }
+
+        isPurchasing = true
+        do {
+            let result = try InvestmentPurchaseService().purchase(
+                stock: stock,
+                for: portfolio,
+                quantity: quantity,
+                pricePerShare: marketPrice,
+                exchangeRateToGBP: exchangeRate,
+                marketPriceAsOf: marketPriceDate,
+                in: context
+            )
+
+            if stock.currencyCode?.uppercased() != "GBP" {
+                let rateRequest = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
+                rateRequest.fetchLimit = 1
+                rateRequest.predicate = NSPredicate(
+                    format: "rateDate == %@ AND baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@",
+                    marketPriceDate as NSDate,
+                    stock.currencyCode ?? "USD",
+                    "GBP"
+                )
+                if try context.fetch(rateRequest).isEmpty {
+                    _ = ExchangeRate(
+                        context: context,
+                        rateDate: marketPriceDate,
+                        baseCurrencyCode: stock.currencyCode ?? "USD",
+                        quoteCurrencyCode: "GBP",
+                        rate: exchangeRate,
+                        sourceIdentifier: "user-entered"
+                    )
+                    try context.save()
+                }
+            }
+
+            purchaseSummary = "Bought \(quantityText) \(stock.symbol ?? "units"). Total cost \(result.totalCostGBP.formatted(.currency(code: "GBP"))), including a Bandit Bank fee of \(result.banditFeeGBP.formatted(.currency(code: "GBP")))."
+            dismiss()
+        } catch {
+            context.rollback()
+            errorMessage = error.localizedDescription
+        }
+        isPurchasing = false
+    }
+}
+
+private enum MarketPriceLoadError: Error, LocalizedError {
+    case noPrice
+
+    var errorDescription: String? {
+        "Twelve Data did not provide a recent daily closing price for this investment."
+    }
+}
