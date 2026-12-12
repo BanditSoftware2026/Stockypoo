@@ -7,6 +7,8 @@ enum TwelveDataError: LocalizedError {
     case provider(message: String, code: Int?)
     case invalidResponse
     case noPriceData
+    case noSearchResults(String)
+    case unusableSearchResults(Int)
     case unsupportedExchange(String)
     case unsupportedEndpoint(String)
 
@@ -24,6 +26,10 @@ enum TwelveDataError: LocalizedError {
             return "Twelve Data returned a response Stockypoo could not understand."
         case .noPriceData:
             return "Twelve Data returned no daily prices for this instrument and date range."
+        case .noSearchResults(let query):
+            return "Twelve Data returned zero catalogue matches for “\\(query)”."
+        case .unusableSearchResults(let count):
+            return "Twelve Data returned \\(count) catalogue matches, but none contained the minimum instrument details Stockypoo needs."
         case .unsupportedExchange(let exchange):
             return "Stockypoo does not yet know the Twelve Data exchange code for \(exchange)."
         case .unsupportedEndpoint(let endpoint):
@@ -114,7 +120,11 @@ struct TwelveDataProvider: MarketDataProvider {
             throw TwelveDataError.invalidResponse
         }
 
-        return results.compactMap { item in
+        guard !results.isEmpty else {
+            throw TwelveDataError.noSearchResults(cleanedQuery)
+        }
+
+        let instruments = results.compactMap { item in
             guard
                 let symbol = item.symbol?.trimmingCharacters(in: .whitespacesAndNewlines),
                 !symbol.isEmpty,
@@ -159,6 +169,12 @@ struct TwelveDataProvider: MarketDataProvider {
                 instrumentType: item.instrumentType ?? "Common Stock"
             )
         }
+
+        guard !instruments.isEmpty else {
+            throw TwelveDataError.unusableSearchResults(results.count)
+        }
+
+        return instruments
     }
 
     func fetchDailyPrices(
