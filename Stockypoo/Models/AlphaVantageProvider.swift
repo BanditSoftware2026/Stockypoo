@@ -23,18 +23,6 @@ enum AlphaVantageError: LocalizedError {
     }
 }
 
-/// A normalized stock split. The ratio describes new shares received for
-/// each old share: 4:1 is represented as numerator 4, denominator 1.
-struct MarketDataStockSplitEvent {
-    let effectiveDate: Date
-    let numerator: Decimal
-    let denominator: Decimal
-
-    var ratio: Decimal {
-        numerator / denominator
-    }
-}
-
 /// Alpha Vantage supplies corporate-action data. Twelve Data remains the
 /// primary provider for daily prices and foreign-exchange rates.
 struct AlphaVantageProvider: MarketDataProvider {
