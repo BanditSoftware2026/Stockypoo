@@ -1,5 +1,22 @@
 import Foundation
 
+/// Keeps quoted-currency units distinct. London prices may be quoted in pence
+/// (GBp/GBX), which must not be treated as pounds (GBP).
+enum MarketDataCurrencyCode {
+    static func normalized(_ rawValue: String) -> String {
+        let value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value == "GBp" || value.uppercased() == "GBX" {
+            return "GBX"
+        }
+        return value.uppercased()
+    }
+
+    static func isPence(_ rawValue: String) -> Bool {
+        let value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value == "GBp" || value.uppercased() == "GBX"
+    }
+}
+
 /// Identifies a Stockypoo investment to a market-data provider.
 ///
 /// This value deliberately contains no Core Data objects. Provider adapters
