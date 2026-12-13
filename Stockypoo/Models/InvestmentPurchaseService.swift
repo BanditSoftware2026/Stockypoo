@@ -35,7 +35,7 @@ struct InvestmentPurchaseResult {
 }
 
 /// Records a simulated buy, updates cash and the pooled holding cost basis,
-/// and credits the 0.50% transaction fee to Bandit Bank.
+/// and credits the configured transaction fee to Bandit Bank.
 struct InvestmentPurchaseService {
     let banditFeeRate: Decimal?
 
