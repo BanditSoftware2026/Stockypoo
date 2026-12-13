@@ -4,6 +4,15 @@ import XCTest
 
 final class TwelveDataProviderTests: XCTestCase {
 
+    func testPenceCurrencyCodesRemainDistinctFromPounds() {
+        XCTAssertEqual(MarketDataCurrencyCode.normalized("GBp"), "GBX")
+        XCTAssertEqual(MarketDataCurrencyCode.normalized("GBX"), "GBX")
+        XCTAssertEqual(MarketDataCurrencyCode.normalized("GBP"), "GBP")
+        XCTAssertTrue(MarketDataCurrencyCode.isPence("GBp"))
+        XCTAssertTrue(MarketDataCurrencyCode.isPence("GBX"))
+        XCTAssertFalse(MarketDataCurrencyCode.isPence("GBP"))
+    }
+
     func testHistoricalDateRangeIsSplitIntoTenYearWindows() {
         let start = utcDate(year: 2000, month: 1, day: 1)
         let end = utcDate(year: 2025, month: 12, day: 31)
