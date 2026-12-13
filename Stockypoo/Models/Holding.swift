@@ -4,11 +4,16 @@ import CoreData
 // A Holding links a Portfolio to a Stock through Core Data relationships.
 extension Holding {
 
-    /// Accesses the optional opening-balance date stored in the Core Data model.
-    /// KVC avoids relying on a regenerated NSManagedObject property declaration.
+    /// Opening date for a manually entered or imported starting position.
     var openingBalanceDate: Date? {
         get { value(forKey: "openingBalanceAsOf") as? Date }
         set { setValue(newValue, forKey: "openingBalanceAsOf") }
+    }
+
+    /// True until the user has checked the migration-estimated opening date.
+    var openingBalanceDateNeedsReview: Bool {
+        get { (value(forKey: "openingBalanceDateNeedsReview") as? NSNumber)?.boolValue ?? false }
+        set { setValue(NSNumber(value: newValue), forKey: "openingBalanceDateNeedsReview") }
     }
 
     convenience init(
@@ -27,6 +32,7 @@ extension Holding {
         self.averageCostPerShareGBP = NSDecimalNumber(decimal: averageCostPerShareGBP)
         totalCostBasisGBP = NSDecimalNumber(decimal: quantity * averageCostPerShareGBP)
         self.openingBalanceDate = openingBalanceAsOf
+        openingBalanceDateNeedsReview = false
         updatedAt = Date()
     }
 }
