@@ -9,7 +9,8 @@ extension Holding {
         portfolio: Portfolio,
         stock: Stock,
         quantity: Decimal = 0,
-        averageCostPerShareGBP: Decimal = 0
+        averageCostPerShareGBP: Decimal = 0,
+        openingBalanceAsOf: Date = Date()
     ) {
         self.init(context: context)
         id = UUID()
@@ -18,6 +19,7 @@ extension Holding {
         self.quantity = NSDecimalNumber(decimal: quantity)
         self.averageCostPerShareGBP = NSDecimalNumber(decimal: averageCostPerShareGBP)
         totalCostBasisGBP = NSDecimalNumber(decimal: quantity * averageCostPerShareGBP)
+        self.openingBalanceAsOf = openingBalanceAsOf
         updatedAt = Date()
     }
 }
