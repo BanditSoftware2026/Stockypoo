@@ -464,7 +464,8 @@ struct MarketDataImportService {
             let key = DividendEventKey(
                 exDate: event.exDate,
                 eventTypeRawValue: event.eventTypeRawValue,
-                currencyCode: receivedCurrency
+                currencyCode: receivedCurrency,
+                sourceIdentifier: ""
             )
             guard seenKeys.insert(key).inserted else {
                 throw MarketDataImportError.duplicateDividendEvent(
