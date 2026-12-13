@@ -394,6 +394,10 @@ struct TaxYearRecalculationService {
             startDate as NSDate,
             exclusiveEnd as NSDate
         )
+        dividendRequest.sortDescriptors = [
+            NSSortDescriptor(key: "paymentDate", ascending: true),
+            NSSortDescriptor(key: "createdAt", ascending: true)
+        ]
 
         var remainingDividendAllowance = dividendAllowance
 
