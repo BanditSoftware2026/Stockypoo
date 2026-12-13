@@ -328,7 +328,7 @@ struct TaxYearRecalculationService {
             if let taxRecord = try context.fetch(taxRequest).first {
                 taxRecord.taxableAmountGBP = NSDecimalNumber(decimal: gross)
                 taxRecord.estimatedTaxGBP = NSDecimalNumber(decimal: newTax)
-                taxRecord.taxRulesVersion = rules.rulesVersion ?? "2.1"
+                taxRecord.taxRulesVersion = "2.1"
             }
         }
 
