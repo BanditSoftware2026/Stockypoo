@@ -93,8 +93,13 @@ struct InvestmentPurchaseService {
         let holding = try context.fetch(holdingRequest).first
             ?? Holding(context: context, portfolio: portfolio, stock: stock)
 
-        let oldQuantity = (holding.quantity ?? .zero).decimalValue
-        let oldCostBasis = (holding.totalCostBasisGBP ?? .zero).decimalValue
+        let existingHistory = try RealisedGainLossService().calculate(
+            for: portfolio,
+            stock: stock,
+            in: context
+        )
+        let oldQuantity = existingHistory.endingQuantity
+        let oldCostBasis = existingHistory.endingCostBasisGBP
         let newQuantity = oldQuantity + quantity
         let newCostBasis = oldCostBasis + totalCostGBP
 
