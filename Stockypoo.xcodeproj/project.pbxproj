@@ -82,6 +82,7 @@
 /* Begin PBXFileReference section */
 		F30000000000000000000002 /* SimulationRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulationRules.swift; sourceTree = "<group>"; };
 		95BD441730CABE0900C6662A /* StockypooV3.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV3.xcdatamodel; sourceTree = "<group>"; };
+		C40000000000000000000002 /* StockypooV4.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV4.xcdatamodel; sourceTree = "<group>"; };
 		A70000000000000000000002 /* InvestmentPurchaseService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InvestmentPurchaseService.swift; sourceTree = "<group>"; };
 		A80000000000000000000002 /* BuyInvestmentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyInvestmentView.swift; sourceTree = "<group>"; };
 		C20000000000000000000002 /* SellInvestmentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SellInvestmentView.swift; sourceTree = "<group>"; };
@@ -724,8 +725,9 @@
 				95BD441530CABE0900C6662A /* Stockypoo.xcdatamodel */,
 				95BD441630CABE0900C6662A /* StockypooV2.xcdatamodel */,
 				95BD441730CABE0900C6662A /* StockypooV3.xcdatamodel */,
+				C40000000000000000000002 /* StockypooV4.xcdatamodel */,
 			);
-			currentVersion = 95BD441730CABE0900C6662A /* StockypooV3.xcdatamodel */;
+			currentVersion = C40000000000000000000002 /* StockypooV4.xcdatamodel */;
 			path = Stockypoo.xcdatamodeld;
 			sourceTree = "<group>";
 			versionGroupType = wrapper.xcdatamodel;
