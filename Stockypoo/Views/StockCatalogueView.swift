@@ -467,6 +467,7 @@ private struct AddStockView: View {
     @State private var addToWatchlist = true
     @State private var isSearching = false
     @State private var errorMessage: String?
+    @State private var hasSearched = false
 
     private var cleanedSearchText: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -495,11 +496,6 @@ private struct AddStockView: View {
                     }
                 }
 
-                if let errorMessage {
-                    Text(errorMessage)
-                        .font(.footnote)
-                        .foregroundColor(.red)
-                }
             } header: {
                 Text("Find a real investment")
             } footer: {
@@ -519,11 +515,16 @@ private struct AddStockView: View {
                         .opacity(instrument.isSupportedByStockypoo ? 1 : 0.45)
                     }
                 }
-            } else if !cleanedSearchText.isEmpty && !isSearching && errorMessage == nil {
+            } else if hasSearched && !cleanedSearchText.isEmpty && !isSearching && errorMessage == nil {
                 Section {
-                    Text("No matching investments found. Try a company name or ticker symbol.")
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label("No matching investments found", systemImage: "magnifyingglass")
+                            .font(.headline)
+                        Text("Twelve Data did not find an instrument matching “\(cleanedSearchText)”. Check the spelling or try its ticker symbol.")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.vertical, 4)
                 }
             }
 
@@ -539,6 +540,17 @@ private struct AddStockView: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancel") { dismiss() }
             }
+        }
+        .onChange(of: searchText) { _ in
+            hasSearched = false
+        }
+        .alert("Stockypoo couldn't complete that request", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { errorMessage = nil }
+        } message: {
+            Text(errorMessage ?? "Please try again.")
         }
     }
 
@@ -586,6 +598,7 @@ private struct AddStockView: View {
         guard !cleanedSearchText.isEmpty, !isSearching else { return }
 
         isSearching = true
+        hasSearched = true
         errorMessage = nil
         results = []
 
@@ -603,6 +616,7 @@ private struct AddStockView: View {
                     errorMessage = nil
                 }
             } catch {
+                hasSearched = false
                 errorMessage = error.localizedDescription
             }
 
