@@ -218,7 +218,7 @@ struct TaxSettingsView: View {
               dividendAllowance >= .zero,
               buyRate >= .zero && buyRate <= 100,
               sellRate >= .zero && sellRate <= 100 else {
-            errorMessage = "The exemption cannot be negative and each rate must be between 0% and 100%."
+            errorMessage = "The exemptions cannot be negative and each rate must be between 0% and 100%."
             return
         }
 
