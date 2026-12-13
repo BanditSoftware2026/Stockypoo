@@ -167,7 +167,7 @@ struct PortfolioMarketValuationService {
                 // The stored quantity is the opening position as of this date.
                 // Legacy records fall back to updatedAt, which is the best
                 // available indication of when their stored position applied.
-                guard let openingBalanceDate = holding.openingBalanceAsOf ?? holding.updatedAt else {
+                guard let openingBalanceDate = holding.openingBalanceDate ?? holding.updatedAt else {
                     skippedHoldingCount += 1
                     continue
                 }
