@@ -10,6 +10,8 @@ struct CorporateActionsSyncView: View {
     @State private var splitProgress = "Not started"
     @State private var dividendResult: String?
     @State private var splitResult: String?
+    @State private var dividendFailureDetails: String?
+    @State private var splitFailureDetails: String?
     @State private var currentDividendStock = ""
     @State private var currentSplitStock = ""
     @State private var errorMessage: String?
@@ -46,6 +48,12 @@ struct CorporateActionsSyncView: View {
                     Text(dividendResult ?? dividendProgress)
                         .font(.footnote)
                         .foregroundColor(.secondary)
+                    if let dividendFailureDetails {
+                        Text(dividendFailureDetails)
+                            .font(.footnote)
+                            .foregroundColor(.red)
+                            .textSelection(.enabled)
+                    }
                 }
             } header: {
                 Text("Dividend history")
@@ -71,6 +79,12 @@ struct CorporateActionsSyncView: View {
                     Text(splitResult ?? splitProgress)
                         .font(.footnote)
                         .foregroundColor(.secondary)
+                    if let splitFailureDetails {
+                        Text(splitFailureDetails)
+                            .font(.footnote)
+                            .foregroundColor(.red)
+                            .textSelection(.enabled)
+                    }
                 }
             } header: {
                 Text("Stock split history")
@@ -139,6 +153,7 @@ struct CorporateActionsSyncView: View {
         guard !isSyncing else { return }
         isSyncingDividends = true
         dividendResult = nil
+        dividendFailureDetails = nil
         dividendProgress = "Preparing…"
         currentDividendStock = ""
 
@@ -164,10 +179,11 @@ struct CorporateActionsSyncView: View {
                 dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.importedCount) events imported or refreshed; \(summary.deletedCount) removed."
                 dividendProgress = "Finished"
                 if summary.failedCount > 0 {
-                    errorMessage = summary.results.compactMap {
+                    dividendFailureDetails = summary.results.compactMap {
                         guard let message = $0.failureMessage else { return nil }
                         return "\($0.symbol): \(message)"
                     }.joined(separator: "\n")
+                    errorMessage = dividendFailureDetails
                     showingError = true
                 }
             } catch {
@@ -183,6 +199,7 @@ struct CorporateActionsSyncView: View {
         guard !isSyncing else { return }
         isSyncingSplits = true
         splitResult = nil
+        splitFailureDetails = nil
         splitProgress = "Preparing…"
         currentSplitStock = ""
 
@@ -208,10 +225,11 @@ struct CorporateActionsSyncView: View {
                 splitResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.importedCount) split events imported or refreshed; \(summary.deletedCount) removed."
                 splitProgress = "Finished"
                 if summary.failedCount > 0 {
-                    errorMessage = summary.results.compactMap {
+                    splitFailureDetails = summary.results.compactMap {
                         guard let message = $0.failureMessage else { return nil }
                         return "\($0.symbol): \(message)"
                     }.joined(separator: "\n")
+                    errorMessage = splitFailureDetails
                     showingError = true
                 }
             } catch {
