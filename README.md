@@ -85,7 +85,7 @@ Market prices and other reference information can come from external data provid
 
 Stockypoo includes a central simulated institution called **Bandit Bank**.
 
-Every simulated buy and sell transaction incurs a **0.50% transaction fee**. The fee is credited to Bandit Bank and recorded separately from the portfolio transaction. This provides a visible mechanism for tracking the cost of trading and the bank's accumulated fee income.
+Every simulated buy and sell transaction incurs a configurable transaction fee, initially **0.50%** for both purchases and sales. The fee is credited to Bandit Bank and recorded separately from the portfolio transaction. The rates can be changed in Tax & Bank Settings; changes apply to new trades only.
 
 ### Realistic, simplified rules
 
@@ -470,7 +470,7 @@ The roadmap is indicative and will evolve as the project develops.
 ### Investment simulation
 
 - Complete and refine the simulated buy and sell workflows.
-- Apply the 0.50% Bandit Bank fee consistently to simulated trades.
+- Apply the configurable Bandit Bank buy and sell commission rates consistently to new simulated trades.
 - Ensure cash, holdings, transactions and tax records remain reconciled.
 - Improve transaction history and portfolio activity explanations.
 
