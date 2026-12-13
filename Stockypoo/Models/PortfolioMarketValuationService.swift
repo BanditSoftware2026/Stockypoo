@@ -113,8 +113,61 @@ struct PortfolioMarketValuationService {
                 stock: stock,
                 in: context
             )
-            let quantity = investmentHistory.endingQuantity
-            let costBasis = investmentHistory.endingCostBasisGBP
+
+            // Imported/manual holdings may pre-date the transaction ledger.
+            // Preserve those opening balances when no completed trades exist.
+            let quantity: Decimal
+            let costBasis: Decimal
+
+            if investmentHistory.endingQuantity > .zero {
+                quantity = investmentHistory.endingQuantity
+                costBasis = investmentHistory.endingCostBasisGBP
+            } else {
+                let tradeCountRequest = NSFetchRequest<TradeTransaction>(
+                    entityName: "TradeTransaction"
+                )
+                tradeCountRequest.predicate = NSPredicate(
+                    format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
+                    portfolio,
+                    stock,
+                    TransactionStatus.completed.rawValue
+                )
+                let completedTradeCount = try context.count(for: tradeCountRequest)
+
+                // A zero ledger balance after completed trades means the
+                // position was closed; do not resurrect its stored Holding.
+                guard completedTradeCount == 0 else {
+                    continue
+                }
+
+                let storedQuantity = (holding.quantity ?? .zero).decimalValue
+                guard storedQuantity > .zero else {
+                    continue
+                }
+
+                let splitRequest = NSFetchRequest<StockSplitEvent>(
+                    entityName: "StockSplitEvent"
+                )
+                splitRequest.predicate = NSPredicate(
+                    format: "stock == %@ AND effectiveDate <= %@",
+                    stock,
+                    valuationDate as NSDate
+                )
+                let splitEvents = try context.fetch(splitRequest)
+
+                var splitAdjustedQuantity = storedQuantity
+                for split in splitEvents {
+                    let numerator = (split.numerator ?? .zero).decimalValue
+                    let denominator = (split.denominator ?? .zero).decimalValue
+                    guard numerator > .zero, denominator > .zero else {
+                        throw RealisedGainLossError.invalidSplitRatio
+                    }
+                    splitAdjustedQuantity *= numerator / denominator
+                }
+
+                quantity = splitAdjustedQuantity
+                costBasis = (holding.totalCostBasisGBP ?? .zero).decimalValue
+            }
 
             guard quantity > .zero else {
                 continue
