@@ -16,6 +16,7 @@ struct ContentView: View {
     @State private var showingCreatePortfolio = false
     @State private var showingStockCatalogue = false
     @State private var showingProviderSettings = false
+    @State private var showingTaxSummary = false
 
     var body: some View {
         NavigationView {
@@ -43,6 +44,14 @@ struct ContentView: View {
                     }
                     .accessibilityHint("Manage market-data provider settings")
                 }
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button {
+                        showingTaxSummary = true
+                    } label: {
+                        Label("Tax", systemImage: "percent")
+                    }
+                    .accessibilityHint("View the combined tax position across all portfolios")
+                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         showingCreatePortfolio = true
@@ -66,6 +75,12 @@ struct ContentView: View {
             .sheet(isPresented: $showingProviderSettings) {
                 NavigationView {
                     ProviderSettingsView()
+                }
+                .navigationViewStyle(.stack)
+            }
+            .sheet(isPresented: $showingTaxSummary) {
+                NavigationView {
+                    TaxSummaryView()
                 }
                 .navigationViewStyle(.stack)
             }
