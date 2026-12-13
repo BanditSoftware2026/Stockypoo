@@ -95,11 +95,11 @@ struct RealisedGainLossService {
         )
         if let date {
             request.predicate = NSPredicate(
-                format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@ AND executedAt <= %@",
+                format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@ AND executedAt < %@",
                 portfolio,
                 stock,
                 TransactionStatus.completed.rawValue,
-                date as NSDate
+                UTCDateBoundary.endExclusive(for: date) as NSDate
             )
         } else {
             request.predicate = NSPredicate(
@@ -128,9 +128,9 @@ struct RealisedGainLossService {
         )
         if let date {
             splitRequest.predicate = NSPredicate(
-                format: "stock == %@ AND effectiveDate <= %@",
+                format: "stock == %@ AND effectiveDate < %@",
                 stock,
-                date as NSDate
+                UTCDateBoundary.endExclusive(for: date) as NSDate
             )
         } else {
             splitRequest.predicate = NSPredicate(format: "stock == %@", stock)
