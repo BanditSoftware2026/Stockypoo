@@ -310,7 +310,7 @@ struct BuyInvestmentView: View {
                     exchangeRateText = "0.01"
                 } else if MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP",
                           let date = price.tradingDate {
-                    let baseCurrency = stock.currencyCode ?? "USD"
+                    let baseCurrency = MarketDataCurrencyCode.normalized(stock.currencyCode ?? "USD")
                     let storedRate = try? ExchangeRateLookupService().rate(
                         from: baseCurrency,
                         to: "GBP",
@@ -387,20 +387,20 @@ struct BuyInvestmentView: View {
                 in: context
             )
 
-            if stock.currencyCode?.uppercased() != "GBP" {
+            if MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP" {
                 let rateRequest = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
                 rateRequest.fetchLimit = 1
                 rateRequest.predicate = NSPredicate(
                     format: "rateDate == %@ AND baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@",
                     marketPriceDate as NSDate,
-                    stock.currencyCode ?? "USD",
+                    MarketDataCurrencyCode.normalized(stock.currencyCode ?? "USD"),
                     "GBP"
                 )
                 if try context.fetch(rateRequest).isEmpty {
                     _ = ExchangeRate(
                         context: context,
                         rateDate: marketPriceDate,
-                        baseCurrencyCode: stock.currencyCode ?? "USD",
+                        baseCurrencyCode: MarketDataCurrencyCode.normalized(stock.currencyCode ?? "USD"),
                         quoteCurrencyCode: "GBP",
                         rate: exchangeRate,
                         sourceIdentifier: "user-entered"
