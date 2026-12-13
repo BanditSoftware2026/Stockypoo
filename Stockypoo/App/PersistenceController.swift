@@ -32,7 +32,7 @@ final class PersistenceController {
                 do {
                     try SimulationRulesSeeder.seedDefaultsIfNeeded(in: self.container.viewContext)
                 } catch {
-                    fatalError(\"Unable to seed Stockypoo simulation rules: \\(error)\")
+                    fatalError("Unable to seed Stockypoo simulation rules: \(error)")
                 }
                 return
             }
