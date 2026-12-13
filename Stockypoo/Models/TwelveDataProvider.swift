@@ -26,7 +26,7 @@ enum TwelveDataError: LocalizedError {
         case .noPriceData:
             return "Twelve Data returned no daily prices for this instrument and date range."
         case .unusableSearchResults(let count):
-            return "Twelve Data returned \\(count) catalogue matches, but none contained the minimum instrument details Stockypoo needs."
+            return "Twelve Data returned \(count) catalogue matches, but none contained the minimum instrument details Stockypoo needs."
         case .unsupportedExchange(let exchange):
             return "Stockypoo does not yet know the Twelve Data exchange code for \(exchange)."
         case .unsupportedEndpoint(let endpoint):
@@ -416,7 +416,7 @@ struct TwelveDataProvider: MarketDataProvider {
         guard (200...299).contains(httpResponse.statusCode) else {
             throw TwelveDataError.provider(
                 message: apiError?.message
-                    ?? "Twelve Data returned HTTP \\(httpResponse.statusCode).",
+                    ?? "Twelve Data returned HTTP \(httpResponse.statusCode).",
                 code: apiError?.code ?? httpResponse.statusCode
             )
         }
