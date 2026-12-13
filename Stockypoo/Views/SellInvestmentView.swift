@@ -343,12 +343,21 @@ struct SellInvestmentView: View {
         Task {
             do {
                 if forceRefresh || latestStoredPrice(for: stock) == nil {
-                    guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
-                          !apiKey.isEmpty else {
-                        throw MarketPriceLoadError.missingCredential
+                    let provider: MarketDataProvider
+                    if stock.exchangeCode == StockExchange.londonStockExchange.rawValue ||
+                        MarketDataCurrencyCode.isPence(stock.currencyCode ?? "") {
+                        guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
+                              !apiKey.isEmpty else {
+                            throw MarketPriceLoadError.missingCredential
+                        }
+                        provider = LondonStrategicEdgeProvider(apiKey: apiKey)
+                    } else {
+                        guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
+                              !apiKey.isEmpty else {
+                            throw MarketPriceLoadError.missingCredential
+                        }
+                        provider = TwelveDataProvider(apiKey: apiKey)
                     }
-
-                    let provider = TwelveDataProvider(apiKey: apiKey)
                     let endDate = Date()
                     let startDate = Calendar.current.date(
                         byAdding: .day,
