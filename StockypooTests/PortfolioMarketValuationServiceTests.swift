@@ -112,7 +112,7 @@ final class PortfolioMarketValuationServiceTests: XCTestCase {
         XCTAssertEqual(valuation.marketValueGBP, Decimal(string: "25.25"))
     }
 
-    func testNilOrZeroLatestCloseFallsBackToEarlierPositiveClose() throws {
+    func testNilAndZeroLatestClosesFallBackToEarlierPositiveClose() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
         let portfolio = makePortfolio(in: context)
@@ -126,11 +126,23 @@ final class PortfolioMarketValuationServiceTests: XCTestCase {
             openPrice: 12,
             highPrice: 12,
             lowPrice: 12,
-            closePrice: nil,
+            closePrice: .zero,
             currencyCode: "GBP",
             sourceIdentifier: "test-provider"
         )
-        invalidBar.closePrice = NSDecimalNumber.zero
+        invalidBar.closePrice = nil
+        let zeroBar = DailyPriceBar(
+            context: context,
+            stock: stock,
+            tradingDate: utcDate(2026, 12, 9),
+            openPrice: 12,
+            highPrice: 12,
+            lowPrice: 12,
+            closePrice: .zero,
+            currencyCode: "GBP",
+            sourceIdentifier: "test-provider"
+        )
+        zeroBar.closePrice = NSDecimalNumber.zero
 
         let result = try PortfolioMarketValuationService().calculate(
             for: portfolio,
