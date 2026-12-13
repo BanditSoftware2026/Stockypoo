@@ -11,9 +11,9 @@ extension Holding {
     }
 
     /// True until the user has checked the migration-estimated opening date.
-    var openingBalanceDateNeedsReview: Bool {
-        get { (value(forKey: "openingBalanceDateNeedsReview") as? NSNumber)?.boolValue ?? false }
-        set { setValue(NSNumber(value: newValue), forKey: "openingBalanceDateNeedsReview") }
+    var needsOpeningBalanceDateReview: Bool {
+        get { (value(forKey: "needsOpeningBalanceDateReview") as? NSNumber)?.boolValue ?? false }
+        set { setValue(NSNumber(value: newValue), forKey: "needsOpeningBalanceDateReview") }
     }
 
     convenience init(
@@ -32,7 +32,7 @@ extension Holding {
         self.averageCostPerShareGBP = NSDecimalNumber(decimal: averageCostPerShareGBP)
         totalCostBasisGBP = NSDecimalNumber(decimal: quantity * averageCostPerShareGBP)
         self.openingBalanceDate = openingBalanceAsOf
-        openingBalanceDateNeedsReview = false
+        needsOpeningBalanceDateReview = false
         updatedAt = Date()
     }
 }
