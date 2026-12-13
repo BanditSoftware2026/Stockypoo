@@ -17,6 +17,7 @@ extension TaxYearRules {
         annualCGTExemptionGBP: Decimal,
         capitalGainsTaxRate: Decimal,
         dividendTaxRate: Decimal,
+        dividendAllowanceGBP: Decimal = 500,
         rulesVersion: String = "2.0"
     ) {
         self.init(context: context)
@@ -27,6 +28,7 @@ extension TaxYearRules {
         self.annualCGTExemptionGBP = NSDecimalNumber(decimal: annualCGTExemptionGBP)
         self.capitalGainsTaxRate = NSDecimalNumber(decimal: capitalGainsTaxRate)
         self.dividendTaxRate = NSDecimalNumber(decimal: dividendTaxRate)
+        self.dividendAllowanceGBP = NSDecimalNumber(decimal: dividendAllowanceGBP)
         self.rulesVersion = rulesVersion
         createdAt = Date()
         updatedAt = Date()
@@ -57,6 +59,7 @@ enum SimulationRulesSeeder {
     static let initialTaxYear = "2026/27"
     static let defaultCapitalGainsTaxRate: Decimal = Decimal(string: "0.40")!
     static let defaultDividendTaxRate: Decimal = .zero
+    static let defaultDividendAllowanceGBP: Decimal = 500
 
     static func seedDefaultsIfNeeded(in context: NSManagedObjectContext) throws {
         try context.performAndWait {
@@ -74,7 +77,8 @@ enum SimulationRulesSeeder {
                     endDate: utcDate(year: 2027, month: 4, day: 5),
                     annualCGTExemptionGBP: 5000,
                     capitalGainsTaxRate: defaultCapitalGainsTaxRate,
-                    dividendTaxRate: defaultDividendTaxRate
+                    dividendTaxRate: defaultDividendTaxRate,
+                    dividendAllowanceGBP: defaultDividendAllowanceGBP
                 )
                 changed = true
             }
@@ -149,6 +153,14 @@ enum SimulationRulesSeeder {
                 rulesChanged = true
             }
 
+            let expectedDividendAllowance = defaultDividendAllowance(for: rules.taxYear ?? "")
+            if (rules.dividendAllowanceGBP ?? .zero).decimalValue == .zero,
+               expectedDividendAllowance > .zero {
+                rules.dividendAllowanceGBP = NSDecimalNumber(decimal: expectedDividendAllowance)
+                changed = true
+                rulesChanged = true
+            }
+
             for band in bands {
                 context.delete(band)
                 changed = true
@@ -162,6 +174,20 @@ enum SimulationRulesSeeder {
         }
 
         return changed
+    }
+
+    private static func defaultDividendAllowance(for taxYear: String) -> Decimal {
+        let startYear = Int(taxYear.prefix(4)) ?? 0
+        switch startYear {
+        case 2024...:
+            return 500
+        case 2023:
+            return 1000
+        case 2022:
+            return 2000
+        default:
+            return .zero
+        }
     }
 
     private static func utcDate(year: Int, month: Int, day: Int) -> Date {
