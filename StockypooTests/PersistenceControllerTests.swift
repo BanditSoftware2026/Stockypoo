@@ -283,7 +283,7 @@ final class PersistenceControllerTests: XCTestCase {
             from: DateComponents(year: 2026, month: 4, day: 5)
         )
         rules.annualCGTExemptionGBP = NSDecimalNumber(value: 3000)
-        rules.dividendAllowanceGBP = NSDecimalNumber.zero
+        rules.dividendAllowanceGBP = NSDecimalNumber(value: 0)
         rules.rulesVersion = "1.0"
         rules.createdAt = Date()
         rules.updatedAt = Date()
@@ -309,6 +309,7 @@ final class PersistenceControllerTests: XCTestCase {
 
         XCTAssertEqual(rules.capitalGainsTaxRate?.decimalValue, Decimal(string: "0.22"))
         XCTAssertEqual(rules.dividendTaxRate?.decimalValue, Decimal(string: "0.08"))
+        XCTAssertEqual(rules.rulesVersion, "2.0")
 
         let bandRequest = NSFetchRequest<TaxBand>(entityName: "TaxBand")
         XCTAssertEqual(try context.count(for: bandRequest), 0)
