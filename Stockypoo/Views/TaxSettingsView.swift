@@ -1,21 +1,6 @@
 import SwiftUI
 import CoreData
 
-extension SimulationSettings {
-    static func commissionRate(for tradeType: TradeType, in context: NSManagedObjectContext) -> Decimal {
-        let request = NSFetchRequest<SimulationSettings>(entityName: "SimulationSettings")
-        request.fetchLimit = 1
-        request.predicate = NSPredicate(format: "settingsKey == %@", "default")
-        guard let settings = try? context.fetch(request).first else {
-            return Decimal(string: "0.005")!
-        }
-        let storedRate = tradeType == .buy
-            ? settings.buyCommissionRate
-            : settings.sellCommissionRate
-        return storedRate?.decimalValue ?? Decimal(string: "0.005")!
-    }
-}
-
 struct TaxSettingsView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -154,10 +139,10 @@ struct TaxSettingsView: View {
         }
 
         guard exemption >= .zero,
-              (0...100).contains(capitalRate),
-              (0...100).contains(dividendRate),
-              (0...100).contains(buyRate),
-              (0...100).contains(sellRate) else {
+              capitalRate >= .zero && capitalRate <= 100,
+              dividendRate >= .zero && dividendRate <= 100,
+              buyRate >= .zero && buyRate <= 100,
+              sellRate >= .zero && sellRate <= 100 else {
             errorMessage = "The exemption cannot be negative and each rate must be between 0% and 100%."
             return
         }
@@ -187,8 +172,8 @@ struct TaxSettingsView: View {
         guard let latest = taxYears.last,
               let oldStart = latest.startDate,
               let oldEnd = latest.endDate,
-              let newStart = Calendar(identifier: .gregorian).date(byAdding: .year, value: 1, to: oldStart),
-              let newEnd = Calendar(identifier: .gregorian).date(byAdding: .year, value: 1, to: oldEnd) else {
+              let newStart = nextTaxYearDate(from: oldStart),
+              let newEnd = nextTaxYearDate(from: oldEnd) else {
             errorMessage = "The next financial year could not be created."
             return
         }
@@ -222,6 +207,12 @@ struct TaxSettingsView: View {
             context.rollback()
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func nextTaxYearDate(from date: Date) -> Date? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar.date(byAdding: .year, value: 1, to: date)
     }
 
     private func decimal(_ text: String) -> Decimal? {
