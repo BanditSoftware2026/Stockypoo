@@ -254,23 +254,12 @@ final class PersistenceControllerTests: XCTestCase {
         let rules = try XCTUnwrap(context.fetch(taxYearRequest).first)
 
         XCTAssertEqual(rules.annualCGTExemptionGBP?.decimalValue, Decimal(5000))
-        XCTAssertEqual(rules.dividendAllowanceGBP?.decimalValue, Decimal.zero)
-        XCTAssertEqual(rules.rulesVersion, "1.0")
+        XCTAssertEqual(rules.capitalGainsTaxRate?.decimalValue, Decimal(string: "0.40"))
+        XCTAssertEqual(rules.dividendTaxRate?.decimalValue, Decimal.zero)
+        XCTAssertEqual(rules.rulesVersion, "2.0")
 
         let bandRequest = NSFetchRequest<TaxBand>(entityName: "TaxBand")
-        bandRequest.predicate = NSPredicate(format: "taxYearRules == %@", rules)
-        let bands = try context.fetch(bandRequest)
-
-        let capitalGainsBand = try XCTUnwrap(bands.first {
-            $0.taxTypeRawValue == SimulationTaxType.capitalGains.rawValue
-        })
-        let dividendBand = try XCTUnwrap(bands.first {
-            $0.taxTypeRawValue == SimulationTaxType.dividend.rawValue
-        })
-
-        XCTAssertEqual(capitalGainsBand.rate?.decimalValue, Decimal(string: "0.40"))
-        XCTAssertNil(capitalGainsBand.upperThresholdGBP)
-        XCTAssertEqual(dividendBand.rate?.decimalValue, Decimal.zero)
+        XCTAssertEqual(try context.count(for: bandRequest), 0)
 
         let settingsRequest = NSFetchRequest<SimulationSettings>(entityName: "SimulationSettings")
         settingsRequest.predicate = NSPredicate(format: "settingsKey == %@", "default")
@@ -278,6 +267,51 @@ final class PersistenceControllerTests: XCTestCase {
 
         XCTAssertEqual(settings.buyCommissionRate?.decimalValue, Decimal(string: "0.005"))
         XCTAssertEqual(settings.sellCommissionRate?.decimalValue, Decimal(string: "0.005"))
+    }
+
+    func testSimulationRulesSeederMigratesLegacyBandRates() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+
+        let rules = TaxYearRules(context: context)
+        rules.id = UUID()
+        rules.taxYear = "2025/26"
+        rules.startDate = Calendar(identifier: .gregorian).date(
+            from: DateComponents(year: 2025, month: 4, day: 6)
+        )
+        rules.endDate = Calendar(identifier: .gregorian).date(
+            from: DateComponents(year: 2026, month: 4, day: 5)
+        )
+        rules.annualCGTExemptionGBP = NSDecimalNumber(value: 3000)
+        rules.dividendAllowanceGBP = NSDecimalNumber.zero
+        rules.rulesVersion = "1.0"
+        rules.createdAt = Date()
+        rules.updatedAt = Date()
+
+        let capitalGainsBand = TaxBand(context: context)
+        capitalGainsBand.id = UUID()
+        capitalGainsBand.taxYearRules = rules
+        capitalGainsBand.taxTypeRawValue = SimulationTaxType.capitalGains.rawValue
+        capitalGainsBand.lowerThresholdGBP = NSDecimalNumber.zero
+        capitalGainsBand.rate = NSDecimalNumber(string: "0.22")
+        capitalGainsBand.sortOrder = 0
+
+        let dividendBand = TaxBand(context: context)
+        dividendBand.id = UUID()
+        dividendBand.taxYearRules = rules
+        dividendBand.taxTypeRawValue = SimulationTaxType.dividend.rawValue
+        dividendBand.lowerThresholdGBP = NSDecimalNumber.zero
+        dividendBand.rate = NSDecimalNumber(string: "0.08")
+        dividendBand.sortOrder = 0
+
+        try context.save()
+        try SimulationRulesSeeder.seedDefaultsIfNeeded(in: context)
+
+        XCTAssertEqual(rules.capitalGainsTaxRate?.decimalValue, Decimal(string: "0.22"))
+        XCTAssertEqual(rules.dividendTaxRate?.decimalValue, Decimal(string: "0.08"))
+
+        let bandRequest = NSFetchRequest<TaxBand>(entityName: "TaxBand")
+        XCTAssertEqual(try context.count(for: bandRequest), 0)
     }
 
     func testSimulationRulesSeederPreservesExistingUserChanges() throws {
@@ -295,12 +329,16 @@ final class PersistenceControllerTests: XCTestCase {
         let settings = try XCTUnwrap(context.fetch(settingsRequest).first)
 
         rules.annualCGTExemptionGBP = NSDecimalNumber(value: 6000)
+        rules.capitalGainsTaxRate = NSDecimalNumber(string: "0.25")
+        rules.dividendTaxRate = NSDecimalNumber(string: "0.12")
         settings.buyCommissionRate = NSDecimalNumber(string: "0.01")
         try context.save()
 
         try SimulationRulesSeeder.seedDefaultsIfNeeded(in: context)
 
         XCTAssertEqual(rules.annualCGTExemptionGBP?.decimalValue, Decimal(6000))
+        XCTAssertEqual(rules.capitalGainsTaxRate?.decimalValue, Decimal(string: "0.25"))
+        XCTAssertEqual(rules.dividendTaxRate?.decimalValue, Decimal(string: "0.12"))
         XCTAssertEqual(settings.buyCommissionRate?.decimalValue, Decimal(string: "0.01"))
     }
 
