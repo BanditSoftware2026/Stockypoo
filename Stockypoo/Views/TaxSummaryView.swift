@@ -35,6 +35,12 @@ struct TaxSummaryView: View {
     )
     private var simulationSettings: FetchedResults<SimulationSettings>
 
+    @FetchRequest(
+        sortDescriptors: [NSSortDescriptor(key: "createdAt", ascending: false)],
+        animation: .default
+    )
+    private var banditBankEntries: FetchedResults<BanditBankEntry>
+
     @State private var selectedTaxYear: String?
     @State private var showingSettings = false
 
@@ -89,6 +95,12 @@ struct TaxSummaryView: View {
 
     private var sellCommissionRate: Decimal {
         (simulationSettings.first?.sellCommissionRate ?? NSDecimalNumber(string: "0.005")).decimalValue
+    }
+
+    private var totalBanditBankFeesGBP: Decimal {
+        banditBankEntries.reduce(.zero) {
+            $0 + (($1.feeAmountGBP ?? .zero).decimalValue)
+        }
     }
 
     private var grossDividendIncomeGBP: Decimal {
@@ -297,6 +309,12 @@ struct TaxSummaryView: View {
                     Text("Bandit Bank sell charge")
                     Spacer()
                     Text(sellCommissionRate, format: .percent)
+                        .foregroundColor(.secondary)
+                }
+                HStack {
+                    Text("Total fees collected by Bandit Bank")
+                    Spacer()
+                    Text(totalBanditBankFeesGBP, format: .currency(code: "GBP"))
                         .foregroundColor(.secondary)
                 }
                 HStack {
