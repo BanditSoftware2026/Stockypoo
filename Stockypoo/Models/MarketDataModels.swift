@@ -1,6 +1,18 @@
 import Foundation
 import CoreData
 
+/// Converts a UTC calendar date into the exclusive boundary after that day.
+/// This lets date-only market data include records whose timestamps are later
+/// than midnight on the valuation date.
+enum UTCDateBoundary {
+    static func endExclusive(for date: Date) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let startOfDay = calendar.startOfDay(for: date)
+        return calendar.date(byAdding: .day, value: 1, to: startOfDay)!
+    }
+}
+
 // Market data is kept separate from simulated portfolio transactions.
 // Provider-specific import code can create or update these records later.
 
