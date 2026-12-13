@@ -200,7 +200,7 @@ final class PortfolioMarketValuationServiceTests: XCTestCase {
             averageCostPerShareGBP: 10,
             openingBalanceAsOf: utcDate(2026, 12, 12)
         )
-        holding.openingBalanceDateNeedsReview = true
+        holding.needsOpeningBalanceDateReview = true
 
         let result = try PortfolioMarketValuationService().calculate(
             for: portfolio,
