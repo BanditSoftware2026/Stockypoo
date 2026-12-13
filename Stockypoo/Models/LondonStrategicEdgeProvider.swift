@@ -230,7 +230,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider {
             } else if char == ",", !quoted {
                 row.append(field)
                 field = ""
-            } else if (char == "\n" || char == "\r"), !quoted {
+            } else if (char == "\n" || char == "\r" || char == "\r\n"), !quoted {
                 if char == "\r", index + 1 < chars.count, chars[index + 1] == "\n" { index += 1 }
                 row.append(field)
                 if row.contains(where: { !$0.isEmpty }) { rows.append(row) }
