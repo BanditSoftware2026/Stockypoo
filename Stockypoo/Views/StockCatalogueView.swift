@@ -577,7 +577,7 @@ private struct AddStockView: View {
                 }
 
             } header: {
-                Text("Find a UK investment")
+                Text("Find an investment")
             } footer: {
                 Text(searchProvider == .londonStrategicEdge ? "Searches London-listed shares. Prices are quoted in pence." : "Searches the Twelve Data catalogue for supported UK and US instruments.")
             }
@@ -611,7 +611,7 @@ private struct AddStockView: View {
             Section {
                 Toggle("Add to watchlist", isOn: $addToWatchlist)
             } footer: {
-                Text("Searches London-listed shares. US investments can still be added through the existing catalogue workflow when that provider integration is used.")
+                Text("Search results are supplied by the selected provider. Choose London Strategic Edge for London-listed shares or Twelve Data for its supported UK and US catalogue.")
             }
         }
         .navigationTitle("Add Investment")
@@ -623,6 +623,11 @@ private struct AddStockView: View {
         }
         .onChange(of: searchText) { _ in
             hasSearched = false
+            results = []
+        }
+        .onChange(of: searchProvider) { _ in
+            hasSearched = false
+            results = []
         }
         .alert("Stockypoo couldn't complete that request", isPresented: Binding(
             get: { errorMessage != nil },
@@ -702,7 +707,7 @@ private struct AddStockView: View {
                 case .alphaVantage:
                     throw AddInvestmentSearchError.unsupportedProvider
                 }
-                if found.isEmpty {
+                if results.isEmpty {
                     errorMessage = nil
                 }
             } catch {
