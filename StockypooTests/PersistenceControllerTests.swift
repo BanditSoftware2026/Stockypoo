@@ -259,6 +259,25 @@ final class PersistenceControllerTests: XCTestCase {
         XCTAssertEqual(rules.dividendAllowanceGBP?.decimalValue, Decimal(500))
         XCTAssertEqual(rules.rulesVersion, "2.0")
 
+        var ukCalendar = Calendar(identifier: .gregorian)
+        ukCalendar.timeZone = TimeZone(identifier: "Europe/London")!
+        let startComponents = ukCalendar.dateComponents(
+            [.year, .month, .day, .hour],
+            from: try XCTUnwrap(rules.startDate)
+        )
+        let endComponents = ukCalendar.dateComponents(
+            [.year, .month, .day, .hour],
+            from: try XCTUnwrap(rules.endDate)
+        )
+        XCTAssertEqual(startComponents.year, 2026)
+        XCTAssertEqual(startComponents.month, 4)
+        XCTAssertEqual(startComponents.day, 6)
+        XCTAssertEqual(startComponents.hour, 0)
+        XCTAssertEqual(endComponents.year, 2027)
+        XCTAssertEqual(endComponents.month, 4)
+        XCTAssertEqual(endComponents.day, 5)
+        XCTAssertEqual(endComponents.hour, 0)
+
         let bandRequest = NSFetchRequest<TaxBand>(entityName: "TaxBand")
         XCTAssertEqual(try context.count(for: bandRequest), 0)
 
@@ -315,6 +334,47 @@ final class PersistenceControllerTests: XCTestCase {
 
         let bandRequest = NSFetchRequest<TaxBand>(entityName: "TaxBand")
         XCTAssertEqual(try context.count(for: bandRequest), 0)
+    }
+
+    func testSimulationRulesSeederMigratesOldUTCTaxYearBoundariesToUKMidnight() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+
+        var utcCalendar = Calendar(identifier: .gregorian)
+        utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let oldStart = utcCalendar.date(
+            from: DateComponents(year: 2025, month: 4, day: 6)
+        )!
+        let oldEnd = utcCalendar.date(
+            from: DateComponents(year: 2026, month: 4, day: 5)
+        )!
+
+        let rules = TaxYearRules(
+            context: context,
+            taxYear: "2025/26",
+            startDate: oldStart,
+            endDate: oldEnd,
+            annualCGTExemptionGBP: 3000,
+            capitalGainsTaxRate: Decimal(string: "0.24")!,
+            dividendTaxRate: Decimal(string: "0.10")!,
+            dividendAllowanceGBP: 500,
+            rulesVersion: "2.2"
+        )
+
+        try context.save()
+        try SimulationRulesSeeder.seedDefaultsIfNeeded(in: context)
+
+        var ukCalendar = Calendar(identifier: .gregorian)
+        ukCalendar.timeZone = TimeZone(identifier: "Europe/London")!
+        let start = try XCTUnwrap(rules.startDate)
+        let end = try XCTUnwrap(rules.endDate)
+
+        XCTAssertNotEqual(start, oldStart)
+        XCTAssertNotEqual(end, oldEnd)
+        XCTAssertEqual(ukCalendar.component(.hour, from: start), 0)
+        XCTAssertEqual(ukCalendar.component(.hour, from: end), 0)
+        XCTAssertEqual(ukCalendar.component(.day, from: start), 6)
+        XCTAssertEqual(ukCalendar.component(.day, from: end), 5)
     }
 
     func testSimulationRulesSeederPreservesZeroAllowanceOnCurrentRules() throws {
