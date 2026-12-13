@@ -46,12 +46,47 @@ struct TaxSettingsView: View {
                                 .tag(rules.taxYear as String?)
                         }
                     }
-                    TextField("Annual CGT exemption (£)", text: $exemptionText)
-                        .keyboardType(.decimalPad)
-                    TextField("Capital gains tax rate (%)", text: $capitalGainsRateText)
-                        .keyboardType(.decimalPad)
-                    TextField("Dividend tax rate (%)", text: $dividendRateText)
-                        .keyboardType(.decimalPad)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Annual CGT exemption")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                        HStack {
+                            Text("£")
+                                .foregroundColor(.secondary)
+                            TextField("Enter amount", text: $exemptionText)
+                                .keyboardType(.decimalPad)
+                                .accessibilityLabel("Annual capital gains tax exemption in pounds")
+                        }
+                    }
+                    .padding(.vertical, 6)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Capital gains tax rate")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                        HStack {
+                            TextField("Enter rate", text: $capitalGainsRateText)
+                                .keyboardType(.decimalPad)
+                                .accessibilityLabel("Capital gains tax rate")
+                            Text("%")
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 6)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Dividend tax rate")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                        HStack {
+                            TextField("Enter rate", text: $dividendRateText)
+                                .keyboardType(.decimalPad)
+                                .accessibilityLabel("Dividend tax rate")
+                            Text("%")
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 6)
                     Text("All dividend income is taxable. There is no dividend allowance in this simulation.")
                         .font(.caption)
                         .foregroundColor(.secondary)
@@ -70,10 +105,33 @@ struct TaxSettingsView: View {
             }
 
             Section {
-                TextField("Buy commission (%)", text: $buyCommissionText)
-                    .keyboardType(.decimalPad)
-                TextField("Sell commission (%)", text: $sellCommissionText)
-                    .keyboardType(.decimalPad)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Buy commission")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                    HStack {
+                        TextField("Enter rate", text: $buyCommissionText)
+                            .keyboardType(.decimalPad)
+                            .accessibilityLabel("Bandit Bank buy commission rate")
+                        Text("%")
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .padding(.vertical, 6)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Sell commission")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                    HStack {
+                        TextField("Enter rate", text: $sellCommissionText)
+                            .keyboardType(.decimalPad)
+                            .accessibilityLabel("Bandit Bank sell commission rate")
+                        Text("%")
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .padding(.vertical, 6)
             } header: {
                 Text("Bandit Bank")
             } footer: {
