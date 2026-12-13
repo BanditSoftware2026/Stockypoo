@@ -172,3 +172,187 @@ struct InvestmentPurchaseService {
         )
     }
 }
+
+enum InvestmentSaleError: Error, LocalizedError {
+    case archivedPortfolio
+    case invalidQuantity
+    case invalidPrice
+    case invalidExchangeRate
+    case insufficientShares(available: Decimal, requested: Decimal)
+    case missingTradeHistory
+    case missingIdentity
+
+    var errorDescription: String? {
+        switch self {
+        case .archivedPortfolio:
+            return "An archived portfolio cannot make new sales."
+        case .invalidQuantity:
+            return "Enter a quantity greater than zero."
+        case .invalidPrice:
+            return "A valid sale price is required."
+        case .invalidExchangeRate:
+            return "Enter a valid exchange rate greater than zero."
+        case .insufficientShares(let available, let requested):
+            return "You are trying to sell \(requested.formatted()) shares, but only \(available.formatted()) are held."
+        case .missingTradeHistory:
+            return "This holding has no completed trade history, so its sale cost basis cannot yet be calculated."
+        case .missingIdentity:
+            return "The portfolio or investment is missing required information."
+        }
+    }
+}
+
+struct InvestmentSaleResult {
+    let transaction: TradeTransaction
+    let holding: Holding
+    let banditFeeGBP: Decimal
+    let netProceedsGBP: Decimal
+    let realisedSale: RealisedSaleResult
+    let remainingQuantity: Decimal
+    let remainingCostBasisGBP: Decimal
+}
+
+/// Records a simulated sale using split-adjusted ledger quantities and pooled
+/// average cost. The original buy and split records remain unchanged.
+struct InvestmentSaleService {
+    let banditFeeRate: Decimal
+
+    init(banditFeeRate: Decimal = 0.005) {
+        self.banditFeeRate = banditFeeRate
+    }
+
+    func sell(
+        stock: Stock,
+        from portfolio: Portfolio,
+        quantity: Decimal,
+        pricePerShare: Decimal,
+        exchangeRateToGBP: Decimal,
+        marketPriceAsOf: Date,
+        executedAt: Date = Date(),
+        in context: NSManagedObjectContext
+    ) throws -> InvestmentSaleResult {
+
+        guard !portfolio.isArchived else {
+            throw InvestmentSaleError.archivedPortfolio
+        }
+        guard quantity > .zero else {
+            throw InvestmentSaleError.invalidQuantity
+        }
+        guard pricePerShare > .zero else {
+            throw InvestmentSaleError.invalidPrice
+        }
+        guard exchangeRateToGBP > .zero else {
+            throw InvestmentSaleError.invalidExchangeRate
+        }
+        guard stock.id != nil, portfolio.id != nil else {
+            throw InvestmentSaleError.missingIdentity
+        }
+
+        let tradeCountRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        tradeCountRequest.predicate = NSPredicate(
+            format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
+            portfolio,
+            stock,
+            TransactionStatus.completed.rawValue
+        )
+        guard try context.count(for: tradeCountRequest) > 0 else {
+            throw InvestmentSaleError.missingTradeHistory
+        }
+
+        let currentHistory = try RealisedGainLossService().calculate(
+            for: portfolio,
+            stock: stock,
+            in: context
+        )
+        guard quantity <= currentHistory.endingQuantity else {
+            throw InvestmentSaleError.insufficientShares(
+                available: currentHistory.endingQuantity,
+                requested: quantity
+            )
+        }
+
+        let grossValueGBP = quantity * pricePerShare * exchangeRateToGBP
+        let feeGBP = grossValueGBP * banditFeeRate
+        let netProceedsGBP = grossValueGBP - feeGBP
+
+        let transaction = TradeTransaction(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            tradeType: .sell,
+            quantity: quantity,
+            pricePerShare: pricePerShare,
+            tradeCurrencyCode: stock.currencyCode ?? "GBP",
+            exchangeRateToGBP: exchangeRateToGBP,
+            banditFeeGBP: feeGBP,
+            executedAt: executedAt,
+            marketPriceAsOf: marketPriceAsOf
+        )
+
+        _ = BanditBankEntry(
+            context: context,
+            transactionID: transaction.id ?? UUID(),
+            portfolio: portfolio,
+            transactionValueGBP: grossValueGBP,
+            feeRate: banditFeeRate,
+            feeAmountGBP: feeGBP,
+            transaction: transaction
+        )
+
+        do {
+            let updatedHistory = try RealisedGainLossService().calculate(
+                for: portfolio,
+                stock: stock,
+                in: context
+            )
+            guard let realisedSale = updatedHistory.sales.first(where: {
+                $0.transactionID == transaction.id
+            }) else {
+                throw RealisedGainLossError.invalidTransaction(
+                    transactionID: transaction.id ?? UUID()
+                )
+            }
+
+            let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+            holdingRequest.fetchLimit = 1
+            holdingRequest.predicate = NSPredicate(
+                format: "portfolio == %@ AND stock == %@",
+                portfolio,
+                stock
+            )
+            let holding = try context.fetch(holdingRequest).first
+                ?? Holding(context: context, portfolio: portfolio, stock: stock)
+
+            holding.quantity = NSDecimalNumber(decimal: updatedHistory.endingQuantity)
+            holding.totalCostBasisGBP = NSDecimalNumber(
+                decimal: updatedHistory.endingCostBasisGBP
+            )
+            holding.averageCostPerShareGBP = NSDecimalNumber(
+                decimal: updatedHistory.endingQuantity > .zero
+                    ? updatedHistory.endingCostBasisGBP / updatedHistory.endingQuantity
+                    : .zero
+            )
+            holding.updatedAt = Date()
+
+            portfolio.cashBalanceGBP = NSDecimalNumber(
+                decimal: (portfolio.cashBalanceGBP ?? .zero).decimalValue + netProceedsGBP
+            )
+
+            try context.save()
+
+            return InvestmentSaleResult(
+                transaction: transaction,
+                holding: holding,
+                banditFeeGBP: feeGBP,
+                netProceedsGBP: netProceedsGBP,
+                realisedSale: realisedSale,
+                remainingQuantity: updatedHistory.endingQuantity,
+                remainingCostBasisGBP: updatedHistory.endingCostBasisGBP
+            )
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+}
+
