@@ -230,7 +230,7 @@ struct RealisedGainLossProcessingService {
         return String(format: "%d/%02d", startYear, (startYear + 1) % 100)
     }
 
-    private func taxYearBounds(containing date: Date) throws -> (Date, Date) {
+    private func taxYearBounds(containing date: Date) -> (Date, Date) {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let year = calendar.component(.year, from: date)
