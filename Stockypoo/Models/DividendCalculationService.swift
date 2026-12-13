@@ -35,6 +35,7 @@ struct DividendCalculation {
     let exchangeRateToGBP: Decimal
     let grossAmountGBP: Decimal
     let withholdingTaxGBP: Decimal
+    let taxableDividendAmountGBP: Decimal
     let estimatedDividendTaxGBP: Decimal
     let netAmountGBP: Decimal
 }
@@ -141,6 +142,7 @@ struct DividendCalculationService {
             exchangeRateToGBP: exchangeRateToGBP,
             grossAmountGBP: grossAmountGBP,
             withholdingTaxGBP: withholdingTaxGBP,
+            taxableDividendAmountGBP: taxableDividendGBP,
             estimatedDividendTaxGBP: estimatedDividendTaxGBP,
             netAmountGBP: netAmountGBP
         )
