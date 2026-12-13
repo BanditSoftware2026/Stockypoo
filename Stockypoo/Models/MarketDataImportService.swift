@@ -238,7 +238,8 @@ struct MarketDataImportService {
             let key = DividendEventKey(
                 exDate: exDate,
                 eventTypeRawValue: event.eventTypeRawValue ?? "cash",
-                currencyCode: (event.currencyCode ?? "").uppercased()
+                currencyCode: MarketDataCurrencyCode.normalized(event.currencyCode ?? ""),
+                sourceIdentifier: event.sourceIdentifier ?? ""
             )
             eventsByKey[key] = event
         }
@@ -250,7 +251,8 @@ struct MarketDataImportService {
             let key = DividendEventKey(
                 exDate: dividend.exDate,
                 eventTypeRawValue: dividend.eventTypeRawValue,
-                currencyCode: dividend.currencyCode.uppercased()
+                currencyCode: MarketDataCurrencyCode.normalized(dividend.currencyCode),
+                sourceIdentifier: source
             )
             let event: MarketDividendEvent
 
@@ -267,7 +269,7 @@ struct MarketDataImportService {
             }
 
             event.amountPerShare = NSDecimalNumber(decimal: dividend.amountPerShare)
-            event.currencyCode = dividend.currencyCode.uppercased()
+            event.currencyCode = MarketDataCurrencyCode.normalized(dividend.currencyCode)
             event.paymentDate = dividend.paymentDate
             event.recordDate = dividend.recordDate
             event.eventTypeRawValue = dividend.eventTypeRawValue
@@ -278,16 +280,18 @@ struct MarketDataImportService {
             DividendEventKey(
                 exDate: $0.exDate,
                 eventTypeRawValue: $0.eventTypeRawValue,
-                currencyCode: $0.currencyCode.uppercased()
+                currencyCode: MarketDataCurrencyCode.normalized($0.currencyCode),
+                sourceIdentifier: source
             )
         })
         var deletedCount = 0
-        for stored in staleEvents {
+        for stored in staleEvents where !events.isEmpty {
             guard let exDate = stored.exDate else { continue }
             let key = DividendEventKey(
                 exDate: exDate,
                 eventTypeRawValue: stored.eventTypeRawValue ?? "cash",
-                currencyCode: (stored.currencyCode ?? "").uppercased()
+                currencyCode: MarketDataCurrencyCode.normalized(stored.currencyCode ?? ""),
+                sourceIdentifier: stored.sourceIdentifier ?? ""
             )
             if !incomingKeys.contains(key) {
                 context.delete(stored)
@@ -387,7 +391,7 @@ struct MarketDataImportService {
 
         let incomingDates = Set(events.map(\.effectiveDate))
         var deleted = 0
-        for stored in staleEvents {
+        for stored in staleEvents where !events.isEmpty {
             guard let date = stored.effectiveDate else { continue }
             if !incomingDates.contains(date) {
                 context.delete(stored)
@@ -475,6 +479,7 @@ struct MarketDataImportService {
         let exDate: Date
         let eventTypeRawValue: String
         let currencyCode: String
+        let sourceIdentifier: String
     }
 
     private func validate(
