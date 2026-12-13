@@ -111,6 +111,7 @@ struct PortfolioMarketValuationService {
             let investmentHistory = try RealisedGainLossService().calculate(
                 for: portfolio,
                 stock: stock,
+                asOf: valuationDate,
                 in: context
             )
 
@@ -127,10 +128,11 @@ struct PortfolioMarketValuationService {
                     entityName: "TradeTransaction"
                 )
                 tradeCountRequest.predicate = NSPredicate(
-                    format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
+                    format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@ AND executedAt <= %@",
                     portfolio,
                     stock,
-                    TransactionStatus.completed.rawValue
+                    TransactionStatus.completed.rawValue,
+                    valuationDate as NSDate
                 )
                 let completedTradeCount = try context.count(for: tradeCountRequest)
 
@@ -202,8 +204,11 @@ struct PortfolioMarketValuationService {
                 continue
             }
 
-            let price = (priceBar.closePrice ?? .zero).decimalValue
-            let priceCurrency = (priceBar.currencyCode ?? stock.currencyCode ?? "GBP").uppercased()
+            let rawCurrency = priceBar.currencyCode ?? stock.currencyCode ?? "GBP"
+            let isPence = MarketDataCurrencyCode.isPence(rawCurrency)
+            let rawPrice = (priceBar.closePrice ?? .zero).decimalValue
+            let price = isPence ? rawPrice / 100 : rawPrice
+            let priceCurrency = isPence ? "GBP" : MarketDataCurrencyCode.normalized(rawCurrency)
             let priceDate = priceBar.tradingDate ?? valuationDate
 
             let exchangeRate: Decimal
@@ -230,7 +235,7 @@ struct PortfolioMarketValuationService {
                         marketValueGBP: nil,
                         unrealisedGainLossGBP: nil,
                         status: .missingExchangeRate,
-                        message: "No \\(priceCurrency)/GBP exchange rate is available on or before the valuation date."
+                        message: "No \(priceCurrency)/GBP exchange rate is available within the \(exchangeRateLookup.maximumAgeInDays)-day lookback ending on the valuation date."
                     )
                 )
                 continue
@@ -279,7 +284,7 @@ struct PortfolioMarketValuationService {
     ) throws -> DailyPriceBar? {
         let request = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
         request.predicate = NSPredicate(
-            format: "stock == %@ AND tradingDate <= %@",
+            format: "stock == %@ AND tradingDate <= %@ AND closePrice > 0",
             stock,
             date as NSDate
         )
