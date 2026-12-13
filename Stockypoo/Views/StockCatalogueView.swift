@@ -391,8 +391,8 @@ private struct StockDetailView: View {
     }
 
     private func stockSplitRatioText(for event: StockSplitEvent) -> String {
-        let numerator = event.numerator?.decimalValue ?? .zero
-        let denominator = event.denominator?.decimalValue ?? .zero
+        let numerator = event.numerator.decimalValue
+        let denominator = event.denominator.decimalValue
         return "Split · \(numerator.formatted()) : \(denominator.formatted())"
     }
 
