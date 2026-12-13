@@ -96,53 +96,61 @@ struct MarketDataStockSplitSyncService {
 
         return try await context.perform {
             try MarketDataSyncInFlightRegistry.performIfCurrent(token, for: key) {
-            guard let storedStock = try context.existingObject(with: stockObjectID) as? Stock else {
-                throw MarketDataSyncError.missingStockIdentity
-            }
-
-            let state = try context.marketDataSyncState(
-                for: storedStock,
-                providerIdentifier: coverageIdentifier
-            )
-            let imported = try importer.importStockSplitEvents(
-                downloaded,
-                for: storedStock,
-                sourceIdentifier: provider.identifier,
-                in: context,
-                replacingRanges: ranges
-            )
-
-            let bounds = MarketDataSyncCoveragePlanner.coveredBounds(
-                requestedStartDate: requestedStartDate,
-                requestedEndDate: requestedEndDate,
-                existingFrom: setup.1,
-                existingThrough: setup.2,
-                asOf: fetchedAt
-            )
-
-            if let bounds {
-                if let state {
-                    state.coveredFromDate = bounds.from
-                    state.coveredThroughDate = bounds.through
-                    state.lastSyncedAt = fetchedAt
-                } else {
-                    _ = MarketDataSyncState(
-                        context: context,
-                        stock: storedStock,
-                        providerIdentifier: coverageIdentifier,
-                        coveredFromDate: bounds.from,
-                        coveredThroughDate: bounds.through,
-                        lastSyncedAt: fetchedAt
-                    )
+                guard let storedStock = try context.existingObject(with: stockObjectID) as? Stock else {
+                    throw MarketDataSyncError.missingStockIdentity
                 }
-            }
 
-            return MarketDataStockSplitSyncSummary(
-                requestedRangeCount: providerRanges.count,
-                imported: imported,
-                coveredFromDate: bounds?.from ?? setup.1 ?? requestedStartDate,
-                coveredThroughDate: bounds?.through ?? setup.2 ?? min(requestedEndDate, fetchedAt)
-            )
+                let state = try context.marketDataSyncState(
+                    for: storedStock,
+                    providerIdentifier: coverageIdentifier
+                )
+                let imported = try importer.importStockSplitEvents(
+                    downloaded,
+                    for: storedStock,
+                    sourceIdentifier: provider.identifier,
+                    in: context,
+                    replacingRanges: ranges
+                )
+
+                // Rebuild each portfolio's stored Holding projection from the
+                // immutable trades plus the reconciled split history. Re-running
+                // this after a refresh or correction cannot apply a split twice.
+                _ = try HoldingPositionProjectionService().synchronise(
+                    for: storedStock,
+                    in: context
+                )
+
+                let bounds = MarketDataSyncCoveragePlanner.coveredBounds(
+                    requestedStartDate: requestedStartDate,
+                    requestedEndDate: requestedEndDate,
+                    existingFrom: setup.1,
+                    existingThrough: setup.2,
+                    asOf: fetchedAt
+                )
+
+                if let bounds {
+                    if let state {
+                        state.coveredFromDate = bounds.from
+                        state.coveredThroughDate = bounds.through
+                        state.lastSyncedAt = fetchedAt
+                    } else {
+                        _ = MarketDataSyncState(
+                            context: context,
+                            stock: storedStock,
+                            providerIdentifier: coverageIdentifier,
+                            coveredFromDate: bounds.from,
+                            coveredThroughDate: bounds.through,
+                            lastSyncedAt: fetchedAt
+                        )
+                    }
+                }
+
+                return MarketDataStockSplitSyncSummary(
+                    requestedRangeCount: providerRanges.count,
+                    imported: imported,
+                    coveredFromDate: bounds?.from ?? setup.1 ?? requestedStartDate,
+                    coveredThroughDate: bounds?.through ?? setup.2 ?? min(requestedEndDate, fetchedAt)
+                )
             }
         }
     }

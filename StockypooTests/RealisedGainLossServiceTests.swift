@@ -44,6 +44,44 @@ final class RealisedGainLossServiceTests: XCTestCase {
         XCTAssertEqual(result.endingCostBasisGBP, 75)
     }
 
+    func testHoldingProjectionRebuildsSplitAdjustedQuantityWithoutDoubleApplying() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context)
+        let holding = Holding(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: 10,
+            averageCostPerShareGBP: 10
+        )
+
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 10, price: 10, fee: 0, day: 1
+        )
+        _ = StockSplitEvent(
+            context: context,
+            stock: stock,
+            effectiveDate: utcDate(day: 2),
+            numerator: 4,
+            denominator: 1,
+            sourceIdentifier: "test-provider"
+        )
+
+        let projectionService = HoldingPositionProjectionService()
+        XCTAssertEqual(try projectionService.synchronise(for: stock, in: context), 1)
+        XCTAssertEqual((holding.quantity ?? .zero).decimalValue, 40)
+        XCTAssertEqual((holding.totalCostBasisGBP ?? .zero).decimalValue, 100)
+        XCTAssertEqual((holding.averageCostPerShareGBP ?? .zero).decimalValue, Decimal(string: "2.5")!)
+
+        // Rebuilding the projection is idempotent: the same split is not applied twice.
+        XCTAssertEqual(try projectionService.synchronise(for: stock, in: context), 1)
+        XCTAssertEqual((holding.quantity ?? .zero).decimalValue, 40)
+        XCTAssertEqual((holding.totalCostBasisGBP ?? .zero).decimalValue, 100)
+    }
+
     func testCalculatesRealisedGainUsingWeightedAverageCostAndFees() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext

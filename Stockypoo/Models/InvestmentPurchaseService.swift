@@ -93,13 +93,30 @@ struct InvestmentPurchaseService {
         let holding = try context.fetch(holdingRequest).first
             ?? Holding(context: context, portfolio: portfolio, stock: stock)
 
+        let tradeCountRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        tradeCountRequest.predicate = NSPredicate(
+            format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
+            portfolio,
+            stock,
+            TransactionStatus.completed.rawValue
+        )
+        let hasTradeHistory = try context.count(for: tradeCountRequest) > 0
+
         let existingHistory = try RealisedGainLossService().calculate(
             for: portfolio,
             stock: stock,
             in: context
         )
-        let oldQuantity = existingHistory.endingQuantity
-        let oldCostBasis = existingHistory.endingCostBasisGBP
+
+        // A manually/opening holding may have no trade ledger yet. Preserve that
+        // stored balance instead of replacing it with zero on the first purchase.
+        let oldQuantity = hasTradeHistory
+            ? existingHistory.endingQuantity
+            : (holding.quantity ?? .zero).decimalValue
+        let oldCostBasis = hasTradeHistory
+            ? existingHistory.endingCostBasisGBP
+            : (holding.totalCostBasisGBP ?? .zero).decimalValue
+
         let newQuantity = oldQuantity + quantity
         let newCostBasis = oldCostBasis + totalCostGBP
 
@@ -144,8 +161,6 @@ struct InvestmentPurchaseService {
             throw error
         }
 
-        // Keep identity referenced so accidental unused-value changes are caught
-        // during future model refactors.
         _ = stockID
         _ = portfolioID
 
