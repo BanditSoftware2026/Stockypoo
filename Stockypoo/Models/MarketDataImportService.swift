@@ -339,8 +339,9 @@ struct MarketDataImportService {
         if let earliestDate, let latestDate {
             let request = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
             request.predicate = NSPredicate(
-                format: "stock == %@ AND effectiveDate >= %@ AND effectiveDate <= %@",
+                format: "stock == %@ AND sourceIdentifier == %@ AND effectiveDate >= %@ AND effectiveDate <= %@",
                 stock,
+                source,
                 earliestDate as NSDate,
                 latestDate as NSDate
             )
