@@ -58,20 +58,13 @@ struct RealisedGainLossProcessingService {
         _ summary: RealisedGainLossSummary,
         for portfolio: Portfolio,
         stock: Stock,
-        estimatedCapitalGainsTaxRate: Decimal = RealisedGainLossProcessingService.defaultCapitalGainsTaxRate,
-        annualExemptionGBP: Decimal = RealisedGainLossProcessingService.defaultAnnualExemptionGBP,
+        estimatedCapitalGainsTaxRate: Decimal? = nil,
+        annualExemptionGBP: Decimal? = nil,
         taxYearDate: Date? = nil,
-        taxRulesVersion: String = "simulation-v2",
+        taxRulesVersion: String? = nil,
         in context: NSManagedObjectContext
     ) throws -> RealisedGainLossProcessingResult {
 
-        guard estimatedCapitalGainsTaxRate >= .zero,
-              estimatedCapitalGainsTaxRate <= 1 else {
-            throw RealisedGainLossProcessingError.invalidTaxRate
-        }
-        guard annualExemptionGBP >= .zero else {
-            throw RealisedGainLossProcessingError.invalidAnnualExemption
-        }
         guard portfolio.id == summary.portfolioID,
               stock.id == summary.stockID else {
             throw RealisedGainLossProcessingError.mismatchedSummary
@@ -114,6 +107,28 @@ struct RealisedGainLossProcessingService {
 
         let taxYear = ukTaxYear(for: taxDate)
         let (yearStart, yearEnd) = taxYearBounds(containing: taxDate)
+
+        let rulesRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        rulesRequest.fetchLimit = 1
+        rulesRequest.predicate = NSPredicate(format: "taxYear == %@", taxYear)
+        let storedRules = try context.fetch(rulesRequest).first
+
+        let resolvedTaxRate = estimatedCapitalGainsTaxRate
+            ?? storedRules?.capitalGainsTaxRate?.decimalValue
+            ?? Self.defaultCapitalGainsTaxRate
+        let resolvedExemption = annualExemptionGBP
+            ?? storedRules?.annualCGTExemptionGBP?.decimalValue
+            ?? Self.defaultAnnualExemptionGBP
+        let resolvedRulesVersion = taxRulesVersion
+            ?? storedRules?.rulesVersion
+            ?? "simulation-v2"
+
+        guard (0...1).contains(resolvedTaxRate) else {
+            throw RealisedGainLossProcessingError.invalidTaxRate
+        }
+        guard resolvedExemption >= .zero else {
+            throw RealisedGainLossProcessingError.invalidAnnualExemption
+        }
 
         // Get all completed trades in this installation, then select the sales
         // in the relevant UK tax year. Group by portfolio and investment so
@@ -187,8 +202,8 @@ struct RealisedGainLossProcessingService {
 
         for (sale, transaction) in realisedSales {
             cumulativeRealisedGain += sale.realisedGainLossGBP
-            let taxableGains = max(.zero, cumulativeRealisedGain - annualExemptionGBP)
-            let cumulativeLiability = taxableGains * estimatedCapitalGainsTaxRate
+            let taxableGains = max(.zero, cumulativeRealisedGain - resolvedExemption)
+            let cumulativeLiability = taxableGains * resolvedTaxRate
             let incrementalTax = cumulativeLiability - previousLiability
             previousLiability = cumulativeLiability
 
@@ -200,7 +215,7 @@ struct RealisedGainLossProcessingService {
                 taxableAmountGBP: sale.realisedGainLossGBP,
                 estimatedTaxGBP: incrementalTax,
                 taxYear: taxYear,
-                taxRulesVersion: taxRulesVersion
+                taxRulesVersion: resolvedRulesVersion
             )
             taxTransactions.append(record)
         }
