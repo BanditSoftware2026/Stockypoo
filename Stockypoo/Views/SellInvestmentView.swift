@@ -56,7 +56,7 @@ struct SellInvestmentView: View {
             stock,
             TransactionStatus.completed.rawValue
         )
-        return (try? context.count(for: request)) ?? 0 > 0
+        return ((try? context.count(for: request)) ?? 0) > 0
     }
 
     private var quantity: Decimal? {
