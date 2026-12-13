@@ -377,7 +377,7 @@ final class PersistenceControllerTests: XCTestCase {
 
         XCTAssertEqual(
             try SimulationSettings.commissionRate(for: .buy, in: context),
-            Decimal(string: "0.005")
+            Decimal(string: "0.005")!
         )
 
         let settings = SimulationSettings(
@@ -389,11 +389,11 @@ final class PersistenceControllerTests: XCTestCase {
 
         XCTAssertEqual(
             try SimulationSettings.commissionRate(for: .buy, in: context),
-            Decimal(string: "0.0125")
+            Decimal(string: "0.0125")!
         )
         XCTAssertEqual(
             try SimulationSettings.commissionRate(for: .sell, in: context),
-            Decimal(string: "0.0075")
+            Decimal(string: "0.0075")!
         )
         XCTAssertNotNil(settings.objectID)
     }
