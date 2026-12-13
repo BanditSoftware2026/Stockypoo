@@ -92,6 +92,80 @@ final class PortfolioMarketValuationServiceTests: XCTestCase {
         XCTAssertEqual(result.holdings.first?.marketValueGBP, 120)
     }
 
+    func testHistoricalValuationExcludesHoldingWhoseFirstTradeIsInFuture() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context, symbol: "LATER", currency: "GBP")
+        makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 10, costBasis: 100)
+        _ = TradeTransaction(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            tradeType: .buy,
+            quantity: 10,
+            pricePerShare: 10,
+            tradeCurrencyCode: "GBP",
+            exchangeRateToGBP: 1,
+            banditFeeGBP: 0,
+            executedAt: utcDate(2026, 12, 12)
+        )
+        makePrice(in: context, stock: stock, date: utcDate(2026, 12, 8), close: 12, currency: "GBP")
+
+        let result = try PortfolioMarketValuationService().calculate(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10),
+            in: context
+        )
+
+        XCTAssertTrue(result.holdings.isEmpty)
+        XCTAssertEqual(result.totalMarketValueGBP, .zero)
+    }
+
+    func testPriceTimestampLaterOnValuationDayIsIncluded() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context, symbol: "TODAY", currency: "GBP")
+        makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 2, costBasis: 10)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let lateSameDay = calendar.date(from: DateComponents(
+            year: 2026, month: 12, day: 10, hour: 18
+        ))!
+        makePrice(in: context, stock: stock, date: lateSameDay, close: 15, currency: "GBP")
+
+        let result = try PortfolioMarketValuationService().calculate(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10),
+            in: context
+        )
+
+        XCTAssertEqual(result.holdings.first?.priceDate, lateSameDay)
+        XCTAssertEqual(result.holdings.first?.marketValueGBP, 30)
+    }
+
+    func testDuplicateHoldingsAreNotCountedTwice() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context, symbol: "DUP", currency: "GBP")
+        makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 2, costBasis: 10)
+        makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 2, costBasis: 10)
+        makePrice(in: context, stock: stock, date: utcDate(2026, 12, 8), close: 15, currency: "GBP")
+
+        let result = try PortfolioMarketValuationService().calculate(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10),
+            in: context
+        )
+
+        XCTAssertEqual(result.holdings.count, 1)
+        XCTAssertEqual(result.skippedHoldingCount, 1)
+        XCTAssertTrue(result.hasIncompleteValuation)
+        XCTAssertEqual(result.totalMarketValueGBP, 30)
+    }
+
     func testValuesGBpPriceInPounds() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
