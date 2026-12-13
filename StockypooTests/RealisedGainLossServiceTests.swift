@@ -44,6 +44,40 @@ final class RealisedGainLossServiceTests: XCTestCase {
         XCTAssertEqual(result.endingCostBasisGBP, 75)
     }
 
+    func testAsOfCalculationExcludesFutureTradesAndSplits() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context)
+
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 10, price: 10, fee: 0, day: 1
+        )
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 5, price: 20, fee: 0, day: 12
+        )
+        _ = StockSplitEvent(
+            context: context,
+            stock: stock,
+            effectiveDate: utcDate(day: 13),
+            numerator: 2,
+            denominator: 1,
+            sourceIdentifier: "test-provider"
+        )
+
+        let result = try RealisedGainLossService().calculate(
+            for: portfolio,
+            stock: stock,
+            asOf: utcDate(day: 10),
+            in: context
+        )
+
+        XCTAssertEqual(result.endingQuantity, 10)
+        XCTAssertEqual(result.endingCostBasisGBP, 100)
+    }
+
     func testHoldingProjectionRebuildsSplitAdjustedQuantityWithoutDoubleApplying() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
