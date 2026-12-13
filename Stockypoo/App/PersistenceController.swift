@@ -17,7 +17,7 @@ final class PersistenceController {
             container.persistentStoreDescriptions = [description]
         }
 
-        // Allow existing stores to adopt additive model changes such as isArchived.
+        // Allow existing stores to adopt additive changes through inferred migration.
         container.persistentStoreDescriptions.forEach { description in
             description.shouldMigrateStoreAutomatically = true
             description.shouldInferMappingModelAutomatically = true
@@ -26,7 +26,7 @@ final class PersistenceController {
         container.loadPersistentStores { description, error in
             guard let error = error else {
                 if description.type != NSInMemoryStoreType {
-                    Self.backfillLegacyOpeningBalanceDates(in: self.container.viewContext)
+                    Self.backfillLegacyOpeningBalanceDates(in: self.container.viewContext, storeURL: description.url)
                 }
                 Self.normaliseStoredExchangeRates(in: self.container.viewContext)
                 return
@@ -43,8 +43,12 @@ final class PersistenceController {
 
     /// Backfills opening dates once for holdings created before the field existed.
     /// updatedAt is only an estimate, so each migrated date is flagged for review.
-    private static func backfillLegacyOpeningBalanceDates(in context: NSManagedObjectContext) {
-        let migrationKey = "Stockypoo.openingBalanceDateBackfill.v1"
+    private static func backfillLegacyOpeningBalanceDates(
+        in context: NSManagedObjectContext,
+        storeURL: URL?
+    ) {
+        let storeIdentity = storeURL?.standardizedFileURL.path ?? "default"
+        let migrationKey = "Stockypoo.openingBalanceDateBackfill.v1.\(storeIdentity)"
         guard !UserDefaults.standard.bool(forKey: migrationKey) else { return }
 
         context.perform {
