@@ -77,6 +77,8 @@ struct PortfolioMarketValuation {
 /// the valuation date. Foreign-currency prices use the latest recorded FX
 /// rate no more than seven days old on or before that same valuation date.
 /// Trade and split history is also limited to the valuation date. No future data is used.
+/// The supplied context must be accessed on its own queue; current app callers
+/// use the main-queue viewContext from SwiftUI.
 struct PortfolioMarketValuationService {
 
     private let exchangeRateLookup = ExchangeRateLookupService()
@@ -98,6 +100,7 @@ struct PortfolioMarketValuationService {
             portfolio
         )
         request.sortDescriptors = [
+            NSSortDescriptor(key: "quantity", ascending: false),
             NSSortDescriptor(key: "id", ascending: true)
         ]
 
