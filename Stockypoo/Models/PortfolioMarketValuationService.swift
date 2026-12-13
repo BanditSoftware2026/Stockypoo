@@ -176,7 +176,7 @@ struct PortfolioMarketValuationService {
                 guard openingBalanceEnd <= valuationEnd else {
                     // An estimated date cannot prove whether the holding existed
                     // on an earlier historical date, so report the valuation incomplete.
-                    if holding.openingBalanceDateNeedsReview {
+                    if holding.needsOpeningBalanceDateReview {
                         skippedHoldingCount += 1
                     }
                     continue
