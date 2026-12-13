@@ -411,15 +411,14 @@ struct MarketDataImportService {
         var seenKeys = Set<DividendEventKey>()
 
         for event in events {
-            let receivedCurrency = event.currencyCode
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .uppercased()
+            let receivedCurrency = MarketDataCurrencyCode.normalized(event.currencyCode)
 
             guard !receivedCurrency.isEmpty else {
                 throw MarketDataImportError.missingDividendCurrency
             }
 
-            guard receivedCurrency == expectedCurrency else {
+            let isGBPQuoteUnitDifference = [expectedCurrency, receivedCurrency].sorted() == ["GBP", "GBX"]
+            guard receivedCurrency == expectedCurrency || isGBPQuoteUnitDifference else {
                 throw MarketDataImportError.currencyMismatch(
                     expected: expectedCurrency,
                     received: receivedCurrency
