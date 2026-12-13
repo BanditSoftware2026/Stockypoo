@@ -37,6 +37,10 @@ struct TaxSettingsView: View {
     var body: some View {
         Form {
             Section {
+                Text("These are simplified Stockypoo simulation assumptions, not HMRC tax bands or a real-world tax calculation. The flat rates are intentionally configurable.")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+
                 if taxYears.isEmpty {
                     Text("No tax years have been configured.")
                         .foregroundColor(.secondary)
@@ -62,7 +66,7 @@ struct TaxSettingsView: View {
                     .padding(.vertical, 6)
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Capital gains tax rate")
+                        Text("Simulation capital gains tax rate")
                             .font(.subheadline)
                             .foregroundColor(.secondary)
                         HStack {
@@ -76,7 +80,7 @@ struct TaxSettingsView: View {
                     .padding(.vertical, 6)
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Dividend tax rate")
+                        Text("Simulation dividend tax rate")
                             .font(.subheadline)
                             .foregroundColor(.secondary)
                         HStack {
@@ -115,7 +119,7 @@ struct TaxSettingsView: View {
             } header: {
                 Text("Annual tax rules")
             } footer: {
-                Text("Each financial year has its own flat tax rates and CGT exemption. Changes recalculate tax on existing transactions in that year, across all portfolios.")
+                Text("Each financial year has its own configurable simulation rates and CGT exemption. Changes recalculate tax on existing transactions in that year, across all portfolios. Adding a year copies the previous year's settings; review them before using the new year.")
             }
 
             Section {
