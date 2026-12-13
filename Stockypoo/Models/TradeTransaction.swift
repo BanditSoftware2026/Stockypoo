@@ -86,7 +86,7 @@ struct InvestmentShareHistory {
             entityName: "StockSplitEvent"
         )
         splitRequest.predicate = NSPredicate(
-            format: "stock == %@ AND effectiveDate < %@",
+            format: "stock == %@ AND effectiveDate <= %@",
             stock,
             date as NSDate
         )
