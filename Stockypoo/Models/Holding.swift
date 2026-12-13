@@ -12,8 +12,8 @@ extension Holding {
 
     /// True until the user has checked the migration-estimated opening date.
     var needsOpeningBalanceDateReview: Bool {
-        get { (value(forKey: "needsOpeningBalanceDateReview") as? NSNumber)?.boolValue ?? false }
-        set { setValue(NSNumber(value: newValue), forKey: "needsOpeningBalanceDateReview") }
+        get { (value(forKey: "openingBalanceDateNeedsReview") as? NSNumber)?.boolValue ?? false }
+        set { setValue(NSNumber(value: newValue), forKey: "openingBalanceDateNeedsReview") }
     }
 
     convenience init(
