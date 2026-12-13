@@ -274,6 +274,25 @@ final class PortfolioMarketValuationServiceTests: XCTestCase {
         XCTAssertEqual(result.staleHoldingCount, 1)
     }
 
+    func testInvalidCurrencyCodeShowsItsActualError() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context, symbol: "BADFX", currency: "US")
+        makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 1, costBasis: 10)
+        makePrice(in: context, stock: stock, date: utcDate(2026, 12, 8), close: 10, currency: "US")
+
+        let result = try PortfolioMarketValuationService().calculate(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10),
+            in: context
+        )
+
+        let valuation = try XCTUnwrap(result.holdings.first)
+        XCTAssertEqual(valuation.status, .missingExchangeRate)
+        XCTAssertTrue(valuation.message?.contains("not a valid currency code") == true)
+    }
+
     func testReportsMissingPriceAndMissingExchangeRateSeparately() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
