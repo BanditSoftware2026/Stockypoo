@@ -109,7 +109,7 @@ final class DividendCalculationServiceTests: XCTestCase {
             stock: stock,
             dividendEventID: UUID(),
             sharesHeld: 1,
-            grossAmountGBP: 400,
+            grossAmountGBP: 480,
             paymentDate: utcDate(year: 2026, month: 12, day: 20)
         )
 
@@ -129,8 +129,8 @@ final class DividendCalculationServiceTests: XCTestCase {
         )
 
         XCTAssertEqual(result.grossAmountGBP, Decimal(string: "42")!)
-        XCTAssertEqual(result.taxableDividendAmountGBP, Decimal.zero)
-        XCTAssertEqual(result.estimatedDividendTaxGBP, Decimal.zero)
+        XCTAssertEqual(result.taxableDividendAmountGBP, Decimal(22))
+        XCTAssertEqual(result.estimatedDividendTaxGBP, Decimal(string: "2.2")!)
     }
 
     func testCalculatesEntitlementFromTradesBeforeExDate() throws {
@@ -176,6 +176,10 @@ final class DividendCalculationServiceTests: XCTestCase {
             quote: "GBP",
             value: "2.00"
         )
+        let rulesRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        rulesRequest.predicate = NSPredicate(format: "taxYear == %@", "2026/27")
+        try XCTUnwrap(context.fetch(rulesRequest).first).dividendAllowanceGBP = .zero
+
         let result = try DividendCalculationService().calculate(
             event: event,
             for: portfolio,
