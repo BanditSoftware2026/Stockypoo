@@ -17,7 +17,7 @@ enum ExchangeRateLookupError: Error, LocalizedError, Equatable {
             formatter.dateStyle = .medium
             formatter.timeStyle = .none
             let formattedDate = formatter.string(from: date)
-            return "No exchange rate was found for \(baseCurrency)/\(quoteCurrency) on or before \(formattedDate)."
+            return "No exchange rate was found for \(baseCurrency)/\(quoteCurrency) within the permitted lookback ending \(formattedDate)."
         }
     }
 }
