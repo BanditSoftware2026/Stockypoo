@@ -1,0 +1,473 @@
+import SwiftUI
+import CoreData
+
+struct SellInvestmentView: View {
+    @Environment(\.managedObjectContext) private var context
+    @Environment(\.dismiss) private var dismiss
+
+    @ObservedObject var portfolio: Portfolio
+
+    @FetchRequest private var holdings: FetchedResults<Holding>
+
+    @State private var selectedHoldingID: UUID?
+    @State private var quantityText = "1"
+    @State private var exchangeRateText = ""
+    @State private var marketPrice: Decimal?
+    @State private var marketPriceDate: Date?
+    @State private var isLoadingPrice = false
+    @State private var isSelling = false
+    @State private var errorMessage: String?
+    @State private var showingConfirmation = false
+    @State private var saleSummary = ""
+    @State private var showingSaleComplete = false
+
+    init(portfolio: Portfolio) {
+        self.portfolio = portfolio
+        _holdings = FetchRequest(
+            sortDescriptors: [
+                NSSortDescriptor(key: "updatedAt", ascending: false)
+            ],
+            predicate: NSCompoundPredicate(andPredicateWithSubpredicates: [
+                NSPredicate(format: "portfolio == %@", portfolio),
+                NSPredicate(format: "quantity > 0")
+            ]),
+            animation: .default
+        )
+    }
+
+    private var selectedHolding: Holding? {
+        holdings.first { $0.id == selectedHoldingID }
+    }
+
+    private var selectedStock: Stock? {
+        selectedHolding?.stock
+    }
+
+    private var availableQuantity: Decimal {
+        (selectedHolding?.quantity ?? .zero).decimalValue
+    }
+
+    private var hasTradeHistory: Bool {
+        guard let stock = selectedStock else { return false }
+        let request = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        request.predicate = NSPredicate(
+            format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
+            portfolio,
+            stock,
+            TransactionStatus.completed.rawValue
+        )
+        return ((try? context.count(for: request)) ?? 0) > 0
+    }
+
+    private var quantity: Decimal? {
+        Decimal(
+            string: quantityText.trimmingCharacters(in: .whitespacesAndNewlines),
+            locale: Locale(identifier: "en_GB")
+        )
+    }
+
+    private var exchangeRate: Decimal? {
+        guard let stock = selectedStock else { return nil }
+        if stock.currencyCode?.uppercased() == "GBP" { return 1 }
+        return Decimal(
+            string: exchangeRateText.trimmingCharacters(in: .whitespacesAndNewlines),
+            locale: Locale(identifier: "en_GB")
+        )
+    }
+
+    private var grossValueGBP: Decimal? {
+        guard let quantity, quantity > .zero,
+              let marketPrice, let exchangeRate, exchangeRate > .zero else {
+            return nil
+        }
+        return quantity * marketPrice * exchangeRate
+    }
+
+    private var banditFeeGBP: Decimal {
+        (grossValueGBP ?? .zero) * Decimal(string: "0.005")!
+    }
+
+    private var netProceedsGBP: Decimal {
+        (grossValueGBP ?? .zero) - banditFeeGBP
+    }
+
+    private var estimatedGainLossGBP: Decimal? {
+        guard let holding = selectedHolding,
+              let quantity,
+              quantity > .zero,
+              let grossValueGBP else { return nil }
+        let averageCost = (holding.averageCostPerShareGBP ?? .zero).decimalValue
+        return grossValueGBP - banditFeeGBP - (averageCost * quantity)
+    }
+
+    private var canSell: Bool {
+        !portfolio.isArchived
+            && !isLoadingPrice
+            && !isSelling
+            && selectedHolding != nil
+            && hasTradeHistory
+            && marketPrice != nil
+            && marketPriceDate != nil
+            && (quantity ?? .zero) > .zero
+            && (quantity ?? .zero) <= availableQuantity
+            && (exchangeRate ?? .zero) > .zero
+    }
+
+    var body: some View {
+        Form {
+            portfolioSection
+            investmentSection
+            priceSection
+            quantitySection
+            proceedsSection
+
+            if let errorMessage {
+                Section {
+                    Text(errorMessage)
+                        .font(.footnote)
+                        .foregroundColor(.red)
+                }
+            }
+        }
+        .navigationTitle("Sell Investment")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") { dismiss() }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Sell") {
+                    showingConfirmation = true
+                }
+                .disabled(!canSell)
+            }
+        }
+        .onAppear {
+            if selectedHoldingID == nil {
+                selectedHoldingID = holdings.first?.id
+            }
+        }
+        .onChange(of: selectedHoldingID) { _ in
+            marketPrice = nil
+            marketPriceDate = nil
+            exchangeRateText = ""
+            quantityText = "1"
+            errorMessage = nil
+            loadMarketPrice()
+        }
+        .confirmationDialog(
+            "Confirm simulated sale?",
+            isPresented: $showingConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Sell Investment", role: .destructive) {
+                completeSale()
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("Sell \(quantityText) \(selectedStock?.symbol ?? "units") for \(netProceedsGBP.formatted(.currency(code: "GBP"))) after the 0.50% Bandit Bank fee.")
+        }
+        .alert("Sale complete", isPresented: $showingSaleComplete) {
+            Button("OK") { dismiss() }
+        } message: {
+            Text(saleSummary)
+        }
+    }
+
+    private var portfolioSection: some View {
+        Section {
+            LabeledContent("Name", value: portfolio.name ?? "Portfolio")
+            LabeledContent(
+                "Available cash",
+                value: portfolio.availableCashGBP.formatted(.currency(code: "GBP"))
+            )
+        } header: {
+            Text("Portfolio")
+        }
+    }
+
+    private var investmentSection: some View {
+        Section {
+            if holdings.isEmpty {
+                Text("There are no holdings available to sell.")
+                    .foregroundColor(.secondary)
+            } else {
+                Picker("Investment", selection: $selectedHoldingID) {
+                    Text("Select an investment").tag(UUID?.none)
+                    ForEach(holdings, id: \.objectID) { holding in
+                        let stock = holding.stock
+                        Text("\(stock?.companyName ?? stock?.symbol ?? "Investment") (\(stock?.symbol ?? "—"))")
+                            .tag(holding.id as UUID?)
+                    }
+                }
+                if selectedStock != nil {
+                    LabeledContent("Shares held", value: availableQuantity.formatted())
+                    LabeledContent("Average cost", value: ((selectedHolding?.averageCostPerShareGBP ?? .zero).decimalValue).formatted(.currency(code: "GBP")))
+                    if hasTradeHistory {
+                        Text("Only shares currently recorded in this portfolio can be sold.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    } else {
+                        Text("This opening holding has no completed trade history. It must be recorded in the transaction ledger before it can be sold.")
+                            .font(.footnote)
+                            .foregroundColor(.orange)
+                    }
+                }
+            }
+        } header: {
+            Text("Holding")
+        }
+    }
+
+    private var priceSection: some View {
+        Section {
+            if isLoadingPrice {
+                HStack {
+                    ProgressView()
+                    Text("Loading latest market price…")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                }
+            } else if let marketPrice, let stock = selectedStock {
+                LabeledContent(
+                    "Latest closing price",
+                    value: marketPrice.formatted(.currency(code: stock.currencyCode ?? "GBP"))
+                )
+                if let marketPriceDate {
+                    LabeledContent(
+                        "Price date",
+                        value: marketPriceDate.formatted(date: .abbreviated, time: .omitted)
+                    )
+                }
+                Button("Refresh market price") {
+                    loadMarketPrice(forceRefresh: true)
+                }
+                .disabled(isLoadingPrice)
+            } else {
+                Text("No market price is available yet.")
+                    .foregroundColor(.secondary)
+                Button("Load market price") {
+                    loadMarketPrice(forceRefresh: true)
+                }
+                .disabled(selectedStock == nil || isLoadingPrice)
+            }
+
+            if let stock = selectedStock,
+               stock.currencyCode?.uppercased() != "GBP" {
+                TextField("GBP per 1 \(stock.currencyCode ?? "foreign currency")", text: $exchangeRateText)
+                    .keyboardType(.decimalPad)
+                Text("Enter how many pounds one unit of the trading currency is worth. The rate is saved with the simulated sale.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            } else if selectedStock != nil {
+                LabeledContent("Currency conversion", value: "1.000000 (GBP)")
+            }
+        } header: {
+            Text("Market price")
+        } footer: {
+            Text("Stockypoo uses the latest available daily closing price, not a live intraday quote.")
+        }
+    }
+
+    private var quantitySection: some View {
+        Section {
+            TextField("Number of shares or units", text: $quantityText)
+                .keyboardType(.decimalPad)
+            if let quantity, quantity > availableQuantity {
+                Text("You cannot sell more than the \(availableQuantity.formatted()) shares held.")
+                    .font(.footnote)
+                    .foregroundColor(.red)
+            }
+            Button("Sell all shares") {
+                quantityText = NSDecimalNumber(decimal: availableQuantity).stringValue
+            }
+            .disabled(availableQuantity <= .zero)
+        } header: {
+            Text("Quantity to sell")
+        }
+    }
+
+    private var proceedsSection: some View {
+        Section {
+            LabeledContent(
+                "Sale value",
+                value: (grossValueGBP ?? .zero).formatted(.currency(code: "GBP"))
+            )
+            LabeledContent(
+                "Bandit Bank fee (0.50%)",
+                value: banditFeeGBP.formatted(.currency(code: "GBP"))
+            )
+            LabeledContent(
+                "Net proceeds",
+                value: netProceedsGBP.formatted(.currency(code: "GBP"))
+            )
+            .fontWeight(.semibold)
+
+            if let estimatedGainLossGBP {
+                LabeledContent(
+                    "Estimated gain / loss",
+                    value: estimatedGainLossGBP.formatted(.currency(code: "GBP"))
+                )
+            }
+        } header: {
+            Text("Sale estimate")
+        } footer: {
+            Text("The final realised gain or loss is calculated from the transaction history when the sale is recorded.")
+        }
+    }
+
+    private func loadMarketPrice(forceRefresh: Bool = false) {
+        guard let stock = selectedStock else { return }
+        isLoadingPrice = true
+        errorMessage = nil
+
+        Task {
+            do {
+                if forceRefresh || latestStoredPrice(for: stock) == nil {
+                    guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
+                          !apiKey.isEmpty else {
+                        throw MarketPriceLoadError.missingCredential
+                    }
+
+                    let provider = TwelveDataProvider(apiKey: apiKey)
+                    let endDate = Date()
+                    let startDate = Calendar.current.date(
+                        byAdding: .day,
+                        value: -30,
+                        to: endDate
+                    ) ?? endDate
+
+                    _ = try await MarketDataSyncService().synchronise(
+                        stock: stock,
+                        from: startDate,
+                        through: endDate,
+                        using: provider,
+                        in: context
+                    )
+                }
+
+                guard let price = latestStoredPrice(for: stock),
+                      let close = price.closePrice?.decimalValue,
+                      let date = price.tradingDate else {
+                    throw MarketPriceLoadError.noPrice
+                }
+
+                marketPrice = close
+                marketPriceDate = date
+
+                if stock.currencyCode?.uppercased() != "GBP" {
+                    let baseCurrency = stock.currencyCode ?? "USD"
+                    if let storedRate = try? ExchangeRateLookupService().rate(
+                        from: baseCurrency,
+                        to: "GBP",
+                        on: date,
+                        in: context
+                    ) {
+                        exchangeRateText = NSDecimalNumber(decimal: storedRate).stringValue
+                    } else {
+                        guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
+                              !apiKey.isEmpty else {
+                            throw MarketPriceLoadError.missingCredential
+                        }
+                        let provider = TwelveDataProvider(apiKey: apiKey)
+                        let fetchedRate = try await provider.fetchExchangeRate(
+                            from: baseCurrency,
+                            to: "GBP",
+                            on: date
+                        )
+                        _ = ExchangeRate(
+                            context: context,
+                            rateDate: date,
+                            baseCurrencyCode: baseCurrency,
+                            quoteCurrencyCode: "GBP",
+                            rate: fetchedRate,
+                            sourceIdentifier: "twelve-data"
+                        )
+                        try context.save()
+                        exchangeRateText = NSDecimalNumber(decimal: fetchedRate).stringValue
+                    }
+                }
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+            isLoadingPrice = false
+        }
+    }
+
+    private func latestStoredPrice(for stock: Stock) -> DailyPriceBar? {
+        let request = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+        request.fetchLimit = 1
+        request.sortDescriptors = [
+            NSSortDescriptor(key: "tradingDate", ascending: false)
+        ]
+        request.predicate = NSPredicate(format: "stock == %@", stock)
+        return try? context.fetch(request).first
+    }
+
+    private func completeSale() {
+        guard let stock = selectedStock,
+              let quantity,
+              let marketPrice,
+              let exchangeRate,
+              let marketPriceDate else {
+            errorMessage = "Check the holding, quantity, market price and currency conversion."
+            return
+        }
+
+        isSelling = true
+        do {
+            let result = try InvestmentSaleService().sell(
+                stock: stock,
+                from: portfolio,
+                quantity: quantity,
+                pricePerShare: marketPrice,
+                exchangeRateToGBP: exchangeRate,
+                marketPriceAsOf: marketPriceDate,
+                in: context
+            )
+
+            if stock.currencyCode?.uppercased() != "GBP" {
+                let rateRequest = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
+                rateRequest.fetchLimit = 1
+                rateRequest.predicate = NSPredicate(
+                    format: "rateDate == %@ AND baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@",
+                    marketPriceDate as NSDate,
+                    stock.currencyCode ?? "USD",
+                    "GBP"
+                )
+                if try context.fetch(rateRequest).isEmpty {
+                    _ = ExchangeRate(
+                        context: context,
+                        rateDate: marketPriceDate,
+                        baseCurrencyCode: stock.currencyCode ?? "USD",
+                        quoteCurrencyCode: "GBP",
+                        rate: exchangeRate,
+                        sourceIdentifier: "user-entered"
+                    )
+                    try? context.save()
+                }
+            }
+
+            saleSummary = "Sold \(quantityText) \(stock.symbol ?? "units"). Net proceeds \(result.netProceedsGBP.formatted(.currency(code: "GBP"))), including a Bandit Bank fee of \(result.banditFeeGBP.formatted(.currency(code: "GBP"))). Realised gain / loss: \(result.realisedSale.realisedGainLossGBP.formatted(.currency(code: "GBP")))."
+            showingSaleComplete = true
+        } catch {
+            context.rollback()
+            errorMessage = error.localizedDescription
+        }
+        isSelling = false
+    }
+}
+
+private enum MarketPriceLoadError: Error, LocalizedError {
+    case noPrice
+    case missingCredential
+
+    var errorDescription: String? {
+        switch self {
+        case .noPrice:
+            return "Twelve Data did not provide a recent daily closing price for this investment."
+        case .missingCredential:
+            return "Add your Twelve Data API key in Data settings before loading market prices."
+        }
+    }
+}
