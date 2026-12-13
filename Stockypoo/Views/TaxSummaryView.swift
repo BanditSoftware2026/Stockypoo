@@ -41,6 +41,12 @@ struct TaxSummaryView: View {
     )
     private var banditBankEntries: FetchedResults<BanditBankEntry>
 
+    @FetchRequest(
+        sortDescriptors: [NSSortDescriptor(key: "paymentDate", ascending: true)],
+        animation: .default
+    )
+    private var dividendPayments: FetchedResults<DividendRecord>
+
     @State private var selectedTaxYear: String?
     @State private var showingSettings = false
 
@@ -89,6 +95,30 @@ struct TaxSummaryView: View {
         selectedRules?.dividendTaxRate?.decimalValue ?? .zero
     }
 
+    private var dividendAllowanceGBP: Decimal {
+        selectedRules?.dividendAllowanceGBP?.decimalValue ?? 500
+    }
+
+    private var dividendAllowanceAppliedGBP: Decimal {
+        min(grossDividendIncomeGBP, dividendAllowanceGBP)
+    }
+
+    private var taxableDividendIncomeGBP: Decimal {
+        max(.zero, grossDividendIncomeGBP - dividendAllowanceAppliedGBP)
+    }
+
+    private var dividendPaymentsForSelectedYear: [DividendRecord] {
+        guard let startDate = selectedRules?.startDate,
+              let endDate = selectedRules?.endDate else { return [] }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let exclusiveEnd = calendar.date(byAdding: .day, value: 1, to: endDate) ?? endDate
+        return dividendPayments.filter {
+            guard let paymentDate = $0.paymentDate else { return false }
+            return paymentDate >= startDate && paymentDate < exclusiveEnd
+        }
+    }
+
     private var buyCommissionRate: Decimal {
         (simulationSettings.first?.buyCommissionRate ?? NSDecimalNumber(string: "0.005")).decimalValue
     }
@@ -104,8 +134,8 @@ struct TaxSummaryView: View {
     }
 
     private var grossDividendIncomeGBP: Decimal {
-        dividendRecords.reduce(.zero) {
-            $0 + (($1.taxableAmountGBP ?? .zero).decimalValue)
+        dividendPaymentsForSelectedYear.reduce(.zero) {
+            $0 + (($1.grossAmountGBP ?? .zero).decimalValue)
         }
     }
 
@@ -234,6 +264,14 @@ struct TaxSummaryView: View {
                     title: "Gross dividend income",
                     amount: grossDividendIncomeGBP
                 )
+                summaryRow(
+                    title: "Dividend allowance applied",
+                    amount: -dividendAllowanceAppliedGBP
+                )
+                summaryRow(
+                    title: "Taxable dividend income",
+                    amount: taxableDividendIncomeGBP
+                )
                 HStack {
                     Text("Estimated dividend tax rate")
                     Spacer()
@@ -252,7 +290,7 @@ struct TaxSummaryView: View {
             } header: {
                 Text("Capital gains calculation")
             } footer: {
-                Text("The \(annualCGTExemptionGBP.formatted(.currency(code: "GBP"))) exemption is shared across all portfolios in this installation. Gains and losses are combined for the selected UK tax year. All dividend income is taxable with no allowance.")
+                Text("The \(annualCGTExemptionGBP.formatted(.currency(code: "GBP"))) capital gains exemption and \(dividendAllowanceGBP.formatted(.currency(code: "GBP"))) dividend allowance are each shared across all portfolios for the selected UK tax year.")
             }
 
             Section {
@@ -296,7 +334,7 @@ struct TaxSummaryView: View {
                 HStack {
                     Text("Dividend allowance")
                     Spacer()
-                    Text(Decimal.zero, format: .currency(code: "GBP"))
+                    Text(dividendAllowanceGBP, format: .currency(code: "GBP"))
                         .foregroundColor(.secondary)
                 }
                 HStack {
