@@ -67,7 +67,7 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
         let rulesRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
         rulesRequest.predicate = NSPredicate(format: "taxYear == %@", "2026/27")
         let rules = try XCTUnwrap(context.fetch(rulesRequest).first)
-        rules.annualCGTExemptionGBP = NSDecimalNumber(value: 100)
+        rules.annualCGTExemptionGBP = NSDecimalNumber(value: 50)
         rules.capitalGainsTaxRate = NSDecimalNumber(string: "0.20")
 
         let calculation = try RealisedGainLossService().calculate(
@@ -81,7 +81,7 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
         )
 
         XCTAssertEqual(result.totalRealisedGainLossGBP, 100)
-        XCTAssertEqual(result.totalEstimatedTaxGBP, .zero)
+        XCTAssertEqual(result.totalEstimatedTaxGBP, 10)
     }
 
     func testRecordsLossAsNegativeAmountWithNoEstimatedTax() throws {
