@@ -164,11 +164,43 @@ struct PortfolioMarketValuationService {
                     continue
                 }
 
-                // Opening/manual holdings have no acquisition-date metadata.
-                // Do not apply historical splits to this stored quantity:
-                // it may already include those adjustments. A future model
-                // change will add an explicit opening-balance date.
-                quantity = storedQuantity
+                // The stored quantity is the opening position as of this date.
+                // Legacy records fall back to updatedAt, which is the best
+                // available indication of when their stored position applied.
+                guard let openingBalanceDate = holding.openingBalanceAsOf ?? holding.updatedAt else {
+                    skippedHoldingCount += 1
+                    continue
+                }
+
+                let valuationEnd = UTCDateBoundary.endExclusive(for: valuationDate)
+                let openingBalanceEnd = UTCDateBoundary.endExclusive(for: openingBalanceDate)
+                guard openingBalanceEnd <= valuationEnd else {
+                    // The opening position did not exist on the historical date.
+                    continue
+                }
+
+                let splitRequest = NSFetchRequest<StockSplitEvent>(
+                    entityName: "StockSplitEvent"
+                )
+                splitRequest.predicate = NSPredicate(
+                    format: "stock == %@ AND effectiveDate >= %@ AND effectiveDate < %@",
+                    stock,
+                    openingBalanceEnd as NSDate,
+                    valuationEnd as NSDate
+                )
+                let splitEvents = try context.fetch(splitRequest)
+
+                var splitAdjustedQuantity = storedQuantity
+                for split in splitEvents {
+                    let numerator = (split.numerator ?? .zero).decimalValue
+                    let denominator = (split.denominator ?? .zero).decimalValue
+                    guard numerator > .zero, denominator > .zero else {
+                        throw RealisedGainLossError.invalidSplitRatio
+                    }
+                    splitAdjustedQuantity *= numerator / denominator
+                }
+
+                quantity = splitAdjustedQuantity
                 costBasis = (holding.totalCostBasisGBP ?? .zero).decimalValue
             }
 
