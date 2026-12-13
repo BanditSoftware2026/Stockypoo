@@ -83,36 +83,15 @@ struct DividendCalculationService {
             in: context
         )
 
-        let request = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
-        request.predicate = NSPredicate(
-            format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@ AND executedAt < %@",
-            portfolio,
-            stock,
-            TransactionStatus.completed.rawValue,
-            exDate as NSDate
-        )
-        request.sortDescriptors = [
-            NSSortDescriptor(key: "executedAt", ascending: true)
-        ]
-
-        let trades = try context.fetch(request)
-        var sharesHeld: Decimal = .zero
-
-        for trade in trades {
-            let quantity = (trade.quantity ?? .zero).decimalValue
-            guard quantity > .zero else {
-                throw DividendCalculationError.invalidTradeQuantity
-            }
-
-            switch trade.tradeType {
-            case .buy:
-                sharesHeld += quantity
-            case .sell:
-                sharesHeld -= quantity
-            }
-        }
-
-        guard sharesHeld >= .zero else {
+        let sharesHeld: Decimal
+        do {
+            sharesHeld = try InvestmentShareHistory().sharesHeld(
+                by: portfolio,
+                in: stock,
+                before: exDate,
+                in: context
+            )
+        } catch {
             throw DividendCalculationError.invalidTradeQuantity
         }
 
