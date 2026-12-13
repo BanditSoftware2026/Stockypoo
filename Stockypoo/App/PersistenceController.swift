@@ -23,9 +23,11 @@ final class PersistenceController {
             description.shouldInferMappingModelAutomatically = true
         }
 
-        container.loadPersistentStores { _, error in
+        container.loadPersistentStores { description, error in
             guard let error = error else {
-                Self.backfillLegacyOpeningBalanceDates(in: self.container.viewContext)
+                if description.type != NSInMemoryStoreType {
+                    Self.backfillLegacyOpeningBalanceDates(in: self.container.viewContext)
+                }
                 Self.normaliseStoredExchangeRates(in: self.container.viewContext)
                 return
             }
