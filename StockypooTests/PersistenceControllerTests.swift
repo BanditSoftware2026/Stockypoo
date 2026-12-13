@@ -317,6 +317,87 @@ final class PersistenceControllerTests: XCTestCase {
         XCTAssertEqual(try context.count(for: bandRequest), 0)
     }
 
+    func testSimulationRulesSeederPreservesZeroAllowanceOnCurrentRules() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+
+        let rules = TaxYearRules(
+            context: context,
+            taxYear: "2025/26",
+            startDate: Calendar(identifier: .gregorian).date(
+                from: DateComponents(year: 2025, month: 4, day: 6)
+            )!,
+            endDate: Calendar(identifier: .gregorian).date(
+                from: DateComponents(year: 2026, month: 4, day: 5)
+            )!,
+            annualCGTExemptionGBP: 3000,
+            capitalGainsTaxRate: Decimal(string: "0.24")!,
+            dividendTaxRate: Decimal(string: "0.10")!,
+            dividendAllowanceGBP: .zero,
+            rulesVersion: "2.2"
+        )
+
+        try context.save()
+        try SimulationRulesSeeder.seedDefaultsIfNeeded(in: context)
+
+        XCTAssertEqual(rules.dividendAllowanceGBP?.decimalValue, Decimal.zero)
+        XCTAssertEqual(rules.rulesVersion, "2.2")
+    }
+
+    func testSimulationRulesSeederMarksLegacyRowsMigratedWithoutChangingExistingAllowance() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+
+        let rules = TaxYearRules(
+            context: context,
+            taxYear: "2024/25",
+            startDate: Calendar(identifier: .gregorian).date(
+                from: DateComponents(year: 2024, month: 4, day: 6)
+            )!,
+            endDate: Calendar(identifier: .gregorian).date(
+                from: DateComponents(year: 2025, month: 4, day: 5)
+            )!,
+            annualCGTExemptionGBP: 3000,
+            capitalGainsTaxRate: Decimal(string: "0.24")!,
+            dividendTaxRate: Decimal(string: "0.10")!,
+            dividendAllowanceGBP: 750,
+            rulesVersion: "1.0"
+        )
+
+        try context.save()
+        try SimulationRulesSeeder.seedDefaultsIfNeeded(in: context)
+
+        XCTAssertEqual(rules.dividendAllowanceGBP?.decimalValue, Decimal(750))
+        XCTAssertEqual(rules.rulesVersion, "2.0")
+    }
+
+    func testCommissionRateUsesConfiguredRateAndFallsBackWhenSettingsAreMissing() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+
+        XCTAssertEqual(
+            try SimulationSettings.commissionRate(for: .buy, in: context),
+            Decimal(string: "0.005")
+        )
+
+        let settings = SimulationSettings(
+            context: context,
+            buyCommissionRate: Decimal(string: "0.0125")!,
+            sellCommissionRate: Decimal(string: "0.0075")!
+        )
+        try context.save()
+
+        XCTAssertEqual(
+            try SimulationSettings.commissionRate(for: .buy, in: context),
+            Decimal(string: "0.0125")
+        )
+        XCTAssertEqual(
+            try SimulationSettings.commissionRate(for: .sell, in: context),
+            Decimal(string: "0.0075")
+        )
+        XCTAssertNotNil(settings.objectID)
+    }
+
     func testSimulationRulesSeederPreservesExistingUserChanges() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
