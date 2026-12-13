@@ -154,7 +154,7 @@ struct MarketDataImportService {
                 NSDecimalNumber(decimal: $0)
             }
             bar.volume = point.volume
-            bar.currencyCode = stockCurrency.uppercased()
+            bar.currencyCode = MarketDataCurrencyCode.normalized(point.currencyCode)
             bar.sourceIdentifier = source
             bar.fetchedAt = fetchedAt
         }
@@ -399,7 +399,7 @@ struct MarketDataImportService {
         expectedCurrencyCode: String
     ) throws {
 
-        let expectedCurrency = expectedCurrencyCode.uppercased()
+        let expectedCurrency = MarketDataCurrencyCode.normalized(expectedCurrencyCode)
         var seenKeys = Set<DividendEventKey>()
 
         for event in events {
@@ -414,7 +414,7 @@ struct MarketDataImportService {
             guard receivedCurrency == expectedCurrency else {
                 throw MarketDataImportError.currencyMismatch(
                     expected: expectedCurrency,
-                    received: receivedCurrency
+                    received: normalizedReceivedCurrency
                 )
             }
 
@@ -483,7 +483,10 @@ struct MarketDataImportService {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
                 .uppercased()
 
-            guard receivedCurrency == expectedCurrency else {
+            let normalizedReceivedCurrency = MarketDataCurrencyCode.normalized(receivedCurrency)
+            let isGBPQuoteUnitDifference = [expectedCurrency, normalizedReceivedCurrency].sorted() == ["GBP", "GBX"]
+
+            guard normalizedReceivedCurrency == expectedCurrency || isGBPQuoteUnitDifference else {
                 throw MarketDataImportError.currencyMismatch(
                     expected: expectedCurrency,
                     received: receivedCurrency
