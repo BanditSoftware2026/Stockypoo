@@ -1,7 +1,8 @@
 import CoreData
 import Foundation
 
-/// Identifies which progressive tax schedule a band belongs to.\nenum SimulationTaxType: String, CaseIterable {
+/// Identifies which progressive tax schedule a band belongs to.
+enum SimulationTaxType: String, CaseIterable {
     case capitalGains
     case dividend
 }
