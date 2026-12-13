@@ -481,7 +481,6 @@ struct MarketDataImportService {
         for point in points {
             let receivedCurrency = point.currencyCode
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-                .uppercased()
 
             let normalizedReceivedCurrency = MarketDataCurrencyCode.normalized(receivedCurrency)
             let isGBPQuoteUnitDifference = [expectedCurrency, normalizedReceivedCurrency].sorted() == ["GBP", "GBX"]
