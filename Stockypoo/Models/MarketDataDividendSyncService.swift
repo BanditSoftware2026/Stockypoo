@@ -120,7 +120,10 @@ struct MarketDataDividendSyncService {
                 asOf: fetchedAt
             )
 
-            if let bounds {
+            // Only advance coverage metadata after at least one provider
+            // range was requested successfully. An empty plan must not make
+            // the sync appear more recent than the data actually fetched.
+            if !ranges.isEmpty, let bounds {
                 if let state {
                     state.coveredFromDate = bounds.from
                     state.coveredThroughDate = bounds.through
