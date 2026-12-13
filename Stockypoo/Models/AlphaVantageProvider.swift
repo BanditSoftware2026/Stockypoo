@@ -68,13 +68,17 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
         let formatter = Self.dateFormatter
         return try response.data.compactMap { item in
             guard let exDate = formatter.date(from: item.exDividendDate) else {
-                throw AlphaVantageError.invalidResponse
+                throw AlphaVantageError.invalidResponseDetails(
+                    "Invalid dividend ex-dividend date '\(item.exDividendDate)' for \(instrument.symbol)."
+                )
             }
             guard exDate >= startDate && exDate <= endDate else {
                 return nil
             }
             guard let amount = Self.decimal(item.amount), amount > .zero else {
-                throw AlphaVantageError.invalidResponse
+                throw AlphaVantageError.invalidResponseDetails(
+                    "Invalid dividend amount '\(item.amount)' for \(instrument.symbol) on \(item.exDividendDate)."
+                )
             }
 
             return MarketDataDividendEvent(
@@ -101,19 +105,18 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
         let formatter = Self.dateFormatter
         return try response.data.compactMap { item in
             guard let effectiveDate = formatter.date(from: item.effectiveDate) else {
-                throw AlphaVantageError.invalidResponse
+                throw AlphaVantageError.invalidResponseDetails(
+                    "Invalid split effective date '\(item.effectiveDate)' for \(instrument.symbol)."
+                )
             }
             guard effectiveDate >= startDate && effectiveDate <= endDate else {
                 return nil
             }
 
-            let parts = item.splitFactor.split(separator: ":")
-            guard parts.count == 2,
-                  let numerator = Decimal(string: String(parts[0]), locale: Locale(identifier: "en_US_POSIX")),
-                  let denominator = Decimal(string: String(parts[1]), locale: Locale(identifier: "en_US_POSIX")),
-                  numerator > .zero,
-                  denominator > .zero else {
-                throw AlphaVantageError.invalidResponse
+            guard let (numerator, denominator) = Self.splitRatio(from: item.splitFactor) else {
+                throw AlphaVantageError.invalidResponseDetails(
+                    "Invalid split factor '\(item.splitFactor)' for \(instrument.symbol) on \(item.effectiveDate)."
+                )
             }
 
             return MarketDataStockSplitEvent(
@@ -207,6 +210,28 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
 
     private static func decimal(_ value: String) -> Decimal? {
         Decimal(string: value, locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    /// Alpha Vantage commonly returns split_factor as a decimal multiplier
+    /// (for example, "4.0000"). Also accepts a ratio string such as "4/1".
+    private static func splitRatio(from value: String) -> (Decimal, Decimal)? {
+        let parts = value.split(separator: ":", omittingEmptySubsequences: false)
+            .count == 2
+            ? value.split(separator: ":", omittingEmptySubsequences: false)
+            : value.split(separator: "/", omittingEmptySubsequences: false)
+
+        if parts.count == 2,
+           let numerator = decimal(String(parts[0])),
+           let denominator = decimal(String(parts[1])),
+           numerator > .zero,
+           denominator > .zero {
+            return (numerator, denominator)
+        }
+
+        guard let factor = decimal(value), factor > .zero else {
+            return nil
+        }
+        return (factor, 1)
     }
 
     private static func optionalDate(_ value: String?) -> Date? {
