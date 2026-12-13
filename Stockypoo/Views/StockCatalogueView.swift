@@ -424,7 +424,7 @@ private struct StockDetailView: View {
                 .font(.caption)
                 .foregroundColor(.secondary)
 
-            if holding.openingBalanceDateNeedsReview {
+            if holding.needsOpeningBalanceDateReview {
                 Text("Please check this estimated opening date. It was inferred from the holding's last update before Stockypoo tracked opening dates.")
                     .font(.footnote)
                     .foregroundColor(.secondary)
@@ -439,7 +439,7 @@ private struct StockDetailView: View {
                         },
                         set: { newDate in
                             holding.openingBalanceDate = newDate
-                            holding.openingBalanceDateNeedsReview = false
+                            holding.needsOpeningBalanceDateReview = false
                             saveHoldingDate()
                         }
                     ),
