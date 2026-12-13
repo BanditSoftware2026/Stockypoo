@@ -9,6 +9,12 @@ struct SellInvestmentView: View {
 
     @FetchRequest private var holdings: FetchedResults<Holding>
 
+    @FetchRequest(
+        sortDescriptors: [NSSortDescriptor(key: "createdAt", ascending: true)],
+        predicate: NSPredicate(format: "settingsKey == %@", "default"),
+        animation: .default
+    ) private var simulationSettings: FetchedResults<SimulationSettings>
+
     @State private var selectedHoldingID: UUID?
     @State private var quantityText = "1"
     @State private var exchangeRateText = ""
@@ -87,8 +93,12 @@ struct SellInvestmentView: View {
         return quantity * marketPrice * exchangeRate
     }
 
+    private var banditFeeRate: Decimal {
+        (simulationSettings.first?.sellCommissionRate ?? NSDecimalNumber(string: "0.005")).decimalValue
+    }
+
     private var banditFeeGBP: Decimal {
-        (grossValueGBP ?? .zero) * Decimal(string: "0.005")!
+        (grossValueGBP ?? .zero) * banditFeeRate
     }
 
     private var netProceedsGBP: Decimal {
@@ -169,7 +179,7 @@ struct SellInvestmentView: View {
             }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("Sell \(quantityText) \(selectedStock?.symbol ?? "units") for \(netProceedsGBP.formatted(.currency(code: "GBP"))) after the 0.50% Bandit Bank fee.")
+            Text("Sell \(quantityText) \(selectedStock?.symbol ?? "units") for \(netProceedsGBP.formatted(.currency(code: "GBP"))) after the \(banditFeeRate.formatted(.percent)) Bandit Bank fee.")
         }
         .alert("Sale complete", isPresented: $showingSaleComplete) {
             Button("OK") { dismiss() }
@@ -303,7 +313,7 @@ struct SellInvestmentView: View {
                 value: (grossValueGBP ?? .zero).formatted(.currency(code: "GBP"))
             )
             LabeledContent(
-                "Bandit Bank fee (0.50%)",
+                "Bandit Bank fee (\(banditFeeRate.formatted(.percent)))",
                 value: banditFeeGBP.formatted(.currency(code: "GBP"))
             )
             LabeledContent(
