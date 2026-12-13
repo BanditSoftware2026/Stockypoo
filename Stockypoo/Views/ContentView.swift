@@ -177,7 +177,11 @@ struct ContentView: View {
 
 private struct PortfolioRow: View {
 
+    @Environment(\.managedObjectContext) private var context
+
     let portfolio: Portfolio
+
+    @State private var portfolioValuationGBP: Decimal?
 
     private var currencyCode: String {
         portfolio.baseCurrencyCode ?? "GBP"
@@ -206,17 +210,23 @@ private struct PortfolioRow: View {
 
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Available cash")
+                    Text("Portfolio valuation")
                         .font(.caption)
                         .foregroundColor(.secondary)
 
-                    Text(
-                        portfolio.availableCashGBP,
-                        format: .currency(code: currencyCode)
-                    )
-                    .font(.title3)
-                    .fontWeight(.semibold)
-                    .monospacedDigit()
+                    if let portfolioValuationGBP {
+                        Text(
+                            portfolioValuationGBP,
+                            format: .currency(code: currencyCode)
+                        )
+                        .font(.title3)
+                        .fontWeight(.semibold)
+                        .monospacedDigit()
+                    } else {
+                        Text("Unavailable")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
                 }
 
                 Spacer()
@@ -257,9 +267,60 @@ private struct PortfolioRow: View {
         }
         .padding(.vertical, 6)
         .accessibilityElement(children: .combine)
+        .onAppear(perform: refreshPortfolioValuation)
+        .onReceive(
+            NotificationCenter.default.publisher(
+                for: .NSManagedObjectContextObjectsDidChange,
+                object: context
+            )
+        ) { notification in
+            let changedObjects = (
+                notification.userInfo?[NSInsertedObjectsKey] as? Set<NSManagedObject> ?? []
+            )
+            .union(notification.userInfo?[NSUpdatedObjectsKey] as? Set<NSManagedObject> ?? [])
+            .union(notification.userInfo?[NSDeletedObjectsKey] as? Set<NSManagedObject> ?? [])
+
+            let portfolioChanged = changedObjects.contains { object in
+                if let holding = object as? Holding {
+                    return holding.portfolio?.objectID == portfolio.objectID
+                }
+                if let transaction = object as? TradeTransaction {
+                    return transaction.portfolio?.objectID == portfolio.objectID
+                }
+                if let changedPortfolio = object as? Portfolio {
+                    return changedPortfolio.objectID == portfolio.objectID
+                }
+                return false
+            }
+
+            guard portfolioChanged else { return }
+            DispatchQueue.main.async {
+                refreshPortfolioValuation()
+            }
+        }
+    }
+
+    private func refreshPortfolioValuation() {
+        do {
+            let valuation = try PortfolioMarketValuationService().calculate(
+                for: portfolio,
+                asOf: Date(),
+                in: context
+            )
+
+            guard !valuation.hasIncompleteValuation else {
+                portfolioValuationGBP = nil
+                return
+            }
+
+            let cashBalance = (portfolio.cashBalanceGBP ?? .zero).decimalValue
+            portfolioValuationGBP = cashBalance + valuation.totalMarketValueGBP
+        } catch {
+            print("PortfolioRow refreshPortfolioValuation", error)
+            portfolioValuationGBP = nil
+        }
     }
 }
-
 private struct NewPortfolioView: View {
 
     @Environment(\.managedObjectContext) private var context
