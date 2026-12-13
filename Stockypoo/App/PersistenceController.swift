@@ -54,7 +54,7 @@ final class PersistenceController {
                 for holding in holdings {
                     guard let estimatedDate = holding.updatedAt else { continue }
                     holding.openingBalanceDate = estimatedDate
-                    holding.openingBalanceDateNeedsReview = true
+                    holding.needsOpeningBalanceDateReview = true
                 }
 
                 if context.hasChanges {
