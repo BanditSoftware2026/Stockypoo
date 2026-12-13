@@ -68,7 +68,11 @@ struct SellInvestmentView: View {
 
     private var exchangeRate: Decimal? {
         guard let stock = selectedStock else { return nil }
-        if stock.currencyCode?.uppercased() == "GBP" { return 1 }
+        let currencyCode = stock.currencyCode ?? "GBP"
+        if MarketDataCurrencyCode.isPence(currencyCode) {
+            return Decimal(string: "0.01")!
+        }
+        if MarketDataCurrencyCode.normalized(currencyCode) == "GBP" { return 1 }
         return Decimal(
             string: exchangeRateText.trimmingCharacters(in: .whitespacesAndNewlines),
             locale: Locale(identifier: "en_GB")
@@ -231,7 +235,9 @@ struct SellInvestmentView: View {
             } else if let marketPrice, let stock = selectedStock {
                 LabeledContent(
                     "Latest closing price",
-                    value: marketPrice.formatted(.currency(code: stock.currencyCode ?? "GBP"))
+                    value: MarketDataCurrencyCode.isPence(stock.currencyCode ?? "")
+                        ? "\(marketPrice.formatted())p"
+                        : marketPrice.formatted(.currency(code: stock.currencyCode ?? "GBP"))
                 )
                 if let marketPriceDate {
                     LabeledContent(
@@ -253,7 +259,10 @@ struct SellInvestmentView: View {
             }
 
             if let stock = selectedStock,
-               stock.currencyCode?.uppercased() != "GBP" {
+               MarketDataCurrencyCode.isPence(stock.currencyCode ?? "") {
+                LabeledContent("Currency conversion", value: "0.010000 (GBP per GBX)")
+            } else if let stock = selectedStock,
+                      MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP" {
                 TextField("GBP per 1 \(stock.currencyCode ?? "foreign currency")", text: $exchangeRateText)
                     .keyboardType(.decimalPad)
                 Text("Enter how many pounds one unit of the trading currency is worth. The rate is saved with the simulated sale.")
@@ -355,7 +364,9 @@ struct SellInvestmentView: View {
                 marketPrice = close
                 marketPriceDate = date
 
-                if stock.currencyCode?.uppercased() != "GBP" {
+                if MarketDataCurrencyCode.isPence(stock.currencyCode ?? "") {
+                    exchangeRateText = "0.01"
+                } else if MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP" {
                     let baseCurrency = stock.currencyCode ?? "USD"
                     if let storedRate = try? ExchangeRateLookupService().rate(
                         from: baseCurrency,
