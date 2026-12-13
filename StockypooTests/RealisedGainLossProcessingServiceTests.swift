@@ -81,7 +81,7 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
         XCTAssertEqual((record.estimatedTaxGBP ?? .zero).decimalValue, .zero)
     }
 
-    func testPreventsProcessingSameSaleTwice() throws {
+    func testReprocessingSaleRebuildsTaxRecordWithoutDuplicates() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
         let portfolio = Portfolio(context: context, name: "Test")
@@ -194,11 +194,11 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
         let records = try context.fetch(taxRequest)
         XCTAssertEqual(records.count, 2)
         XCTAssertEqual(
-            records.first(where: { $0.portfolio == portfolioA })?.estimatedTaxGBP?.decimalValue,
+            (records.first(where: { $0.portfolio == portfolioA })?.estimatedTaxGBP ?? .zero).decimalValue,
             .zero
         )
         XCTAssertEqual(
-            records.first(where: { $0.portfolio == portfolioB })?.estimatedTaxGBP?.decimalValue,
+            (records.first(where: { $0.portfolio == portfolioB })?.estimatedTaxGBP ?? .zero).decimalValue,
             800
         )
         XCTAssertEqual((portfolioA.taxReserveGBP ?? .zero).decimalValue, .zero)
