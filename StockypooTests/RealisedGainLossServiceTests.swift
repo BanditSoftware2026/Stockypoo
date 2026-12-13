@@ -171,8 +171,9 @@ final class RealisedGainLossServiceTests: XCTestCase {
                 in: context
             )
         ) { error in
-            guard case InvestmentSaleError.insufficientShares(let available, let requested) = error else {
-                return XCTFail("Expected insufficientShares, got \\(error)")
+            guard let saleError = error as? InvestmentSaleError,
+                  case .insufficientShares(let available, let requested) = saleError else {
+                return XCTFail("Expected insufficientShares, got \(error)")
             }
             XCTAssertEqual(available, 40)
             XCTAssertEqual(requested, 41)
