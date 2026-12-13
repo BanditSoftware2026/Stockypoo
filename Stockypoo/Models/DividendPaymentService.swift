@@ -100,7 +100,7 @@ struct DividendPaymentService {
             context: context,
             portfolio: portfolio,
             eventType: .dividend,
-            taxableAmountGBP: calculation.grossAmountGBP,
+            taxableAmountGBP: calculation.taxableDividendAmountGBP,
             estimatedTaxGBP: calculation.estimatedDividendTaxGBP,
             taxYear: taxYear,
             taxRulesVersion: resolvedRulesVersion,
