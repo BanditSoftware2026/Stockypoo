@@ -156,6 +156,7 @@ enum SimulationRulesSeeder {
             }
 
             if rulesChanged {
+                rules.rulesVersion = "2.0"
                 rules.updatedAt = Date()
             }
         }
