@@ -64,7 +64,8 @@ enum SimulationRulesSeeder {
 
     static func seedDefaultsIfNeeded(in context: NSManagedObjectContext) throws {
         try context.performAndWait {
-            var changed = try migrateLegacyTaxBands(in: context)
+            var changed = try migrateLegacyTaxYearDates(in: context)
+            changed = try migrateLegacyTaxBands(in: context) || changed
 
             let taxYearRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
             taxYearRequest.fetchLimit = 1
@@ -74,8 +75,8 @@ enum SimulationRulesSeeder {
                 _ = TaxYearRules(
                     context: context,
                     taxYear: initialTaxYear,
-                    startDate: utcDate(year: 2026, month: 4, day: 6),
-                    endDate: utcDate(year: 2027, month: 4, day: 5),
+                    startDate: ukTaxYearDate(year: 2026, month: 4, day: 6),
+                    endDate: ukTaxYearDate(year: 2027, month: 4, day: 5),
                     annualCGTExemptionGBP: 5000,
                     capitalGainsTaxRate: defaultCapitalGainsTaxRate,
                     dividendTaxRate: defaultDividendTaxRate,
@@ -101,6 +102,49 @@ enum SimulationRulesSeeder {
                 try context.save()
             }
         }
+    }
+
+    /// Moves dates seeded by the earlier UTC-midnight implementation to
+    /// midnight in the UK timezone. Exact matching prevents changing custom dates.
+    private static func migrateLegacyTaxYearDates(
+        in context: NSManagedObjectContext
+    ) throws -> Bool {
+        let request = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        let allRules = try context.fetch(request)
+        var changed = false
+
+        for rules in allRules {
+            guard let taxYear = rules.taxYear,
+                  let startYear = Int(taxYear.prefix(4)),
+                  let storedStart = rules.startDate,
+                  let storedEnd = rules.endDate else {
+                continue
+            }
+
+            let legacyStart = date(
+                year: startYear,
+                month: 4,
+                day: 6,
+                timeZone: TimeZone(secondsFromGMT: 0)!
+            )
+            let legacyEnd = date(
+                year: startYear + 1,
+                month: 4,
+                day: 5,
+                timeZone: TimeZone(secondsFromGMT: 0)!
+            )
+
+            guard storedStart == legacyStart, storedEnd == legacyEnd else {
+                continue
+            }
+
+            rules.startDate = ukTaxYearDate(year: startYear, month: 4, day: 6)
+            rules.endDate = ukTaxYearDate(year: startYear + 1, month: 4, day: 5)
+            rules.updatedAt = Date()
+            changed = true
+        }
+
+        return changed
     }
 
     /// Copies the lowest-threshold legacy rate for each tax type into the
@@ -212,10 +256,24 @@ enum SimulationRulesSeeder {
         }
     }
 
-    private static func utcDate(year: Int, month: Int, day: Int) -> Date {
+    private static func ukTaxYearDate(year: Int, month: Int, day: Int) -> Date {
+        date(
+            year: year,
+            month: month,
+            day: day,
+            timeZone: TimeZone(identifier: "Europe/London")!
+        )
+    }
+
+    private static func date(
+        year: Int,
+        month: Int,
+        day: Int,
+        timeZone: TimeZone
+    ) -> Date {
         var components = DateComponents()
         components.calendar = Calendar(identifier: .gregorian)
-        components.timeZone = TimeZone(secondsFromGMT: 0)
+        components.timeZone = timeZone
         components.year = year
         components.month = month
         components.day = day
