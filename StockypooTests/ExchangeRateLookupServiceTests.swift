@@ -162,6 +162,63 @@ final class ExchangeRateLookupServiceTests: XCTestCase {
         }
     }
 
+
+    func testSkipsInvalidNewestRateAndUsesEarlierValidRate() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+
+        makeRate(
+            in: context,
+            date: utcDate(year: 2026, month: 12, day: 8),
+            base: "USD",
+            quote: "GBP",
+            value: "0.80"
+        )
+        let invalidNewest = ExchangeRate(
+            context: context,
+            rateDate: utcDate(year: 2026, month: 12, day: 9),
+            baseCurrencyCode: "USD",
+            quoteCurrencyCode: "GBP",
+            rate: .zero,
+            sourceIdentifier: "test-provider"
+        )
+        invalidNewest.rate = nil
+
+        let result = try ExchangeRateLookupService().rate(
+            from: "USD",
+            to: "GBP",
+            on: utcDate(year: 2026, month: 12, day: 10),
+            in: context
+        )
+
+        XCTAssertEqual(result, Decimal(string: "0.80")!)
+    }
+
+    func testMatchesLegacyCurrencyCodesWithWhitespaceAndLowercase() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let legacyRate = ExchangeRate(
+            context: context,
+            rateDate: utcDate(year: 2026, month: 12, day: 8),
+            baseCurrencyCode: " usd ",
+            quoteCurrencyCode: "gbp",
+            rate: Decimal(string: "0.80")!,
+            sourceIdentifier: "legacy-provider"
+        )
+        // Simulate rows written before the normalising initializer existed.
+        legacyRate.baseCurrencyCode = " USD "
+        legacyRate.quoteCurrencyCode = "gbp"
+
+        let result = try ExchangeRateLookupService().rate(
+            from: "USD",
+            to: "GBP",
+            on: utcDate(year: 2026, month: 12, day: 10),
+            in: context
+        )
+
+        XCTAssertEqual(result, Decimal(string: "0.80")!)
+    }
+
     private func makeRate(
         in context: NSManagedObjectContext,
         date: Date,
