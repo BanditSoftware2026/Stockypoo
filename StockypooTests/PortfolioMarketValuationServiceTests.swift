@@ -49,6 +49,56 @@ final class PortfolioMarketValuationServiceTests: XCTestCase {
         XCTAssertEqual(result.holdings.first?.marketValueGBP, 24)
     }
 
+    func testValuesGBpPriceInPounds() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context, symbol: "VOD", currency: "GBP")
+        makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 10, costBasis: 20)
+        makePrice(in: context, stock: stock, date: utcDate(2026, 12, 8), close: Decimal(string: "252.5")!, currency: "GBp")
+
+        let result = try PortfolioMarketValuationService().calculate(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10),
+            in: context
+        )
+
+        let valuation = try XCTUnwrap(result.holdings.first)
+        XCTAssertEqual(valuation.priceCurrencyCode, "GBP")
+        XCTAssertEqual(valuation.pricePerShare, Decimal(string: "2.525"))
+        XCTAssertEqual(valuation.marketValueGBP, Decimal(string: "25.25"))
+    }
+
+    func testNilOrZeroLatestCloseFallsBackToEarlierPositiveClose() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context, symbol: "ABC", currency: "GBP")
+        makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 2, costBasis: 10)
+        makePrice(in: context, stock: stock, date: utcDate(2026, 12, 7), close: 12, currency: "GBP")
+        let invalidBar = DailyPriceBar(
+            context: context,
+            stock: stock,
+            tradingDate: utcDate(2026, 12, 8),
+            openPrice: 12,
+            highPrice: 12,
+            lowPrice: 12,
+            closePrice: nil,
+            currencyCode: "GBP",
+            sourceIdentifier: "test-provider"
+        )
+        invalidBar.closePrice = NSDecimalNumber.zero
+
+        let result = try PortfolioMarketValuationService().calculate(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10),
+            in: context
+        )
+
+        XCTAssertEqual(result.holdings.first?.priceDate, utcDate(2026, 12, 7))
+        XCTAssertEqual(result.holdings.first?.marketValueGBP, 24)
+    }
+
     func testFlagsStalePricesButStillReturnsValuation() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
