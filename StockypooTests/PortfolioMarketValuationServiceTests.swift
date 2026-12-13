@@ -49,6 +49,49 @@ final class PortfolioMarketValuationServiceTests: XCTestCase {
         XCTAssertEqual(result.holdings.first?.marketValueGBP, 24)
     }
 
+    func testHistoricalValuationExcludesFutureTrades() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context, symbol: "ABC", currency: "GBP")
+        makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 15, costBasis: 200)
+        _ = TradeTransaction(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            tradeType: .buy,
+            quantity: 10,
+            pricePerShare: 10,
+            tradeCurrencyCode: "GBP",
+            exchangeRateToGBP: 1,
+            banditFeeGBP: 0,
+            executedAt: utcDate(2026, 12, 1)
+        )
+        _ = TradeTransaction(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            tradeType: .buy,
+            quantity: 5,
+            pricePerShare: 20,
+            tradeCurrencyCode: "GBP",
+            exchangeRateToGBP: 1,
+            banditFeeGBP: 0,
+            executedAt: utcDate(2026, 12, 12)
+        )
+        makePrice(in: context, stock: stock, date: utcDate(2026, 12, 8), close: 12, currency: "GBP")
+
+        let result = try PortfolioMarketValuationService().calculate(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10),
+            in: context
+        )
+
+        XCTAssertEqual(result.holdings.first?.quantity, 10)
+        XCTAssertEqual(result.holdings.first?.costBasisGBP, 100)
+        XCTAssertEqual(result.holdings.first?.marketValueGBP, 120)
+    }
+
     func testValuesGBpPriceInPounds() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
