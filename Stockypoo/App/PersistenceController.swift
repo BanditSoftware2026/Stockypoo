@@ -25,6 +25,7 @@ final class PersistenceController {
 
         container.loadPersistentStores { _, error in
             guard let error = error else {
+                Self.backfillLegacyOpeningBalanceDates(in: self.container.viewContext)
                 Self.normaliseStoredExchangeRates(in: self.container.viewContext)
                 return
             }
@@ -36,6 +37,37 @@ final class PersistenceController {
         container.viewContext.automaticallyMergesChangesFromParent = true
     }
 
+
+
+    /// Backfills opening dates once for holdings created before the field existed.
+    /// updatedAt is only an estimate, so each migrated date is flagged for review.
+    private static func backfillLegacyOpeningBalanceDates(in context: NSManagedObjectContext) {
+        let migrationKey = "Stockypoo.openingBalanceDateBackfill.v1"
+        guard !UserDefaults.standard.bool(forKey: migrationKey) else { return }
+
+        context.perform {
+            let request = NSFetchRequest<Holding>(entityName: "Holding")
+            request.predicate = NSPredicate(format: "openingBalanceAsOf == nil")
+
+            do {
+                let holdings = try context.fetch(request)
+                for holding in holdings {
+                    guard let estimatedDate = holding.updatedAt else { continue }
+                    holding.openingBalanceDate = estimatedDate
+                    holding.openingBalanceDateNeedsReview = true
+                }
+
+                if context.hasChanges {
+                    try context.save()
+                }
+
+                // Set the marker only after the backfill has been saved successfully.
+                UserDefaults.standard.set(true, forKey: migrationKey)
+            } catch {
+                print("Opening balance date migration failed", error)
+            }
+        }
+    }
 
     /// Cleans up exchange rates created before currency codes and dates
     /// were normalised on insertion.
