@@ -1,8 +1,8 @@
 import CoreData
 import Foundation
 
-/// Identifies which progressive tax schedule a band belongs to.
-enum SimulationTaxType: String, CaseIterable {
+/// Tax categories retained only to migrate existing V3 TaxBand records.
+enum SimulationTaxType: String {
     case capitalGains
     case dividend
 }
@@ -15,8 +15,9 @@ extension TaxYearRules {
         startDate: Date,
         endDate: Date,
         annualCGTExemptionGBP: Decimal,
-        dividendAllowanceGBP: Decimal,
-        rulesVersion: String = "1.0"
+        capitalGainsTaxRate: Decimal,
+        dividendTaxRate: Decimal,
+        rulesVersion: String = "2.0"
     ) {
         self.init(context: context)
         id = UUID()
@@ -24,37 +25,11 @@ extension TaxYearRules {
         self.startDate = startDate
         self.endDate = endDate
         self.annualCGTExemptionGBP = NSDecimalNumber(decimal: annualCGTExemptionGBP)
-        self.dividendAllowanceGBP = NSDecimalNumber(decimal: dividendAllowanceGBP)
+        self.capitalGainsTaxRate = NSDecimalNumber(decimal: capitalGainsTaxRate)
+        self.dividendTaxRate = NSDecimalNumber(decimal: dividendTaxRate)
         self.rulesVersion = rulesVersion
         createdAt = Date()
         updatedAt = Date()
-    }
-}
-
-extension TaxBand {
-
-    convenience init(
-        context: NSManagedObjectContext,
-        taxYearRules: TaxYearRules,
-        taxType: SimulationTaxType,
-        lowerThresholdGBP: Decimal,
-        upperThresholdGBP: Decimal? = nil,
-        rate: Decimal,
-        sortOrder: Int32 = 0
-    ) {
-        self.init(context: context)
-        id = UUID()
-        self.taxYearRules = taxYearRules
-        taxTypeRawValue = taxType.rawValue
-        self.lowerThresholdGBP = NSDecimalNumber(decimal: lowerThresholdGBP)
-        self.upperThresholdGBP = upperThresholdGBP.map { NSDecimalNumber(decimal: $0) }
-        self.rate = NSDecimalNumber(decimal: rate)
-        self.sortOrder = sortOrder
-    }
-
-    var taxType: SimulationTaxType? {
-        guard let taxTypeRawValue else { return nil }
-        return SimulationTaxType(rawValue: taxTypeRawValue)
     }
 }
 
@@ -75,45 +50,31 @@ extension SimulationSettings {
     }
 }
 
-/// Creates the initial rules once. Existing user-edited values are never overwritten.
+/// Creates initial rules and upgrades legacy V3 band records exactly once.
+/// Existing user-edited rates are carried into the flat-rate fields.
 enum SimulationRulesSeeder {
 
     static let initialTaxYear = "2026/27"
+    static let defaultCapitalGainsTaxRate: Decimal = Decimal(string: "0.40")!
+    static let defaultDividendTaxRate: Decimal = .zero
 
     static func seedDefaultsIfNeeded(in context: NSManagedObjectContext) throws {
         try context.performAndWait {
+            var changed = try migrateLegacyTaxBands(in: context)
+
             let taxYearRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
             taxYearRequest.fetchLimit = 1
             taxYearRequest.predicate = NSPredicate(format: "taxYear == %@", initialTaxYear)
 
-            var changed = false
-
-            let rules: TaxYearRules
-            if let existing = try context.fetch(taxYearRequest).first {
-                rules = existing
-            } else {
-                rules = TaxYearRules(
+            if try context.fetch(taxYearRequest).first == nil {
+                _ = TaxYearRules(
                     context: context,
                     taxYear: initialTaxYear,
                     startDate: utcDate(year: 2026, month: 4, day: 6),
                     endDate: utcDate(year: 2027, month: 4, day: 5),
                     annualCGTExemptionGBP: 5000,
-                    dividendAllowanceGBP: 0
-                )
-
-                _ = TaxBand(
-                    context: context,
-                    taxYearRules: rules,
-                    taxType: .capitalGains,
-                    lowerThresholdGBP: 0,
-                    rate: Decimal(string: "0.40")!
-                )
-                _ = TaxBand(
-                    context: context,
-                    taxYearRules: rules,
-                    taxType: .dividend,
-                    lowerThresholdGBP: 0,
-                    rate: 0
+                    capitalGainsTaxRate: defaultCapitalGainsTaxRate,
+                    dividendTaxRate: defaultDividendTaxRate
                 )
                 changed = true
             }
@@ -134,9 +95,68 @@ enum SimulationRulesSeeder {
             if changed {
                 try context.save()
             }
-
-            _ = rules
         }
+    }
+
+    /// Copies the lowest-threshold legacy rate for each tax type into the
+    /// corresponding flat-rate field, then removes the obsolete band rows.
+    private static func migrateLegacyTaxBands(
+        in context: NSManagedObjectContext
+    ) throws -> Bool {
+        let rulesRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        let allRules = try context.fetch(rulesRequest)
+        var changed = false
+
+        for rules in allRules {
+            let bandRequest = NSFetchRequest<TaxBand>(entityName: "TaxBand")
+            bandRequest.predicate = NSPredicate(format: "taxYearRules == %@", rules)
+            let bands = try context.fetch(bandRequest)
+
+            if rules.capitalGainsTaxRate == nil {
+                let legacyRate = bands
+                    .filter { $0.taxTypeRawValue == SimulationTaxType.capitalGains.rawValue }
+                    .sorted {
+                        let left = ($0.lowerThresholdGBP ?? .zero).decimalValue
+                        let right = ($1.lowerThresholdGBP ?? .zero).decimalValue
+                        if left != right { return left < right }
+                        return $0.sortOrder < $1.sortOrder
+                    }
+                    .first?.rate?.decimalValue
+
+                rules.capitalGainsTaxRate = NSDecimalNumber(
+                    decimal: legacyRate ?? defaultCapitalGainsTaxRate
+                )
+                changed = true
+            }
+
+            if rules.dividendTaxRate == nil {
+                let legacyRate = bands
+                    .filter { $0.taxTypeRawValue == SimulationTaxType.dividend.rawValue }
+                    .sorted {
+                        let left = ($0.lowerThresholdGBP ?? .zero).decimalValue
+                        let right = ($1.lowerThresholdGBP ?? .zero).decimalValue
+                        if left != right { return left < right }
+                        return $0.sortOrder < $1.sortOrder
+                    }
+                    .first?.rate?.decimalValue
+
+                rules.dividendTaxRate = NSDecimalNumber(
+                    decimal: legacyRate ?? defaultDividendTaxRate
+                )
+                changed = true
+            }
+
+            for band in bands {
+                context.delete(band)
+                changed = true
+            }
+
+            if changed {
+                rules.updatedAt = Date()
+            }
+        }
+
+        return changed
     }
 
     private static func utcDate(year: Int, month: Int, day: Int) -> Date {
