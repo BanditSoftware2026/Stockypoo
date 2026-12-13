@@ -52,3 +52,121 @@ extension TradeTransaction {
         set { statusRawValue = newValue.rawValue }
     }
 }
+
+enum InvestmentShareHistoryError: Error, Equatable {
+    case invalidTradeQuantity
+    case invalidSplitRatio
+    case negativeShareBalance
+}
+
+/// Replays completed trades and stock splits without changing stored transactions.
+/// A split effective on a trading date is applied before trades executed that day.
+struct InvestmentShareHistory {
+
+    func sharesHeld(
+        by portfolio: Portfolio,
+        in stock: Stock,
+        before date: Date,
+        in context: NSManagedObjectContext
+    ) throws -> Decimal {
+
+        let tradeRequest = NSFetchRequest<TradeTransaction>(
+            entityName: "TradeTransaction"
+        )
+        tradeRequest.predicate = NSPredicate(
+            format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@ AND executedAt < %@",
+            portfolio,
+            stock,
+            TransactionStatus.completed.rawValue,
+            date as NSDate
+        )
+        let trades = try context.fetch(tradeRequest)
+
+        let splitRequest = NSFetchRequest<StockSplitEvent>(
+            entityName: "StockSplitEvent"
+        )
+        splitRequest.predicate = NSPredicate(
+            format: "stock == %@ AND effectiveDate < %@",
+            stock,
+            date as NSDate
+        )
+        let splits = try context.fetch(splitRequest)
+
+        enum HistoryEvent {
+            case split(StockSplitEvent)
+            case trade(TradeTransaction)
+
+            var date: Date {
+                switch self {
+                case .split(let event):
+                    return event.effectiveDate ?? .distantPast
+                case .trade(let transaction):
+                    return transaction.executedAt ?? .distantPast
+                }
+            }
+
+            var isSplit: Bool {
+                if case .split = self { return true }
+                return false
+            }
+
+            var stableID: String {
+                switch self {
+                case .split(let event):
+                    return event.objectID.uriRepresentation().absoluteString
+                case .trade(let transaction):
+                    return transaction.objectID.uriRepresentation().absoluteString
+                }
+            }
+        }
+
+        let events = splits.map { HistoryEvent.split($0) }
+            + trades.map { HistoryEvent.trade($0) }
+
+        let orderedEvents = events.sorted { lhs, rhs in
+            if lhs.date != rhs.date {
+                return lhs.date < rhs.date
+            }
+            if lhs.isSplit != rhs.isSplit {
+                return lhs.isSplit
+            }
+            return lhs.stableID < rhs.stableID
+        }
+
+        var quantity: Decimal = .zero
+
+        for event in orderedEvents {
+            switch event {
+            case .split(let split):
+                let numerator = (split.numerator ?? .zero).decimalValue
+                let denominator = (split.denominator ?? .zero).decimalValue
+
+                guard numerator > .zero, denominator > .zero else {
+                    throw InvestmentShareHistoryError.invalidSplitRatio
+                }
+
+                quantity *= numerator / denominator
+
+            case .trade(let trade):
+                let tradeQuantity = (trade.quantity ?? .zero).decimalValue
+                guard tradeQuantity > .zero else {
+                    throw InvestmentShareHistoryError.invalidTradeQuantity
+                }
+
+                switch trade.tradeType {
+                case .buy:
+                    quantity += tradeQuantity
+                case .sell:
+                    quantity -= tradeQuantity
+                }
+            }
+        }
+
+        guard quantity >= .zero else {
+            throw InvestmentShareHistoryError.negativeShareBalance
+        }
+
+        return quantity
+    }
+}
+
