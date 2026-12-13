@@ -80,23 +80,33 @@ struct ExchangeRateLookupService {
 
             let request = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
             request.predicate = NSPredicate(
-                format: "rateDate >= %@ AND rateDate < %@ AND ((baseCurrencyCode == %@ AND quoteCurrencyCode == %@) OR (baseCurrencyCode == %@ AND quoteCurrencyCode == %@))",
+                format: "rateDate >= %@ AND rateDate < %@",
                 earliestAllowedDay as NSDate,
-                dayAfterRequested as NSDate,
-                base,
-                quote,
-                quote,
-                base
+                dayAfterRequested as NSDate
             )
             request.sortDescriptors = [
                 NSSortDescriptor(key: "rateDate", ascending: false)
             ]
             request.fetchBatchSize = 20
 
-            let storedRates = try context.fetch(request)
-            guard let newestRate = storedRates.first,
-                  let newestDate = newestRate.rateDate
-            else {
+            // Filter invalid values and normalise legacy currency codes before
+            // selecting the newest available day.
+            let storedRates = try context.fetch(request).filter { storedRate in
+                guard
+                    let value = storedRate.rate?.decimalValue,
+                    value > .zero,
+                    let storedBase = storedRate.baseCurrencyCode?
+                        .trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
+                    let storedQuote = storedRate.quoteCurrencyCode?
+                        .trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                else {
+                    return false
+                }
+                return (storedBase == base && storedQuote == quote)
+                    || (storedBase == quote && storedQuote == base)
+            }
+
+            guard let newestDate = storedRates.first?.rateDate else {
                 throw ExchangeRateLookupError.rateNotFound(
                     baseCurrency: base,
                     quoteCurrency: quote,
@@ -110,26 +120,27 @@ struct ExchangeRateLookupService {
                 return Self.calendar.startOfDay(for: rateDate) == newestDay
             }
 
-            // Prefer the direct pair when both directions exist on the newest day.
+            // Prefer the direct pair when both directions exist on the newest
+            // valid-rate day, independent of fetch ordering.
             for storedRate in ratesOnNewestDay {
-                guard
-                    storedRate.baseCurrencyCode == base,
-                    storedRate.quoteCurrencyCode == quote,
-                    let value = storedRate.rate?.decimalValue,
-                    value > .zero
-                else {
+                let storedBase = storedRate.baseCurrencyCode?
+                    .trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                let storedQuote = storedRate.quoteCurrencyCode?
+                    .trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                guard storedBase == base, storedQuote == quote,
+                      let value = storedRate.rate?.decimalValue else {
                     continue
                 }
                 return value
             }
 
             for storedRate in ratesOnNewestDay {
-                guard
-                    storedRate.baseCurrencyCode == quote,
-                    storedRate.quoteCurrencyCode == base,
-                    let value = storedRate.rate?.decimalValue,
-                    value > .zero
-                else {
+                let storedBase = storedRate.baseCurrencyCode?
+                    .trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                let storedQuote = storedRate.quoteCurrencyCode?
+                    .trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                guard storedBase == quote, storedQuote == base,
+                      let value = storedRate.rate?.decimalValue else {
                     continue
                 }
                 return 1 / value

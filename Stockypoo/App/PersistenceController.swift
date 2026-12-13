@@ -24,13 +24,49 @@ final class PersistenceController {
         }
 
         container.loadPersistentStores { _, error in
-            guard let error = error else { return }
+            guard let error = error else {
+                Self.normaliseStoredExchangeRates(in: container.viewContext)
+                return
+            }
             fatalError("Unable to load Stockypoo Core Data store: \(error)")
         }
 
         container.viewContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
         container.viewContext.shouldDeleteInaccessibleFaults = true
         container.viewContext.automaticallyMergesChangesFromParent = true
+    }
+
+
+    /// Cleans up exchange rates created before currency codes and dates
+    /// were normalised on insertion.
+    private static func normaliseStoredExchangeRates(in context: NSManagedObjectContext) {
+        context.perform {
+            let request = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
+            request.fetchBatchSize = 100
+
+            do {
+                let rates = try context.fetch(request)
+                var utcCalendar = Calendar(identifier: .gregorian)
+                utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
+
+                for rate in rates {
+                    rate.baseCurrencyCode = rate.baseCurrencyCode?
+                        .trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                    rate.quoteCurrencyCode = rate.quoteCurrencyCode?
+                        .trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                    if let rateDate = rate.rateDate {
+                        rate.rateDate = utcCalendar.startOfDay(for: rateDate)
+                    }
+                }
+
+                if context.hasChanges {
+                    try context.save()
+                }
+            } catch {
+                // Lookup also tolerates legacy values if cleanup fails.
+                print("ExchangeRate migration failed", error)
+            }
+        }
     }
 
     /// Saves the view context when it contains changes.
