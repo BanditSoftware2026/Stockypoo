@@ -147,18 +147,31 @@ struct TaxSettingsView: View {
             return
         }
 
-        rules.annualCGTExemptionGBP = NSDecimalNumber(decimal: exemption)
-        rules.capitalGainsTaxRate = NSDecimalNumber(decimal: capitalRate / 100)
-        rules.dividendTaxRate = NSDecimalNumber(decimal: dividendRate / 100)
-        rules.rulesVersion = "2.1"
-        rules.updatedAt = Date()
+        let storedExemption = rules.annualCGTExemptionGBP?.decimalValue ?? .zero
+        let storedCapitalRate = rules.capitalGainsTaxRate?.decimalValue ?? .zero
+        let storedDividendRate = rules.dividendTaxRate?.decimalValue ?? .zero
+        let newCapitalRate = capitalRate / 100
+        let newDividendRate = dividendRate / 100
+        let taxRulesChanged = storedExemption != exemption
+            || storedCapitalRate != newCapitalRate
+            || storedDividendRate != newDividendRate
+
+        if taxRulesChanged {
+            rules.annualCGTExemptionGBP = NSDecimalNumber(decimal: exemption)
+            rules.capitalGainsTaxRate = NSDecimalNumber(decimal: newCapitalRate)
+            rules.dividendTaxRate = NSDecimalNumber(decimal: newDividendRate)
+            rules.rulesVersion = "2.1"
+            rules.updatedAt = Date()
+        }
 
         settings.buyCommissionRate = NSDecimalNumber(decimal: buyRate / 100)
         settings.sellCommissionRate = NSDecimalNumber(decimal: sellRate / 100)
         settings.updatedAt = Date()
 
         do {
-            try TaxYearRecalculationService().recalculate(rules, in: context)
+            if taxRulesChanged {
+                try TaxYearRecalculationService().recalculate(rules, in: context)
+            }
             try context.save()
             errorMessage = nil
             showingSaved = true
