@@ -35,7 +35,7 @@ struct DividendPaymentService {
         for portfolio: Portfolio,
         stock: Stock,
         processingDate: Date = Date(),
-        taxRulesVersion: String = "simulation-v1",
+        taxRulesVersion: String? = nil,
         in context: NSManagedObjectContext
     ) throws -> DividendPaymentResult {
 
@@ -87,14 +87,23 @@ struct DividendPaymentService {
             paymentDate: paymentDate
         )
 
+        let taxYear = ukTaxYear(for: paymentDate)
+        let rulesRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        rulesRequest.fetchLimit = 1
+        rulesRequest.predicate = NSPredicate(format: "taxYear == %@", taxYear)
+        let storedRules = try context.fetch(rulesRequest).first
+        let resolvedRulesVersion = taxRulesVersion
+            ?? storedRules?.rulesVersion
+            ?? "simulation-v1"
+
         let taxTransaction = TaxTransaction(
             context: context,
             portfolio: portfolio,
             eventType: .dividend,
             taxableAmountGBP: calculation.grossAmountGBP,
             estimatedTaxGBP: calculation.estimatedDividendTaxGBP,
-            taxYear: ukTaxYear(for: paymentDate),
-            taxRulesVersion: taxRulesVersion,
+            taxYear: taxYear,
+            taxRulesVersion: resolvedRulesVersion,
             dividendRecordID: record.id
         )
 
