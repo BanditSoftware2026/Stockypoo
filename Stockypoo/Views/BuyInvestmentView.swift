@@ -288,8 +288,7 @@ struct BuyInvestmentView: View {
             do {
                 if forceRefresh || latestStoredPrice(for: stock) == nil {
                     let provider: MarketDataProvider
-                    if stock.exchangeCode == StockExchange.londonStockExchange.rawValue ||
-                        MarketDataCurrencyCode.isPence(stock.currencyCode ?? "") {
+                    if Int64(stock.providerInstrumentID ?? "") != nil {
                         guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
                               !apiKey.isEmpty else {
                             throw MarketPriceLoadError.missingCredential
