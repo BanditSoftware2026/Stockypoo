@@ -1,6 +1,21 @@
 import SwiftUI
 import CoreData
 
+extension SimulationSettings {
+    static func commissionRate(for tradeType: TradeType, in context: NSManagedObjectContext) -> Decimal {
+        let request = NSFetchRequest<SimulationSettings>(entityName: "SimulationSettings")
+        request.fetchLimit = 1
+        request.predicate = NSPredicate(format: "settingsKey == %@", "default")
+        guard let settings = try? context.fetch(request).first else {
+            return Decimal(string: "0.005")!
+        }
+        let storedRate = tradeType == .buy
+            ? settings.buyCommissionRate
+            : settings.sellCommissionRate
+        return storedRate?.decimalValue ?? Decimal(string: "0.005")!
+    }
+}
+
 struct TaxSettingsView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
