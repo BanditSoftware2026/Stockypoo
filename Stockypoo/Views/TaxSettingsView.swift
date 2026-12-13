@@ -249,7 +249,9 @@ struct TaxYearRecalculationService {
               let startDate = rules.startDate,
               let endDate = rules.endDate else { return }
 
-        let exclusiveEnd = Calendar(identifier: .gregorian).date(
+        var utcCalendar = Calendar(identifier: .gregorian)
+        utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let exclusiveEnd = utcCalendar.date(
             byAdding: .day,
             value: 1,
             to: endDate
