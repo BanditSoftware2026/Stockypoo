@@ -82,6 +82,103 @@ final class RealisedGainLossServiceTests: XCTestCase {
         XCTAssertEqual((holding.totalCostBasisGBP ?? .zero).decimalValue, 100)
     }
 
+    func testSaleServiceUsesSplitAdjustedQuantityAndCostBasis() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        portfolio.cashBalanceGBP = NSDecimalNumber.zero
+        let stock = makeStock(in: context)
+
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 10, price: 10, fee: 0, day: 1
+        )
+        _ = StockSplitEvent(
+            context: context,
+            stock: stock,
+            effectiveDate: utcDate(day: 2),
+            numerator: 4,
+            denominator: 1,
+            sourceIdentifier: "test-provider"
+        )
+
+        let holding = Holding(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: 40,
+            averageCostPerShareGBP: Decimal(string: "2.5")!
+        )
+
+        let result = try InvestmentSaleService().sell(
+            stock: stock,
+            from: portfolio,
+            quantity: 10,
+            pricePerShare: 3,
+            exchangeRateToGBP: 1,
+            marketPriceAsOf: utcDate(day: 3),
+            executedAt: utcDate(day: 3),
+            in: context
+        )
+
+        XCTAssertEqual(result.transaction.tradeType, .sell)
+        XCTAssertEqual((result.transaction.quantity ?? .zero).decimalValue, 10)
+        XCTAssertEqual(result.banditFeeGBP, Decimal(string: "0.15")!)
+        XCTAssertEqual(result.netProceedsGBP, Decimal(string: "29.85")!)
+        XCTAssertEqual(result.realisedSale.averageCostPerShareGBP, Decimal(string: "2.5")!)
+        XCTAssertEqual(result.realisedSale.costBasisDisposedGBP, 25)
+        XCTAssertEqual(result.realisedSale.realisedGainLossGBP, Decimal(string: "4.85")!)
+        XCTAssertEqual(result.remainingQuantity, 30)
+        XCTAssertEqual(result.remainingCostBasisGBP, 75)
+        XCTAssertEqual((holding.quantity ?? .zero).decimalValue, 30)
+        XCTAssertEqual((holding.totalCostBasisGBP ?? .zero).decimalValue, 75)
+        XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, Decimal(string: "29.85")!)
+
+        let bankRequest = NSFetchRequest<BanditBankEntry>(entityName: "BanditBankEntry")
+        let bankEntries = try context.fetch(bankRequest)
+        XCTAssertEqual(bankEntries.count, 1)
+        XCTAssertEqual((bankEntries[0].feeAmountGBP ?? .zero).decimalValue, Decimal(string: "0.15")!)
+    }
+
+    func testSaleServiceRejectsSellingMoreThanSplitAdjustedHolding() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context)
+
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 10, price: 10, fee: 0, day: 1
+        )
+        _ = StockSplitEvent(
+            context: context,
+            stock: stock,
+            effectiveDate: utcDate(day: 2),
+            numerator: 4,
+            denominator: 1,
+            sourceIdentifier: "test-provider"
+        )
+
+        XCTAssertThrowsError(
+            try InvestmentSaleService().sell(
+                stock: stock,
+                from: portfolio,
+                quantity: 41,
+                pricePerShare: 3,
+                exchangeRateToGBP: 1,
+                marketPriceAsOf: utcDate(day: 3),
+                executedAt: utcDate(day: 3),
+                in: context
+            )
+        ) { error in
+            guard case InvestmentSaleError.insufficientShares(let available, let requested) = error else {
+                return XCTFail("Expected insufficientShares, got \\(error)")
+            }
+            XCTAssertEqual(available, 40)
+            XCTAssertEqual(requested, 41)
+        }
+    }
+
     func testCalculatesRealisedGainUsingWeightedAverageCostAndFees() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
