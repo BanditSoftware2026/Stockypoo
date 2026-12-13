@@ -274,7 +274,7 @@ struct TaxSettingsView: View {
         }
 
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        calendar.timeZone = TimeZone(identifier: "Europe/London")!
         let startYear = calendar.component(.year, from: newStart)
         let taxYear = String(format: "%d/%02d", startYear, (startYear + 1) % 100)
 
@@ -307,7 +307,7 @@ struct TaxSettingsView: View {
 
     private func nextTaxYearDate(from date: Date) -> Date? {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        calendar.timeZone = TimeZone(identifier: "Europe/London")!
         return calendar.date(byAdding: .year, value: 1, to: date)
     }
 
@@ -345,7 +345,7 @@ struct TaxYearRecalculationService {
               let endDate = rules.endDate else { return }
 
         var utcCalendar = Calendar(identifier: .gregorian)
-        utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        utcCalendar.timeZone = TimeZone(identifier: "Europe/London")!
         let exclusiveEnd = utcCalendar.date(
             byAdding: .day,
             value: 1,
