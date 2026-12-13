@@ -95,7 +95,11 @@ extension ExchangeRate {
     ) {
         self.init(context: context)
         id = UUID()
-        self.rateDate = rateDate
+        // Persist rate dates at UTC midnight so BST/GMT offsets cannot
+        // move an intended calendar date onto the previous UTC day.
+        var utcCalendar = Calendar(identifier: .gregorian)
+        utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        self.rateDate = utcCalendar.startOfDay(for: rateDate)
         self.baseCurrencyCode = baseCurrencyCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         self.quoteCurrencyCode = quoteCurrencyCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         self.rate = NSDecimalNumber(decimal: rate)
