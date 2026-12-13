@@ -164,8 +164,15 @@ struct PortfolioMarketValuationService {
                     continue
                 }
 
-                // Only an explicit opening date can establish when a manual
-                // position existed. Migration estimates remain flagged until reviewed.
+                // A migration estimate may be later than the true opening date.
+                // Until the user reviews it, even today's split-adjusted quantity is uncertain.
+                guard !holding.needsOpeningBalanceDateReview else {
+                    skippedHoldingCount += 1
+                    continue
+                }
+
+                // Only an explicit, reviewed opening date can establish when
+                // a manual position existed.
                 guard let openingBalanceDate = holding.openingBalanceDate else {
                     skippedHoldingCount += 1
                     continue
