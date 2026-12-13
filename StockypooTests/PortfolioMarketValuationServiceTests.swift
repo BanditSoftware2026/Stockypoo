@@ -158,6 +158,59 @@ final class PortfolioMarketValuationServiceTests: XCTestCase {
 
         XCTAssertTrue(result.holdings.isEmpty)
         XCTAssertEqual(result.totalMarketValueGBP, .zero)
+        XCTAssertEqual(result.skippedHoldingCount, 0)
+    }
+
+    func testMissingOpeningDateIsReportedAsSkippedAndIncomplete() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context, symbol: "UNKNOWN", currency: "GBP")
+        let holding = Holding(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: 5,
+            averageCostPerShareGBP: 10
+        )
+        holding.openingBalanceDate = nil
+        makePrice(in: context, stock: stock, date: utcDate(2026, 12, 8), close: 12, currency: "GBP")
+
+        let result = try PortfolioMarketValuationService().calculate(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10),
+            in: context
+        )
+
+        XCTAssertTrue(result.holdings.isEmpty)
+        XCTAssertEqual(result.skippedHoldingCount, 1)
+        XCTAssertTrue(result.hasIncompleteValuation)
+    }
+
+    func testFutureEstimatedOpeningDateIsReportedAsUncertain() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context, symbol: "ESTIMATED", currency: "GBP")
+        let holding = Holding(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: 5,
+            averageCostPerShareGBP: 10,
+            openingBalanceAsOf: utcDate(2026, 12, 12)
+        )
+        holding.openingBalanceDateNeedsReview = true
+
+        let result = try PortfolioMarketValuationService().calculate(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10),
+            in: context
+        )
+
+        XCTAssertTrue(result.holdings.isEmpty)
+        XCTAssertEqual(result.skippedHoldingCount, 1)
+        XCTAssertTrue(result.hasIncompleteValuation)
     }
 
     func testHistoricalValuationExcludesHoldingWhoseFirstTradeIsInFuture() throws {
