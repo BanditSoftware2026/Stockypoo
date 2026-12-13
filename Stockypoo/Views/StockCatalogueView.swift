@@ -608,8 +608,8 @@ private struct AddStockView: View {
                     .font(.subheadline)
                     .foregroundColor(.secondary)
 
-                if !instrument.isSupportedByStockypoo {
-                    Text("Exchange not yet supported")
+                if !instrument.isActive {
+                    Text("This instrument is no longer active")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -659,7 +659,7 @@ private struct AddStockView: View {
         }
     }
 
-    private func save(_ instrument: TwelveDataInstrument) {
+    private func save(_ instrument: LondonStrategicEdgeInstrument) {
         let request = NSFetchRequest<Stock>(entityName: "Stock")
         request.fetchLimit = 1
         request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
@@ -669,7 +669,7 @@ private struct AddStockView: View {
 
         do {
             if try context.count(for: request) > 0 {
-                errorMessage = "\(instrument.symbol) on \(instrument.exchange) is already in your Stockypoo catalogue."
+                errorMessage = "\(instrument.symbol) on \(instrument.exchangeCode) is already in your Stockypoo catalogue."
                 return
             }
 
@@ -677,7 +677,7 @@ private struct AddStockView: View {
                 context: context,
                 symbol: instrument.symbol,
                 companyName: instrument.name,
-                exchangeCode: instrument.stockExchange?.rawValue ?? instrument.exchange,
+                exchangeCode: instrument.exchangeCode,
                 countryCode: instrument.countryCode,
                 currencyCode: instrument.currencyCode,
                 providerInstrumentID: instrument.providerInstrumentID,
