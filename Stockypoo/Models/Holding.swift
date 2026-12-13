@@ -21,3 +21,55 @@ extension Holding {
         updatedAt = Date()
     }
 }
+
+/// Rebuilds stored Holding values from the immutable trade ledger and split history.
+/// This is deliberately a projection: it can be run repeatedly without applying
+/// the same split twice. Holdings without completed trades are left untouched
+/// because their acquisition dates are not represented in the trade ledger.
+struct HoldingPositionProjectionService {
+
+    @discardableResult
+    func synchronise(for stock: Stock, in context: NSManagedObjectContext) throws -> Int {
+        let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        holdingRequest.predicate = NSPredicate(format: "stock == %@", stock)
+        let holdings = try context.fetch(holdingRequest)
+
+        var updatedCount = 0
+
+        for holding in holdings {
+            guard let portfolio = holding.portfolio else { continue }
+
+            let tradeRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+            tradeRequest.predicate = NSPredicate(
+                format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
+                portfolio,
+                stock,
+                TransactionStatus.completed.rawValue
+            )
+
+            guard try context.count(for: tradeRequest) > 0 else {
+                continue
+            }
+
+            let summary = try RealisedGainLossService().calculate(
+                for: portfolio,
+                stock: stock,
+                in: context
+            )
+
+            holding.quantity = NSDecimalNumber(decimal: summary.endingQuantity)
+            holding.totalCostBasisGBP = NSDecimalNumber(
+                decimal: summary.endingCostBasisGBP
+            )
+            holding.averageCostPerShareGBP = NSDecimalNumber(
+                decimal: summary.endingQuantity > .zero
+                    ? summary.endingCostBasisGBP / summary.endingQuantity
+                    : .zero
+            )
+            holding.updatedAt = Date()
+            updatedCount += 1
+        }
+
+        return updatedCount
+    }
+}
