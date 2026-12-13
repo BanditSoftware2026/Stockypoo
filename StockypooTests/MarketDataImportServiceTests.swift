@@ -196,7 +196,7 @@ final class MarketDataImportServiceTests: XCTestCase {
         )
     }
 
-    func testStockSplitImportRemovesCancelledEventsWithinRefreshedRanges() throws {
+    func testEmptyStockSplitResponsePreservesCachedEvents() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
         let stock = makeStock(in: context)
