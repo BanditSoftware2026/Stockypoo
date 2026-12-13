@@ -70,7 +70,12 @@ struct InvestmentPurchaseService {
             throw InvestmentPurchaseError.missingIdentity
         }
 
-        let feeRate = banditFeeRate ?? SimulationSettings.commissionRate(for: .buy, in: context)
+        let feeRate: Decimal
+        if let banditFeeRate {
+            feeRate = banditFeeRate
+        } else {
+            feeRate = try SimulationSettings.commissionRate(for: .buy, in: context)
+        }
         let grossValueGBP = quantity * pricePerShare * exchangeRateToGBP
         let feeGBP = grossValueGBP * feeRate
         let totalCostGBP = grossValueGBP + feeGBP
@@ -277,7 +282,12 @@ struct InvestmentSaleService {
             )
         }
 
-        let feeRate = banditFeeRate ?? SimulationSettings.commissionRate(for: .sell, in: context)
+        let feeRate: Decimal
+        if let banditFeeRate {
+            feeRate = banditFeeRate
+        } else {
+            feeRate = try SimulationSettings.commissionRate(for: .sell, in: context)
+        }
         let grossValueGBP = quantity * pricePerShare * exchangeRateToGBP
         let feeGBP = grossValueGBP * feeRate
         let netProceedsGBP = grossValueGBP - feeGBP
