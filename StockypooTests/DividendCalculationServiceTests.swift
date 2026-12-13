@@ -78,8 +78,8 @@ final class DividendCalculationServiceTests: XCTestCase {
             in: context
         )
 
-        XCTAssertEqual(result.grossAmountGBP, Decimal("42"))
-        XCTAssertEqual(result.estimatedDividendTaxGBP, Decimal("4.2"))
+        XCTAssertEqual(result.grossAmountGBP, Decimal(string: "42")!)
+        XCTAssertEqual(result.estimatedDividendTaxGBP, Decimal(string: "4.2")!)
     }
 
     func testCalculatesEntitlementFromTradesBeforeExDate() throws {
