@@ -493,12 +493,51 @@ private struct StockDetailView: View {
     }
 }
 
+private struct StockSearchResult: Identifiable {
+    let symbol: String
+    let name: String
+    let exchangeName: String
+    let exchangeCode: String
+    let countryCode: String
+    let currencyCode: String
+    let providerInstrumentID: String
+    let assetType: AssetType
+    let isActive: Bool
+
+    var id: String { "\(exchangeCode):\(symbol):\(providerInstrumentID)" }
+
+    init(_ instrument: LondonStrategicEdgeInstrument) {
+        symbol = instrument.symbol
+        name = instrument.name
+        exchangeName = "London Stock Exchange"
+        exchangeCode = instrument.exchangeCode
+        countryCode = instrument.countryCode
+        currencyCode = instrument.currencyCode
+        providerInstrumentID = instrument.providerInstrumentID
+        assetType = instrument.assetType
+        isActive = instrument.isActive
+    }
+
+    init(_ instrument: TwelveDataInstrument) {
+        symbol = instrument.symbol
+        name = instrument.name
+        exchangeName = instrument.stockExchange?.displayName ?? instrument.exchange
+        exchangeCode = instrument.stockExchange?.rawValue ?? instrument.exchange
+        countryCode = instrument.countryCode?.rawValue ?? ""
+        currencyCode = instrument.currencyCode
+        providerInstrumentID = instrument.providerInstrumentID
+        assetType = instrument.assetType
+        isActive = instrument.isSupportedByStockypoo
+    }
+}
+
 private struct AddStockView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
 
     @State private var searchText = ""
-    @State private var results: [LondonStrategicEdgeInstrument] = []
+    @State private var results: [StockSearchResult] = []
+    @State private var searchProvider: MarketDataProviderOption = .londonStrategicEdge
     @State private var addToWatchlist = true
     @State private var isSearching = false
     @State private var errorMessage: String?
@@ -511,6 +550,12 @@ private struct AddStockView: View {
     var body: some View {
         Form {
             Section {
+                Picker("Market-data provider", selection: $searchProvider) {
+                    Text("London Strategic Edge").tag(MarketDataProviderOption.londonStrategicEdge)
+                    Text("Twelve Data").tag(MarketDataProviderOption.twelveData)
+                }
+                .pickerStyle(.segmented)
+
                 HStack {
                     TextField("Company name or ticker", text: $searchText)
                         .textInputAutocapitalization(.characters)
@@ -525,7 +570,7 @@ private struct AddStockView: View {
                 if isSearching {
                     HStack {
                         ProgressView()
-                        Text("Searching London Strategic Edge…")
+                        Text("Searching \\(searchProvider.displayName)…")
                             .font(.footnote)
                             .foregroundColor(.secondary)
                     }
@@ -534,7 +579,7 @@ private struct AddStockView: View {
             } header: {
                 Text("Find a UK investment")
             } footer: {
-                Text("Searches the London Strategic Edge UK share catalogue. London share prices are quoted in pence.")
+                Text(searchProvider == .londonStrategicEdge ? "Searches London-listed shares. Prices are quoted in pence." : "Searches the Twelve Data catalogue for supported UK and US instruments.")
             }
 
             if !results.isEmpty {
@@ -589,7 +634,7 @@ private struct AddStockView: View {
         }
     }
 
-    private func searchResultRow(_ instrument: LondonStrategicEdgeInstrument) -> some View {
+    private func searchResultRow(_ instrument: StockSearchResult) -> some View {
         HStack(spacing: 12) {
             Image(systemName: instrument.assetType == .etf ? "chart.pie" : "building.2")
                 .font(.title3)
@@ -604,7 +649,7 @@ private struct AddStockView: View {
                     .foregroundColor(.primary)
                     .lineLimit(2)
 
-                Text("\(instrument.symbol) · \(instrument.exchangeCode)")
+                Text("\(instrument.symbol) · \(instrument.exchangeName)")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
 
@@ -639,14 +684,24 @@ private struct AddStockView: View {
 
         Task {
             do {
-                guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
-                      !apiKey.isEmpty else {
-                    throw AddInvestmentSearchError.missingCredential
+                switch searchProvider {
+                case .londonStrategicEdge:
+                    guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
+                          !apiKey.isEmpty else {
+                        throw AddInvestmentSearchError.missingCredential(.londonStrategicEdge)
+                    }
+                    let provider = LondonStrategicEdgeProvider(apiKey: apiKey)
+                    results = try await provider.searchInstruments(matching: cleanedSearchText).map(StockSearchResult.init)
+                case .twelveData:
+                    guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
+                          !apiKey.isEmpty else {
+                        throw AddInvestmentSearchError.missingCredential(.twelveData)
+                    }
+                    let provider = TwelveDataProvider(apiKey: apiKey)
+                    results = try await provider.searchInstruments(matching: cleanedSearchText).map(StockSearchResult.init)
+                case .alphaVantage:
+                    throw AddInvestmentSearchError.unsupportedProvider
                 }
-
-                let provider = LondonStrategicEdgeProvider(apiKey: apiKey)
-                let found = try await provider.searchInstruments(matching: cleanedSearchText)
-                results = found
                 if found.isEmpty {
                     errorMessage = nil
                 }
@@ -659,7 +714,7 @@ private struct AddStockView: View {
         }
     }
 
-    private func save(_ instrument: LondonStrategicEdgeInstrument) {
+    private func save(_ instrument: StockSearchResult) {
         let request = NSFetchRequest<Stock>(entityName: "Stock")
         request.fetchLimit = 1
         request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
@@ -669,7 +724,7 @@ private struct AddStockView: View {
 
         do {
             if try context.count(for: request) > 0 {
-                errorMessage = "\(instrument.symbol) on \(instrument.exchangeCode) is already in your Stockypoo catalogue."
+                errorMessage = "\(instrument.symbol) on \(instrument.exchangeName) is already in your Stockypoo catalogue."
                 return
             }
 
@@ -695,10 +750,16 @@ private struct AddStockView: View {
 }
 
 private enum AddInvestmentSearchError: LocalizedError {
-    case missingCredential
+    case missingCredential(MarketDataProviderOption)
+    case unsupportedProvider
 
     var errorDescription: String? {
-        "Save your London Strategic Edge API key in Provider Settings before searching for UK investments."
+        switch self {
+        case .missingCredential(let provider):
+            return "Save your \(provider.displayName) API key in Provider Settings before searching."
+        case .unsupportedProvider:
+            return "Alpha Vantage does not provide an investment search catalogue."
+        }
     }
 }
 
