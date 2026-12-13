@@ -499,7 +499,7 @@ struct PortfolioDetailView: View {
             } else {
                 Text("Incomplete valuation")
                     .font(.title2.weight(.semibold))
-                Text("Some investments do not yet have a usable market price or exchange rate.")
+                Text("Some investments could not be valued because market prices or exchange rates are missing, or a holding record needs attention.")
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
