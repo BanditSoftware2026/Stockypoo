@@ -65,7 +65,8 @@ enum SimulationRulesSeeder {
     static func seedDefaultsIfNeeded(in context: NSManagedObjectContext) throws {
         try context.performAndWait {
             var changed = try migrateLegacyTaxYearDates(in: context)
-            changed = try migrateLegacyTaxBands(in: context) || changed
+            let migratedBands = try migrateLegacyTaxBands(in: context)
+            changed = changed || migratedBands
 
             let taxYearRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
             taxYearRequest.fetchLimit = 1
@@ -204,9 +205,9 @@ enum SimulationRulesSeeder {
 
             let expectedDividendAllowance = defaultDividendAllowance(for: rules.taxYear ?? "")
             let storedDividendAllowance = rules.dividendAllowanceGBP?.decimalValue
-            if isLegacy,
-               storedDividendAllowance == nil || storedDividendAllowance == .zero,
-               expectedDividendAllowance > .zero {
+            let needsAllowanceMigration = storedDividendAllowance == nil
+                || storedDividendAllowance == Decimal.zero
+            if isLegacy && needsAllowanceMigration && expectedDividendAllowance > .zero {
                 rules.dividendAllowanceGBP = NSDecimalNumber(decimal: expectedDividendAllowance)
                 changed = true
                 rulesChanged = true
