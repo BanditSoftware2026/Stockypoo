@@ -82,6 +82,7 @@ final class MarketDataImportServiceTests: XCTestCase {
         let request = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
         let savedBar = try XCTUnwrap(context.fetch(request).first)
         XCTAssertEqual(savedBar.currencyCode, "GBX")
+        XCTAssertEqual(stock.currencyCode, "GBX")
         XCTAssertEqual(savedBar.closePrice?.decimalValue, Decimal(string: "252.5"))
     }
 
