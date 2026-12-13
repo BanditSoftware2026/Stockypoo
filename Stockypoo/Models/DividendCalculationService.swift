@@ -110,7 +110,20 @@ struct DividendCalculationService {
         let grossAmount = sharesHeld * amountPerShare
         let grossAmountGBP = grossAmount * exchangeRateToGBP
         let withholdingTaxGBP = grossAmountGBP * withholdingTaxRate
-        let estimatedDividendTaxGBP = grossAmountGBP * resolvedDividendTaxRate
+
+        let dividendAllowanceGBP = storedRules?.dividendAllowanceGBP?.decimalValue ?? 500
+        let priorDividendsRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        priorDividendsRequest.predicate = NSPredicate(
+            format: "paymentDate >= %@ AND paymentDate <= %@",
+            taxYearStart(for: conversionDate) as NSDate,
+            conversionDate as NSDate
+        )
+        let priorGrossDividendsGBP = try context.fetch(priorDividendsRequest).reduce(Decimal.zero) {
+            $0 + (($1.grossAmountGBP ?? .zero).decimalValue)
+        }
+        let remainingAllowanceGBP = max(.zero, dividendAllowanceGBP - priorGrossDividendsGBP)
+        let taxableDividendGBP = max(.zero, grossAmountGBP - remainingAllowanceGBP)
+        let estimatedDividendTaxGBP = taxableDividendGBP * resolvedDividendTaxRate
         let netAmountGBP = grossAmountGBP
             - withholdingTaxGBP
             - estimatedDividendTaxGBP
@@ -131,6 +144,15 @@ struct DividendCalculationService {
             estimatedDividendTaxGBP: estimatedDividendTaxGBP,
             netAmountGBP: netAmountGBP
         )
+    }
+
+    private func taxYearStart(for date: Date) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let year = calendar.component(.year, from: date)
+        let startThisYear = calendar.date(from: DateComponents(year: year, month: 4, day: 6))!
+        let startYear = date >= startThisYear ? year : year - 1
+        return calendar.date(from: DateComponents(year: startYear, month: 4, day: 6))!
     }
 
     private func ukTaxYear(for date: Date) -> String {
