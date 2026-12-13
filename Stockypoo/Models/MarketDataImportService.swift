@@ -284,6 +284,9 @@ struct MarketDataImportService {
                 sourceIdentifier: source
             )
         })
+        // An empty response is ambiguous: it may mean no events, but it can
+        // also result from a provider returning an incomplete payload. Never
+        // erase cached events unless at least one event confirms the response.
         var deletedCount = 0
         for stored in staleEvents where !events.isEmpty {
             guard let exDate = stored.exDate else { continue }
@@ -391,6 +394,7 @@ struct MarketDataImportService {
         }
 
         let incomingDates = Set(events.map(\.effectiveDate))
+        // Keep cached split history when a provider returns an empty response.
         var deleted = 0
         for stored in staleEvents where !events.isEmpty {
             guard let date = stored.effectiveDate else { continue }
