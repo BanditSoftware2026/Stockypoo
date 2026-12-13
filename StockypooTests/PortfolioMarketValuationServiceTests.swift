@@ -145,6 +145,32 @@ final class PortfolioMarketValuationServiceTests: XCTestCase {
         XCTAssertEqual(result.holdings.first?.marketValueGBP, 30)
     }
 
+    func testHoldingWithoutIdentityIsReportedAsSkippedAndIncomplete() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context, symbol: "BAD", currency: "GBP")
+        let holding = Holding(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: 2,
+            averageCostPerShareGBP: 5
+        )
+        holding.id = nil
+        makePrice(in: context, stock: stock, date: utcDate(2026, 12, 8), close: 10, currency: "GBP")
+
+        let result = try PortfolioMarketValuationService().calculate(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10),
+            in: context
+        )
+
+        XCTAssertTrue(result.holdings.isEmpty)
+        XCTAssertEqual(result.skippedHoldingCount, 1)
+        XCTAssertTrue(result.hasIncompleteValuation)
+    }
+
     func testDuplicateHoldingsAreNotCountedTwice() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
