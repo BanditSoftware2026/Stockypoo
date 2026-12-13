@@ -62,6 +62,7 @@ final class DividendCalculationServiceTests: XCTestCase {
         rulesRequest.predicate = NSPredicate(format: "taxYear == %@", "2026/27")
         let rules = try XCTUnwrap(context.fetch(rulesRequest).first)
         rules.dividendTaxRate = NSDecimalNumber(string: "0.10")
+        rules.dividendAllowanceGBP = NSDecimalNumber.zero
 
         let event = makeDividendEvent(in: context, stock: stock, exDate: exDate)
         makeRate(
@@ -80,6 +81,56 @@ final class DividendCalculationServiceTests: XCTestCase {
 
         XCTAssertEqual(result.grossAmountGBP, Decimal(string: "42")!)
         XCTAssertEqual(result.estimatedDividendTaxGBP, Decimal(string: "4.2")!)
+    }
+
+    func testDividendAllowanceIsSharedAcrossPortfoliosForTheTaxYear() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let firstPortfolio = makePortfolio(in: context)
+        let secondPortfolio = makePortfolio(in: context, name: "Second Portfolio")
+        let stock = makeStock(in: context)
+        let exDate = utcDate(year: 2026, month: 12, day: 10)
+
+        _ = makeTrade(
+            in: context, portfolio: secondPortfolio, stock: stock,
+            type: .buy, quantity: 100,
+            executedAt: utcDate(year: 2026, month: 12, day: 1, hour: 10)
+        )
+
+        let rulesRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        rulesRequest.predicate = NSPredicate(format: "taxYear == %@", "2026/27")
+        let rules = try XCTUnwrap(context.fetch(rulesRequest).first)
+        rules.dividendTaxRate = NSDecimalNumber(string: "0.10")
+        rules.dividendAllowanceGBP = NSDecimalNumber(value: 500)
+
+        _ = DividendRecord(
+            context: context,
+            portfolio: firstPortfolio,
+            stock: stock,
+            dividendEventID: UUID(),
+            sharesHeld: 1,
+            grossAmountGBP: 400,
+            paymentDate: utcDate(year: 2026, month: 12, day: 20)
+        )
+
+        let event = makeDividendEvent(in: context, stock: stock, exDate: exDate)
+        makeRate(
+            in: context,
+            date: utcDate(year: 2027, month: 1, day: 8),
+            base: "USD",
+            quote: "GBP",
+            value: "1"
+        )
+
+        let result = try DividendCalculationService().calculate(
+            event: event,
+            for: secondPortfolio,
+            in: context
+        )
+
+        XCTAssertEqual(result.grossAmountGBP, Decimal(string: "42")!)
+        XCTAssertEqual(result.taxableDividendAmountGBP, Decimal.zero)
+        XCTAssertEqual(result.estimatedDividendTaxGBP, Decimal.zero)
     }
 
     func testCalculatesEntitlementFromTradesBeforeExDate() throws {
