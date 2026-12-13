@@ -92,6 +92,74 @@ final class PortfolioMarketValuationServiceTests: XCTestCase {
         XCTAssertEqual(result.holdings.first?.marketValueGBP, 120)
     }
 
+    func testOpeningBalanceDateControlsHistoricalSplitApplication() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context, symbol: "OPEN", currency: "GBP")
+        let holding = Holding(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: 40,
+            averageCostPerShareGBP: Decimal(string: "2.5")!,
+            openingBalanceAsOf: utcDate(2026, 12, 3)
+        )
+        holding.totalCostBasisGBP = 100
+        _ = StockSplitEvent(
+            context: context,
+            stock: stock,
+            effectiveDate: utcDate(2026, 12, 2),
+            numerator: 4,
+            denominator: 1,
+            sourceIdentifier: "test-provider"
+        )
+        _ = StockSplitEvent(
+            context: context,
+            stock: stock,
+            effectiveDate: utcDate(2026, 12, 5),
+            numerator: 2,
+            denominator: 1,
+            sourceIdentifier: "test-provider"
+        )
+        makePrice(in: context, stock: stock, date: utcDate(2026, 12, 8), close: 3, currency: "GBP")
+
+        let result = try PortfolioMarketValuationService().calculate(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10),
+            in: context
+        )
+
+        XCTAssertEqual(result.holdings.first?.quantity, 80)
+        XCTAssertEqual(result.holdings.first?.costBasisGBP, 100)
+        XCTAssertEqual(result.holdings.first?.marketValueGBP, 240)
+    }
+
+    func testOpeningBalanceCreatedAfterValuationDateIsExcluded() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context, symbol: "NEW", currency: "GBP")
+        _ = Holding(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: 5,
+            averageCostPerShareGBP: 10,
+            openingBalanceAsOf: utcDate(2026, 12, 12)
+        )
+        makePrice(in: context, stock: stock, date: utcDate(2026, 12, 8), close: 12, currency: "GBP")
+
+        let result = try PortfolioMarketValuationService().calculate(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10),
+            in: context
+        )
+
+        XCTAssertTrue(result.holdings.isEmpty)
+        XCTAssertEqual(result.totalMarketValueGBP, .zero)
+    }
+
     func testHistoricalValuationExcludesHoldingWhoseFirstTradeIsInFuture() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
@@ -363,7 +431,8 @@ final class PortfolioMarketValuationServiceTests: XCTestCase {
             portfolio: portfolio,
             stock: stock,
             quantity: quantity,
-            averageCostPerShareGBP: quantity == .zero ? .zero : costBasis / quantity
+            averageCostPerShareGBP: quantity == .zero ? .zero : costBasis / quantity,
+            openingBalanceAsOf: utcDate(2026, 12, 1)
         )
         holding.totalCostBasisGBP = NSDecimalNumber(decimal: costBasis)
     }
