@@ -55,6 +55,14 @@ struct ContentView: View {
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
+                        showingTaxSettings = true
+                    } label: {
+                        Label("Settings", systemImage: "gearshape")
+                    }
+                    .accessibilityHint("Edit tax rates, thresholds and Bandit Bank charges")
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
                         showingCreatePortfolio = true
                     } label: {
                         Label("New Portfolio", systemImage: "plus")
