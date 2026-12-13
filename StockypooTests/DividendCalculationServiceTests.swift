@@ -5,6 +5,46 @@ import CoreData
 
 final class DividendCalculationServiceTests: XCTestCase {
 
+    func testDividendEntitlementIncludesSharesCreatedByStockSplit() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context)
+        let exDate = utcDate(year: 2026, month: 12, day: 10)
+
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 10,
+            executedAt: utcDate(year: 2026, month: 12, day: 1, hour: 10)
+        )
+        _ = StockSplitEvent(
+            context: context,
+            stock: stock,
+            effectiveDate: utcDate(year: 2026, month: 12, day: 5),
+            numerator: 4,
+            denominator: 1,
+            sourceIdentifier: "test-provider"
+        )
+
+        let event = makeDividendEvent(in: context, stock: stock, exDate: exDate)
+        makeRate(
+            in: context,
+            date: utcDate(year: 2027, month: 1, day: 8),
+            base: "USD",
+            quote: "GBP",
+            value: "1"
+        )
+
+        let result = try DividendCalculationService().calculate(
+            event: event,
+            for: portfolio,
+            in: context
+        )
+
+        XCTAssertEqual(result.sharesHeld, 40)
+        XCTAssertEqual(result.grossAmount, Decimal(string: "16.8")!)
+    }
+
     func testCalculatesEntitlementFromTradesBeforeExDate() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
