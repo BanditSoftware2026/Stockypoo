@@ -58,8 +58,8 @@ struct RealisedGainLossProcessingService {
         _ summary: RealisedGainLossSummary,
         for portfolio: Portfolio,
         stock: Stock,
-        estimatedCapitalGainsTaxRate: Decimal = defaultCapitalGainsTaxRate,
-        annualExemptionGBP: Decimal = defaultAnnualExemptionGBP,
+        estimatedCapitalGainsTaxRate: Decimal = RealisedGainLossProcessingService.defaultCapitalGainsTaxRate,
+        annualExemptionGBP: Decimal = RealisedGainLossProcessingService.defaultAnnualExemptionGBP,
         taxYearDate: Date? = nil,
         taxRulesVersion: String = "simulation-v2",
         in context: NSManagedObjectContext
