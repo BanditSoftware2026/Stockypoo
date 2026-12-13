@@ -532,7 +532,7 @@ private struct AddStockView: View {
                 }
 
             } header: {
-                Text("Find a real investment")
+                Text("Find a UK investment")
             } footer: {
                 Text("Searches the London Strategic Edge UK share catalogue. London share prices are quoted in pence.")
             }
@@ -566,7 +566,7 @@ private struct AddStockView: View {
             Section {
                 Toggle("Add to watchlist", isOn: $addToWatchlist)
             } footer: {
-                Text("Only UK and US exchanges currently supported by Stockypoo can be added.")
+                Text("Searches London-listed shares. US investments can still be added through the existing catalogue workflow when that provider integration is used.")
             }
         }
         .navigationTitle("Add Investment")
