@@ -66,9 +66,15 @@ struct TaxSummaryView: View {
         }
     }
 
+    private var exemptionAppliedGBP: Decimal {
+        min(
+            max(.zero, totalRealisedGainLossGBP),
+            RealisedGainLossProcessingService.defaultAnnualExemptionGBP
+        )
+    }
+
     private var taxableCapitalGainGBP: Decimal {
-        max(.zero, totalRealisedGainLossGBP
-            - RealisedGainLossProcessingService.defaultAnnualExemptionGBP)
+        max(.zero, totalRealisedGainLossGBP - exemptionAppliedGBP)
     }
 
     private var estimatedCapitalGainsTaxGBP: Decimal {
@@ -156,8 +162,8 @@ struct TaxSummaryView: View {
                     amount: totalRealisedGainLossGBP
                 )
                 summaryRow(
-                    title: "Annual CGT exemption",
-                    amount: -RealisedGainLossProcessingService.defaultAnnualExemptionGBP
+                    title: "Annual exemption applied",
+                    amount: -exemptionAppliedGBP
                 )
                 summaryRow(
                     title: "Taxable capital gains",
