@@ -37,9 +37,9 @@ struct InvestmentPurchaseResult {
 /// Records a simulated buy, updates cash and the pooled holding cost basis,
 /// and credits the 0.50% transaction fee to Bandit Bank.
 struct InvestmentPurchaseService {
-    let banditFeeRate: Decimal
+    let banditFeeRate: Decimal?
 
-    init(banditFeeRate: Decimal = 0.005) {
+    init(banditFeeRate: Decimal? = nil) {
         self.banditFeeRate = banditFeeRate
     }
 
@@ -70,8 +70,9 @@ struct InvestmentPurchaseService {
             throw InvestmentPurchaseError.missingIdentity
         }
 
+        let feeRate = banditFeeRate ?? SimulationSettings.commissionRate(for: .buy, in: context)
         let grossValueGBP = quantity * pricePerShare * exchangeRateToGBP
-        let feeGBP = grossValueGBP * banditFeeRate
+        let feeGBP = grossValueGBP * feeRate
         let totalCostGBP = grossValueGBP + feeGBP
         let availableCash = portfolio.availableCashGBP
 
@@ -143,7 +144,7 @@ struct InvestmentPurchaseService {
             transactionID: transaction.id ?? UUID(),
             portfolio: portfolio,
             transactionValueGBP: grossValueGBP,
-            feeRate: banditFeeRate,
+            feeRate: feeRate,
             feeAmountGBP: feeGBP,
             transaction: transaction
         )
@@ -220,9 +221,9 @@ struct InvestmentSaleResult {
 /// Records a simulated sale using split-adjusted ledger quantities and pooled
 /// average cost. The original buy and split records remain unchanged.
 struct InvestmentSaleService {
-    let banditFeeRate: Decimal
+    let banditFeeRate: Decimal?
 
-    init(banditFeeRate: Decimal = 0.005) {
+    init(banditFeeRate: Decimal? = nil) {
         self.banditFeeRate = banditFeeRate
     }
 
@@ -276,8 +277,9 @@ struct InvestmentSaleService {
             )
         }
 
+        let feeRate = banditFeeRate ?? SimulationSettings.commissionRate(for: .sell, in: context)
         let grossValueGBP = quantity * pricePerShare * exchangeRateToGBP
-        let feeGBP = grossValueGBP * banditFeeRate
+        let feeGBP = grossValueGBP * feeRate
         let netProceedsGBP = grossValueGBP - feeGBP
 
         let transaction = TradeTransaction(
@@ -299,7 +301,7 @@ struct InvestmentSaleService {
             transactionID: transaction.id ?? UUID(),
             portfolio: portfolio,
             transactionValueGBP: grossValueGBP,
-            feeRate: banditFeeRate,
+            feeRate: feeRate,
             feeAmountGBP: feeGBP,
             transaction: transaction
         )
