@@ -108,6 +108,7 @@ enum SimulationRulesSeeder {
         var changed = false
 
         for rules in allRules {
+            var rulesChanged = false
             let bandRequest = NSFetchRequest<TaxBand>(entityName: "TaxBand")
             bandRequest.predicate = NSPredicate(format: "taxYearRules == %@", rules)
             let bands = try context.fetch(bandRequest)
@@ -127,6 +128,7 @@ enum SimulationRulesSeeder {
                     decimal: legacyRate ?? defaultCapitalGainsTaxRate
                 )
                 changed = true
+                rulesChanged = true
             }
 
             if rules.dividendTaxRate == nil {
@@ -144,14 +146,16 @@ enum SimulationRulesSeeder {
                     decimal: legacyRate ?? defaultDividendTaxRate
                 )
                 changed = true
+                rulesChanged = true
             }
 
             for band in bands {
                 context.delete(band)
                 changed = true
+                rulesChanged = true
             }
 
-            if changed {
+            if rulesChanged {
                 rules.updatedAt = Date()
             }
         }
