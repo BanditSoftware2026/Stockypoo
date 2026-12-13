@@ -414,7 +414,7 @@ struct MarketDataImportService {
             guard receivedCurrency == expectedCurrency else {
                 throw MarketDataImportError.currencyMismatch(
                     expected: expectedCurrency,
-                    received: normalizedReceivedCurrency
+                    received: receivedCurrency
                 )
             }
 
@@ -475,7 +475,7 @@ struct MarketDataImportService {
         expectedCurrencyCode: String
     ) throws {
 
-        let expectedCurrency = expectedCurrencyCode.uppercased()
+        let expectedCurrency = MarketDataCurrencyCode.normalized(expectedCurrencyCode)
         var seenDates = Set<Date>()
 
         for point in points {
