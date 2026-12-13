@@ -3,6 +3,8 @@ import CoreData
 
 struct TaxSummaryView: View {
 
+    @Environment(\.dismiss) private var dismiss
+
     @FetchRequest(
         sortDescriptors: [
             NSSortDescriptor(key: "taxYear", ascending: false),
@@ -231,6 +233,16 @@ struct TaxSummaryView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("Tax Summary")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button {
+                    dismiss()
+                } label: {
+                    Label("Back", systemImage: "chevron.left")
+                }
+                .accessibilityHint("Return to the portfolios screen")
+            }
+        }
     }
 
     private func summaryRow(title: String, amount: Decimal) -> some View {
