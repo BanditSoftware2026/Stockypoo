@@ -138,6 +138,20 @@ final class RealisedGainLossServiceTests: XCTestCase {
         let bankEntries = try context.fetch(bankRequest)
         XCTAssertEqual(bankEntries.count, 1)
         XCTAssertEqual((bankEntries[0].feeAmountGBP ?? .zero).decimalValue, Decimal(string: "0.15")!)
+
+        let taxRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+        taxRequest.predicate = NSPredicate(format: "portfolio == %@", portfolio)
+        let taxRecords = try context.fetch(taxRequest)
+        XCTAssertEqual(taxRecords.count, 1)
+        XCTAssertEqual(taxRecords[0].eventType, .capitalGain)
+        XCTAssertEqual(
+            (taxRecords[0].taxableAmountGBP ?? .zero).decimalValue,
+            Decimal(string: "4.85")!
+        )
+        XCTAssertEqual((taxRecords[0].estimatedTaxGBP ?? .zero).decimalValue, .zero)
+        XCTAssertEqual(taxRecords[0].relatedTransaction, result.transaction)
+        XCTAssertEqual(taxRecords[0].taxYear, "2026/27")
+        XCTAssertEqual((portfolio.taxReserveGBP ?? .zero).decimalValue, .zero)
     }
 
     func testSaleServiceRejectsSellingMoreThanSplitAdjustedHolding() throws {
