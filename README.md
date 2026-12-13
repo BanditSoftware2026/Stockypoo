@@ -216,17 +216,11 @@ For example, Twelve Data uses MIC exchange identifiers such as `XLON` and `XNAS`
 
 ### Current provider integration
 
-**Twelve Data** is the initial integration.
+**London Strategic Edge** is integrated for the UK share catalogue and daily historical prices. It uses the provider's `uk_stocks` market, searches `/v3/pairs`, checks account access through `/v3/usage`, and downloads daily CSV history through `/v3/export`. Its London prices are quoted in pence and stored as `GBX`; the buy/sell workflow converts pence to pounds using the existing 0.01 factor.
 
-The current implementation includes:
+**Twelve Data** remains available for the existing US-market and foreign-exchange workflows. **Alpha Vantage** remains the separate corporate-actions provider.
 
-- API-key authentication using an HTTPS request header.
-- A connection test using the API usage endpoint.
-- Daily historical price retrieval through the time-series endpoint.
-- Mapping of the currently supported UK and US exchanges.
-- Conversion of provider responses into Stockypoo's normalized daily price model.
-
-Dividend retrieval is not yet enabled in the adapter while the response schema and field semantics are being verified. Provider support should be treated as capability-specific rather than assumed from the existence of an API key.
+London Strategic Edge dividend-event retrieval is not yet enabled in Stockypoo; continue using the existing corporate-actions workflow for dividend and split history. Provider support is capability-specific rather than assumed from the existence of an API key.
 
 Before using any provider, users must check that their account plan covers the instruments they want and permits the intended use of data in Stockypoo.
 
