@@ -338,6 +338,16 @@ struct InvestmentSaleService {
                 decimal: (portfolio.cashBalanceGBP ?? .zero).decimalValue + netProceedsGBP
             )
 
+            _ = try RealisedGainLossProcessingService().process(
+                updatedHistory,
+                for: portfolio,
+                stock: stock,
+                estimatedCapitalGainsTaxRate: RealisedGainLossProcessingService.defaultCapitalGainsTaxRate,
+                annualExemptionGBP: RealisedGainLossProcessingService.defaultAnnualExemptionGBP,
+                taxYearDate: executedAt,
+                in: context
+            )
+
             try context.save()
 
             return InvestmentSaleResult(
