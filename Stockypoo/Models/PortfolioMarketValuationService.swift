@@ -164,10 +164,9 @@ struct PortfolioMarketValuationService {
                     continue
                 }
 
-                // The stored quantity is the opening position as of this date.
-                // Legacy records fall back to updatedAt, which is the best
-                // available indication of when their stored position applied.
-                guard let openingBalanceDate = holding.openingBalanceDate ?? holding.updatedAt else {
+                // Only an explicit opening date can establish when a manual
+                // position existed. Migration estimates remain flagged until reviewed.
+                guard let openingBalanceDate = holding.openingBalanceDate else {
                     skippedHoldingCount += 1
                     continue
                 }
@@ -175,7 +174,11 @@ struct PortfolioMarketValuationService {
                 let valuationEnd = UTCDateBoundary.endExclusive(for: valuationDate)
                 let openingBalanceEnd = UTCDateBoundary.endExclusive(for: openingBalanceDate)
                 guard openingBalanceEnd <= valuationEnd else {
-                    // The opening position did not exist on the historical date.
+                    // An estimated date cannot prove whether the holding existed
+                    // on an earlier historical date, so report the valuation incomplete.
+                    if holding.openingBalanceDateNeedsReview {
+                        skippedHoldingCount += 1
+                    }
                     continue
                 }
 
