@@ -29,6 +29,7 @@ struct PortfolioMarketValuation {
     let portfolioID: UUID
     let valuationDate: Date
     let holdings: [HoldingMarketValuation]
+    let skippedHoldingCount: Int
 
     var valuedHoldingCount: Int {
         holdings.filter {
@@ -68,7 +69,7 @@ struct PortfolioMarketValuation {
     }
 
     var hasIncompleteValuation: Bool {
-        missingPriceCount > 0 || missingExchangeRateCount > 0
+        missingPriceCount > 0 || missingExchangeRateCount > 0 || skippedHoldingCount > 0
     }
 }
 
@@ -99,6 +100,8 @@ struct PortfolioMarketValuationService {
 
         let currentHoldings = try context.fetch(request)
         var valuations: [HoldingMarketValuation] = []
+        var skippedHoldingCount = 0
+        var processedStockIDs = Set<UUID>()
 
         for holding in currentHoldings {
             guard
@@ -106,6 +109,14 @@ struct PortfolioMarketValuationService {
                 let stock = holding.stock,
                 let stockID = stock.id
             else {
+                skippedHoldingCount += 1
+                continue
+            }
+
+            // A portfolio should have one Holding per stock. Avoid counting
+            // duplicate legacy rows more than once in its market valuation.
+            guard processedStockIDs.insert(stockID).inserted else {
+                skippedHoldingCount += 1
                 continue
             }
 
@@ -129,11 +140,10 @@ struct PortfolioMarketValuationService {
                     entityName: "TradeTransaction"
                 )
                 tradeCountRequest.predicate = NSPredicate(
-                    format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@ AND executedAt <= %@",
+                    format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
                     portfolio,
                     stock,
-                    TransactionStatus.completed.rawValue,
-                    valuationDate as NSDate
+                    TransactionStatus.completed.rawValue
                 )
                 let completedTradeCount = try context.count(for: tradeCountRequest)
 
@@ -148,27 +158,11 @@ struct PortfolioMarketValuationService {
                     continue
                 }
 
-                let splitRequest = NSFetchRequest<StockSplitEvent>(
-                    entityName: "StockSplitEvent"
-                )
-                splitRequest.predicate = NSPredicate(
-                    format: "stock == %@ AND effectiveDate <= %@",
-                    stock,
-                    valuationDate as NSDate
-                )
-                let splitEvents = try context.fetch(splitRequest)
-
-                var splitAdjustedQuantity = storedQuantity
-                for split in splitEvents {
-                    let numerator = (split.numerator ?? .zero).decimalValue
-                    let denominator = (split.denominator ?? .zero).decimalValue
-                    guard numerator > .zero, denominator > .zero else {
-                        throw RealisedGainLossError.invalidSplitRatio
-                    }
-                    splitAdjustedQuantity *= numerator / denominator
-                }
-
-                quantity = splitAdjustedQuantity
+                // Opening/manual holdings have no acquisition-date metadata.
+                // Do not apply historical splits to this stored quantity:
+                // it may already include those adjustments. A future model
+                // change will add an explicit opening-balance date.
+                quantity = storedQuantity
                 costBasis = (holding.totalCostBasisGBP ?? .zero).decimalValue
             }
 
@@ -220,7 +214,7 @@ struct PortfolioMarketValuationService {
                     on: valuationDate,
                     in: context
                 )
-            } catch is ExchangeRateLookupError {
+            } catch let error as ExchangeRateLookupError {
                 valuations.append(
                     HoldingMarketValuation(
                         holdingID: holdingID,
@@ -236,7 +230,7 @@ struct PortfolioMarketValuationService {
                         marketValueGBP: nil,
                         unrealisedGainLossGBP: nil,
                         status: .missingExchangeRate,
-                        message: "No \(priceCurrency)/GBP exchange rate is available within the \(exchangeRateLookup.maximumAgeInDays)-day lookback ending on the valuation date."
+                        message: error.localizedDescription
                     )
                 )
                 continue
@@ -274,7 +268,8 @@ struct PortfolioMarketValuationService {
         return PortfolioMarketValuation(
             portfolioID: portfolioID,
             valuationDate: valuationDate,
-            holdings: valuations
+            holdings: valuations,
+            skippedHoldingCount: skippedHoldingCount
         )
     }
 
@@ -285,9 +280,9 @@ struct PortfolioMarketValuationService {
     ) throws -> DailyPriceBar? {
         let request = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
         request.predicate = NSPredicate(
-            format: "stock == %@ AND tradingDate <= %@ AND closePrice > 0",
+            format: "stock == %@ AND tradingDate < %@ AND closePrice > 0",
             stock,
-            date as NSDate
+            UTCDateBoundary.endExclusive(for: date) as NSDate
         )
         request.sortDescriptors = [
             NSSortDescriptor(key: "tradingDate", ascending: false)
