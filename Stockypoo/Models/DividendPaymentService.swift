@@ -120,7 +120,7 @@ struct DividendPaymentService {
 
     private func ukTaxYear(for date: Date) -> String {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        calendar.timeZone = TimeZone(identifier: "Europe/London")!
 
         let year = calendar.component(.year, from: date)
         let startOfTaxYear = calendar.date(
