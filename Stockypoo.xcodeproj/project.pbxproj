@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		E40000000000000000000001 /* LondonStrategicEdgeProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40000000000000000000002 /* LondonStrategicEdgeProvider.swift */; };
+		E40000000000000000000003 /* LondonStrategicEdgeProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40000000000000000000004 /* LondonStrategicEdgeProviderTests.swift */; };
 		9A0000000000000000000001 /* TaxSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0000000000000000000002 /* TaxSettingsView.swift */; };
 		F30000000000000000000001 /* SimulationRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000002 /* SimulationRules.swift */; };
 		A70000000000000000000001 /* InvestmentPurchaseService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70000000000000000000002 /* InvestmentPurchaseService.swift */; };
@@ -81,6 +83,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		E40000000000000000000002 /* LondonStrategicEdgeProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeProvider.swift; sourceTree = "<group>"; };
+		E40000000000000000000004 /* LondonStrategicEdgeProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeProviderTests.swift; sourceTree = "<group>"; };
 		9A0000000000000000000002 /* TaxSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaxSettingsView.swift; sourceTree = "<group>"; };
 		F30000000000000000000002 /* SimulationRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulationRules.swift; sourceTree = "<group>"; };
 		95BD441730CABE0900C6662A /* StockypooV3.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV3.xcdatamodel; sourceTree = "<group>"; };
@@ -243,6 +247,7 @@
 				F10000000000000000000002 /* PortfolioMarketValuationService.swift */,
 				C10000000000000000000002 /* PortfolioPerformanceSnapshotService.swift */,
 				D30000000000000000000002 /* TwelveDataProvider.swift */,
+				E40000000000000000000002 /* LondonStrategicEdgeProvider.swift */,
 				D50000000000000000000002 /* AlphaVantageProvider.swift */,
 				D60000000000000000000002 /* MarketDataStockSplitSyncService.swift */,
 				D80000000000000000000002 /* MarketDataStockSplitCatalogueSyncService.swift */,
@@ -285,6 +290,7 @@
 				A50000000000000000000004 /* MarketDataImportServiceTests.swift */,
 				A60000000000000000000006 /* MarketDataSyncServiceTests.swift */,
 				D40000000000000000000002 /* TwelveDataProviderTests.swift */,
+				E40000000000000000000004 /* LondonStrategicEdgeProviderTests.swift */,
 				B70000000000000000000004 /* MarketDataCatalogueSyncServiceTests.swift */,
 				B90000000000000000000002 /* MarketDataDividendSyncServiceTests.swift */,
 				BA0000000000000000000004 /* MarketDataDividendCatalogueSyncServiceTests.swift */,
@@ -432,6 +438,7 @@
 				F10000000000000000000001 /* PortfolioMarketValuationService.swift in Sources */,
 				C10000000000000000000001 /* PortfolioPerformanceSnapshotService.swift in Sources */,
 				D30000000000000000000001 /* TwelveDataProvider.swift in Sources */,
+				E40000000000000000000001 /* LondonStrategicEdgeProvider.swift in Sources */,
 				D50000000000000000000001 /* AlphaVantageProvider.swift in Sources */,
 				D60000000000000000000001 /* MarketDataStockSplitSyncService.swift in Sources */,
 				D80000000000000000000001 /* MarketDataStockSplitCatalogueSyncService.swift in Sources */,
@@ -455,6 +462,7 @@
 				A50000000000000000000003 /* MarketDataImportServiceTests.swift in Sources */,
 				A60000000000000000000005 /* MarketDataSyncServiceTests.swift in Sources */,
 				D40000000000000000000001 /* TwelveDataProviderTests.swift in Sources */,
+				E40000000000000000000003 /* LondonStrategicEdgeProviderTests.swift in Sources */,
 				B70000000000000000000003 /* MarketDataCatalogueSyncServiceTests.swift in Sources */,
 				B90000000000000000000001 /* MarketDataDividendSyncServiceTests.swift in Sources */,
 				BA0000000000000000000003 /* MarketDataDividendCatalogueSyncServiceTests.swift in Sources */,
