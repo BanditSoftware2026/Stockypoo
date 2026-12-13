@@ -100,15 +100,15 @@ struct LondonStrategicEdgeProvider: MarketDataProvider {
     ) async throws -> [MarketDataPricePoint] {
         guard startDate <= endDate else { return [] }
 
-        let formatter = Self.utcDateFormatter
+        let requestDateFormatter = Self.londonDateFormatter
         let data = try await requestData(
             path: "/v3/export",
             queryItems: [
                 URLQueryItem(name: "market", value: "uk_stocks"),
                 URLQueryItem(name: "pair_id", value: instrument.providerInstrumentID),
                 URLQueryItem(name: "timeframe", value: "1d"),
-                URLQueryItem(name: "from", value: formatter.string(from: startDate)),
-                URLQueryItem(name: "to", value: formatter.string(from: endDate)),
+                URLQueryItem(name: "from", value: requestDateFormatter.string(from: startDate)),
+                URLQueryItem(name: "to", value: requestDateFormatter.string(from: endDate)),
                 URLQueryItem(name: "format", value: "csv"),
                 URLQueryItem(name: "adjusted", value: "1")
             ]
@@ -140,7 +140,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider {
                 row.indices.contains(highIndex),
                 row.indices.contains(lowIndex),
                 row.indices.contains(closeIndex),
-                let date = formatter.date(from: row[dateIndex]),
+                let date = Self.utcDateFormatter.date(from: row[dateIndex]),
                 let open = Decimal(string: row[openIndex], locale: Locale(identifier: "en_US_POSIX")),
                 let high = Decimal(string: row[highIndex], locale: Locale(identifier: "en_US_POSIX")),
                 let low = Decimal(string: row[lowIndex], locale: Locale(identifier: "en_US_POSIX")),
@@ -248,6 +248,15 @@ struct LondonStrategicEdgeProvider: MarketDataProvider {
         }
         return rows
     }
+
+    private static let londonDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = TimeZone(identifier: "Europe/London")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
 
     private static let utcDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
