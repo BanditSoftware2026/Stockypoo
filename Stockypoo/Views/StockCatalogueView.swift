@@ -417,12 +417,45 @@ private struct StockDetailView: View {
     }
 
     private func holdingRow(_ holding: Holding) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(holding.portfolio?.name ?? "Portfolio")
                 .font(.body.weight(.medium))
             Text(holdingSummaryText(for: holding))
                 .font(.caption)
                 .foregroundColor(.secondary)
+
+            if holding.openingBalanceDateNeedsReview {
+                Text("Please check this estimated opening date. It was inferred from the holding's last update before Stockypoo tracked opening dates.")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+
+                DatePicker(
+                    "Estimated opening date",
+                    selection: Binding(
+                        get: {
+                            holding.openingBalanceDate
+                                ?? holding.updatedAt
+                                ?? Date()
+                        },
+                        set: { newDate in
+                            holding.openingBalanceDate = newDate
+                            holding.openingBalanceDateNeedsReview = false
+                            saveHoldingDate()
+                        }
+                    ),
+                    displayedComponents: .date
+                )
+            }
+        }
+    }
+
+    private func saveHoldingDate() {
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            errorMessage = error.localizedDescription
+            showingError = true
         }
     }
 
