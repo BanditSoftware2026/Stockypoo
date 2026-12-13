@@ -106,6 +106,14 @@ struct MarketDataImportService {
 
         try validate(points, expectedCurrencyCode: stockCurrency)
 
+        // If every imported quote is in pence, retain that unit on the
+        // instrument as well so later syncs can use it when metadata is absent.
+        if !points.isEmpty && points.allSatisfy({
+            MarketDataCurrencyCode.normalized($0.currencyCode) == "GBX"
+        }) {
+            stock.currencyCode = "GBX"
+        }
+
         guard let earliestDate = points.map(\.tradingDate).min(),
               let latestDate = points.map(\.tradingDate).max() else {
             return MarketDataImportSummary(insertedCount: 0, updatedCount: 0)
