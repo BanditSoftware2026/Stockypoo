@@ -123,7 +123,11 @@ enum SimulationRulesSeeder {
             settingsRequest.predicate = NSPredicate(format: "settingsKey == %@", "default")
 
             if try context.fetch(settingsRequest).first == nil {
-                _ = SimulationSettings(context: context)
+                _ = SimulationSettings(
+                    context: context,
+                    buyCommissionRate: Decimal(string: "0.005")!,
+                    sellCommissionRate: Decimal(string: "0.005")!
+                )
                 changed = true
             }
 
