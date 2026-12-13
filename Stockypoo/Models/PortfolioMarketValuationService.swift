@@ -74,7 +74,8 @@ struct PortfolioMarketValuation {
 
 /// Values each current holding using its latest recorded close on or before
 /// the valuation date. Foreign-currency prices use the latest recorded FX
-/// rate on or before that same valuation date. No future data is used.
+/// rate no more than seven days old on or before that same valuation date.
+/// Trade and split history is also limited to the valuation date. No future data is used.
 struct PortfolioMarketValuationService {
 
     private let exchangeRateLookup = ExchangeRateLookupService()
