@@ -92,7 +92,7 @@ struct PortfolioMarketValuationService {
 
         let request = NSFetchRequest<Holding>(entityName: "Holding")
         request.predicate = NSPredicate(
-            format: "portfolio == %@ AND quantity > 0",
+            format: "portfolio == %@",
             portfolio
         )
 
@@ -108,8 +108,18 @@ struct PortfolioMarketValuationService {
                 continue
             }
 
-            let quantity = (holding.quantity ?? .zero).decimalValue
-            let costBasis = (holding.totalCostBasisGBP ?? .zero).decimalValue
+            let investmentHistory = try RealisedGainLossService().calculate(
+                for: portfolio,
+                stock: stock,
+                in: context
+            )
+            let quantity = investmentHistory.endingQuantity
+            let costBasis = investmentHistory.endingCostBasisGBP
+
+            guard quantity > .zero else {
+                continue
+            }
+
             let symbol = stock.symbol ?? "—"
             let companyName = stock.companyName ?? symbol
 

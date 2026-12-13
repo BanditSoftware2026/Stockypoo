@@ -5,6 +5,45 @@ import CoreData
 
 final class RealisedGainLossServiceTests: XCTestCase {
 
+    func testAppliesStockSplitBeforeCalculatingSaleCostBasis() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context)
+
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 10, price: 10, fee: 0, day: 1
+        )
+        _ = StockSplitEvent(
+            context: context,
+            stock: stock,
+            effectiveDate: utcDate(day: 2),
+            numerator: 4,
+            denominator: 1,
+            sourceIdentifier: "test-provider"
+        )
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .sell, quantity: 10, price: 3, fee: 0, day: 3
+        )
+
+        let result = try RealisedGainLossService().calculate(
+            for: portfolio,
+            stock: stock,
+            in: context
+        )
+
+        let sale = try XCTUnwrap(result.sales.first)
+        XCTAssertEqual(sale.averageCostPerShareGBP, Decimal(string: "2.5")!)
+        XCTAssertEqual(sale.costBasisDisposedGBP, 25)
+        XCTAssertEqual(sale.realisedGainLossGBP, 5)
+        XCTAssertEqual(sale.remainingQuantity, 30)
+        XCTAssertEqual(sale.remainingCostBasisGBP, 75)
+        XCTAssertEqual(result.endingQuantity, 30)
+        XCTAssertEqual(result.endingCostBasisGBP, 75)
+    }
+
     func testCalculatesRealisedGainUsingWeightedAverageCostAndFees() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext

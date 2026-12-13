@@ -3,6 +3,7 @@ import CoreData
 
 enum RealisedGainLossError: Error, LocalizedError, Equatable {
     case missingIdentity
+    case invalidSplitRatio
     case invalidTransaction(transactionID: UUID)
     case insufficientShares(
         transactionID: UUID,
@@ -14,6 +15,8 @@ enum RealisedGainLossError: Error, LocalizedError, Equatable {
         switch self {
         case .missingIdentity:
             return "The portfolio or investment is missing its identifier."
+        case .invalidSplitRatio:
+            return "A stock split contains an invalid ratio."
         case .invalidTransaction(let transactionID):
             return "Trade \(transactionID) contains invalid or incomplete values."
         case .insufficientShares(let transactionID, let available, let requested):
@@ -40,6 +43,8 @@ struct RealisedGainLossSummary {
     let portfolioID: UUID
     let stockID: UUID
     let sales: [RealisedSaleResult]
+    let endingQuantity: Decimal
+    let endingCostBasisGBP: Decimal
 
     var saleCount: Int { sales.count }
 
@@ -107,11 +112,64 @@ struct RealisedGainLossService {
                 < rhs.objectID.uriRepresentation().absoluteString
         }
 
+        let splitRequest = NSFetchRequest<StockSplitEvent>(
+            entityName: "StockSplitEvent"
+        )
+        splitRequest.predicate = NSPredicate(format: "stock == %@", stock)
+        let splits = try context.fetch(splitRequest)
+
+        enum HistoryEvent {
+            case split(StockSplitEvent)
+            case trade(TradeTransaction)
+
+            var date: Date {
+                switch self {
+                case .split(let event):
+                    return event.effectiveDate ?? .distantPast
+                case .trade(let transaction):
+                    return transaction.executedAt ?? .distantPast
+                }
+            }
+
+            var isSplit: Bool {
+                if case .split = self { return true }
+                return false
+            }
+
+            var stableID: String {
+                switch self {
+                case .split(let event):
+                    return event.objectID.uriRepresentation().absoluteString
+                case .trade(let transaction):
+                    return transaction.objectID.uriRepresentation().absoluteString
+                }
+            }
+        }
+
+        let historyEvents = splits.map { HistoryEvent.split($0) }
+            + transactions.map { HistoryEvent.trade($0) }
+        let orderedEvents = historyEvents.sorted { lhs, rhs in
+            if lhs.date != rhs.date { return lhs.date < rhs.date }
+            if lhs.isSplit != rhs.isSplit { return lhs.isSplit }
+            return lhs.stableID < rhs.stableID
+        }
+
         var heldQuantity = Decimal.zero
         var totalCostBasisGBP = Decimal.zero
         var sales: [RealisedSaleResult] = []
 
-        for transaction in transactions {
+        for event in orderedEvents {
+            if case .split(let split) = event {
+                let numerator = (split.numerator ?? .zero).decimalValue
+                let denominator = (split.denominator ?? .zero).decimalValue
+                guard numerator > .zero, denominator > .zero else {
+                    throw RealisedGainLossError.invalidSplitRatio
+                }
+                heldQuantity *= numerator / denominator
+                continue
+            }
+
+            guard case .trade(let transaction) = event else { continue }
             guard let transactionID = transaction.id,
                   let executedAt = transaction.executedAt else {
                 throw RealisedGainLossError.invalidTransaction(
@@ -182,7 +240,9 @@ struct RealisedGainLossService {
         return RealisedGainLossSummary(
             portfolioID: portfolioID,
             stockID: stockID,
-            sales: sales
+            sales: sales,
+            endingQuantity: heldQuantity,
+            endingCostBasisGBP: totalCostBasisGBP
         )
     }
 }
