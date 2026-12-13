@@ -30,6 +30,7 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
             for: portfolio,
             stock: stock,
             estimatedCapitalGainsTaxRate: Decimal(string: "0.20")!,
+            annualExemptionGBP: .zero,
             taxRulesVersion: "simulation-test-v1",
             in: context
         )
@@ -71,6 +72,7 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
             for: portfolio,
             stock: stock,
             estimatedCapitalGainsTaxRate: Decimal(string: "0.20")!,
+            annualExemptionGBP: .zero,
             in: context
         )
 
@@ -107,20 +109,19 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
             in: context
         )
 
-        XCTAssertThrowsError(
-            try service.process(
-                calculation,
-                for: portfolio,
-                stock: stock,
-                estimatedCapitalGainsTaxRate: Decimal(string: "0.20")!,
-                in: context
-            )
-        ) { error in
-            guard let processingError = error as? RealisedGainLossProcessingError,
-                  case .alreadyProcessed = processingError else {
-                return XCTFail("Expected alreadyProcessed, got \(error)")
-            }
-        }
+        let recalculated = try service.process(
+            calculation,
+            for: portfolio,
+            stock: stock,
+            estimatedCapitalGainsTaxRate: Decimal(string: "0.20")!,
+            annualExemptionGBP: .zero,
+            in: context
+        )
+        XCTAssertEqual(recalculated.processedSaleCount, 1)
+
+        let taxRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+        taxRequest.predicate = NSPredicate(format: "portfolio == %@", portfolio)
+        XCTAssertEqual(try context.count(for: taxRequest), 1)
     }
 
     func testRejectsInvalidTaxRateBeforeCreatingRecords() throws {
@@ -156,6 +157,100 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
 
         let request = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
         XCTAssertEqual(try context.count(for: request), 0)
+    }
+
+
+    func testAnnualExemptionIsSharedAcrossPortfolios() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolioA = Portfolio(context: context, name: "Portfolio A")
+        let portfolioB = Portfolio(context: context, name: "Portfolio B")
+        let stock = makeStock(in: context)
+
+        _ = makeTrade(in: context, portfolio: portfolioA, stock: stock,
+                      type: .buy, quantity: 100, price: 10, fee: 0, day: 1)
+        _ = makeTrade(in: context, portfolio: portfolioA, stock: stock,
+                      type: .sell, quantity: 100, price: 50, fee: 0, day: 2)
+        _ = makeTrade(in: context, portfolio: portfolioB, stock: stock,
+                      type: .buy, quantity: 100, price: 10, fee: 0, day: 1)
+        _ = makeTrade(in: context, portfolio: portfolioB, stock: stock,
+                      type: .sell, quantity: 100, price: 40, fee: 0, day: 3)
+
+        let calculation = try RealisedGainLossService().calculate(
+            for: portfolioB, stock: stock, in: context
+        )
+        let result = try RealisedGainLossProcessingService().process(
+            calculation,
+            for: portfolioB,
+            stock: stock,
+            in: context
+        )
+
+        XCTAssertEqual(result.processedSaleCount, 2)
+        XCTAssertEqual(result.totalRealisedGainLossGBP, 7_000)
+        XCTAssertEqual(result.totalEstimatedTaxGBP, 800)
+
+        let taxRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+        let records = try context.fetch(taxRequest)
+        XCTAssertEqual(records.count, 2)
+        XCTAssertEqual(
+            records.first(where: { $0.portfolio == portfolioA })?.estimatedTaxGBP?.decimalValue,
+            .zero
+        )
+        XCTAssertEqual(
+            records.first(where: { $0.portfolio == portfolioB })?.estimatedTaxGBP?.decimalValue,
+            800
+        )
+        XCTAssertEqual((portfolioA.taxReserveGBP ?? .zero).decimalValue, .zero)
+        XCTAssertEqual((portfolioB.taxReserveGBP ?? .zero).decimalValue, 800)
+        XCTAssertEqual(
+            (portfolioA.taxReserveGBP ?? .zero).decimalValue
+                + (portfolioB.taxReserveGBP ?? .zero).decimalValue,
+            800
+        )
+    }
+
+    func testLaterLossRevisesSharedAnnualTaxLiability() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolioA = Portfolio(context: context, name: "Portfolio A")
+        let portfolioB = Portfolio(context: context, name: "Portfolio B")
+        let stock = makeStock(in: context)
+
+        _ = makeTrade(in: context, portfolio: portfolioA, stock: stock,
+                      type: .buy, quantity: 100, price: 10, fee: 0, day: 1)
+        _ = makeTrade(in: context, portfolio: portfolioA, stock: stock,
+                      type: .sell, quantity: 100, price: 80, fee: 0, day: 2)
+        _ = makeTrade(in: context, portfolio: portfolioB, stock: stock,
+                      type: .buy, quantity: 100, price: 50, fee: 0, day: 1)
+        _ = makeTrade(in: context, portfolio: portfolioB, stock: stock,
+                      type: .sell, quantity: 100, price: 30, fee: 0, day: 3)
+
+        let calculation = try RealisedGainLossService().calculate(
+            for: portfolioB, stock: stock, in: context
+        )
+        let result = try RealisedGainLossProcessingService().process(
+            calculation,
+            for: portfolioB,
+            stock: stock,
+            in: context
+        )
+
+        XCTAssertEqual(result.totalRealisedGainLossGBP, 5_000)
+        XCTAssertEqual(result.totalEstimatedTaxGBP, .zero)
+
+        let taxRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+        let records = try context.fetch(taxRequest)
+        XCTAssertEqual(records.count, 2)
+        XCTAssertEqual(
+            records.reduce(Decimal.zero) { $0 + ($1.estimatedTaxGBP ?? .zero).decimalValue },
+            .zero
+        )
+        XCTAssertEqual(
+            (portfolioA.taxReserveGBP ?? .zero).decimalValue
+                + (portfolioB.taxReserveGBP ?? .zero).decimalValue,
+            .zero
+        )
     }
 
     private func makeStock(in context: NSManagedObjectContext) -> Stock {
