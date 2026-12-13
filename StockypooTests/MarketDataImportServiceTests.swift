@@ -228,9 +228,9 @@ final class MarketDataImportServiceTests: XCTestCase {
             replacingRanges: [range]
         )
 
-        XCTAssertEqual(result.deletedCount, 1)
+        XCTAssertEqual(result.deletedCount, 0)
         let request = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
-        XCTAssertEqual(try context.fetch(request).count, 0)
+        XCTAssertEqual(try context.fetch(request).count, 1)
     }
 
     func testDividendImportRemovesCancelledAndMovedEventsWithinRefreshedRanges() throws {
@@ -272,6 +272,90 @@ final class MarketDataImportServiceTests: XCTestCase {
         let saved = try context.fetch(request)
         XCTAssertEqual(saved.count, 1)
         XCTAssertEqual(saved.first?.exDate, movedDate)
+    }
+
+    func testDividendImportPreservesPenceCurrencyAsGBX() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let event = MarketDataDividendEvent(
+            exDate: utcDate(year: 2026, month: 12, day: 8),
+            amountPerShare: Decimal(string: "12.5")!,
+            currencyCode: "GBp",
+            paymentDate: nil,
+            recordDate: nil,
+            eventTypeRawValue: "cash"
+        )
+
+        _ = try MarketDataImportService().importDividendEvents(
+            [event],
+            for: stock,
+            sourceIdentifier: "test-provider",
+            in: context
+        )
+
+        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let saved = try XCTUnwrap(context.fetch(request).first)
+        XCTAssertEqual(saved.currencyCode, "GBX")
+        XCTAssertEqual(saved.amountPerShare?.decimalValue, Decimal(string: "12.5"))
+    }
+
+    func testDividendImportDoesNotOverwriteAnotherSource() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let date = utcDate(year: 2026, month: 12, day: 8)
+        let service = MarketDataImportService()
+
+        _ = try service.importDividendEvents(
+            [dividendEvent(exDate: date, amount: "0.42")],
+            for: stock,
+            sourceIdentifier: "provider-a",
+            in: context
+        )
+        _ = try service.importDividendEvents(
+            [dividendEvent(exDate: date, amount: "0.45")],
+            for: stock,
+            sourceIdentifier: "provider-b",
+            in: context
+        )
+
+        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let saved = try context.fetch(request)
+        XCTAssertEqual(saved.count, 2)
+        XCTAssertEqual(Set(saved.compactMap(\.sourceIdentifier)), ["provider-a", "provider-b"])
+    }
+
+    func testEmptyDividendResponseDoesNotDeleteCachedEvents() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let service = MarketDataImportService()
+        let date = utcDate(year: 2026, month: 12, day: 8)
+        let range = MarketDataDateRange(
+            start: utcDate(year: 2026, month: 12, day: 1),
+            end: utcDate(year: 2026, month: 12, day: 31)
+        )
+
+        _ = try service.importDividendEvents(
+            [dividendEvent(exDate: date, amount: "0.42")],
+            for: stock,
+            sourceIdentifier: "test-provider",
+            in: context
+        )
+        try context.save()
+
+        let result = try service.importDividendEvents(
+            [],
+            for: stock,
+            sourceIdentifier: "test-provider",
+            in: context,
+            replacingRanges: [range]
+        )
+
+        XCTAssertEqual(result.deletedCount, 0)
+        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        XCTAssertEqual(try context.fetch(request).count, 1)
     }
 
     func testDividendImportRejectsCurrencyMismatch() throws {
