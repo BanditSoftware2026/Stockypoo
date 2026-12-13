@@ -196,6 +196,44 @@ final class MarketDataImportServiceTests: XCTestCase {
         )
     }
 
+    func testStockSplitImportDoesNotOverwriteAnotherSource() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let date = utcDate(year: 2026, month: 12, day: 8)
+        let service = MarketDataImportService()
+
+        _ = try service.importStockSplitEvents(
+            [
+                MarketDataStockSplitEvent(
+                    effectiveDate: date,
+                    numerator: Decimal(2),
+                    denominator: Decimal(1)
+                )
+            ],
+            for: stock,
+            sourceIdentifier: "provider-a",
+            in: context
+        )
+        _ = try service.importStockSplitEvents(
+            [
+                MarketDataStockSplitEvent(
+                    effectiveDate: date,
+                    numerator: Decimal(3),
+                    denominator: Decimal(1)
+                )
+            ],
+            for: stock,
+            sourceIdentifier: "provider-b",
+            in: context
+        )
+
+        let request = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
+        let saved = try context.fetch(request)
+        XCTAssertEqual(saved.count, 2)
+        XCTAssertEqual(Set(saved.compactMap(\.sourceIdentifier)), ["provider-a", "provider-b"])
+    }
+
     func testEmptyStockSplitResponsePreservesCachedEvents() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
