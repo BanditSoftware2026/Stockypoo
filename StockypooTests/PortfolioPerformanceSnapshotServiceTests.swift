@@ -154,6 +154,7 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
             averageCostPerShareGBP: quantity == .zero ? .zero : costBasis / quantity
         )
         holding.totalCostBasisGBP = NSDecimalNumber(decimal: costBasis)
+        holding.openingBalanceDate = utcDate(2026, 12, 10)
     }
 
     private func makePrice(
