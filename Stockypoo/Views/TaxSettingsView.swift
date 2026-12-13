@@ -231,6 +231,14 @@ struct TaxSettingsView: View {
     }
 }
 
+enum TaxYearRecalculationError: Error, LocalizedError {
+    case dividendTaxesExceedGross
+
+    var errorDescription: String? {
+        "The selected dividend tax rate, combined with withholding tax, exceeds a dividend's gross amount. Reduce the rate before saving."
+    }
+}
+
 /// Rebuilds the selected year's derived tax records from the transaction and
 /// dividend ledgers, then refreshes every portfolio's tax reserve.
 struct TaxYearRecalculationService {
@@ -299,6 +307,9 @@ struct TaxYearRecalculationService {
             let withholding = (dividend.withholdingTaxGBP ?? .zero).decimalValue
             let oldTax = (dividend.estimatedDividendTaxGBP ?? .zero).decimalValue
             let newTax = gross * dividendRate
+            guard withholding + newTax <= gross else {
+                throw TaxYearRecalculationError.dividendTaxesExceedGross
+            }
             dividend.estimatedDividendTaxGBP = NSDecimalNumber(decimal: newTax)
             dividend.netAmountGBP = NSDecimalNumber(decimal: gross - withholding - newTax)
 
