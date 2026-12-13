@@ -242,4 +242,66 @@ final class PersistenceControllerTests: XCTestCase {
         XCTAssertEqual(savedRate.rate?.decimalValue, Decimal(string: "0.79"))
     }
 
+
+    func testSimulationRulesSeederCreatesInitialDefaults() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+
+        try SimulationRulesSeeder.seedDefaultsIfNeeded(in: context)
+
+        let taxYearRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        taxYearRequest.predicate = NSPredicate(format: "taxYear == %@", "2026/27")
+        let rules = try XCTUnwrap(context.fetch(taxYearRequest).first)
+
+        XCTAssertEqual(rules.annualCGTExemptionGBP?.decimalValue, Decimal(5000))
+        XCTAssertEqual(rules.dividendAllowanceGBP?.decimalValue, Decimal.zero)
+        XCTAssertEqual(rules.rulesVersion, "1.0")
+
+        let bandRequest = NSFetchRequest<TaxBand>(entityName: "TaxBand")
+        bandRequest.predicate = NSPredicate(format: "taxYearRules == %@", rules)
+        let bands = try context.fetch(bandRequest)
+
+        let capitalGainsBand = try XCTUnwrap(bands.first {
+            $0.taxTypeRawValue == SimulationTaxType.capitalGains.rawValue
+        })
+        let dividendBand = try XCTUnwrap(bands.first {
+            $0.taxTypeRawValue == SimulationTaxType.dividend.rawValue
+        })
+
+        XCTAssertEqual(capitalGainsBand.rate?.decimalValue, Decimal(string: "0.40"))
+        XCTAssertNil(capitalGainsBand.upperThresholdGBP)
+        XCTAssertEqual(dividendBand.rate?.decimalValue, Decimal.zero)
+
+        let settingsRequest = NSFetchRequest<SimulationSettings>(entityName: "SimulationSettings")
+        settingsRequest.predicate = NSPredicate(format: "settingsKey == %@", "default")
+        let settings = try XCTUnwrap(context.fetch(settingsRequest).first)
+
+        XCTAssertEqual(settings.buyCommissionRate?.decimalValue, Decimal(string: "0.005"))
+        XCTAssertEqual(settings.sellCommissionRate?.decimalValue, Decimal(string: "0.005"))
+    }
+
+    func testSimulationRulesSeederPreservesExistingUserChanges() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+
+        try SimulationRulesSeeder.seedDefaultsIfNeeded(in: context)
+
+        let taxYearRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        taxYearRequest.predicate = NSPredicate(format: "taxYear == %@", "2026/27")
+        let rules = try XCTUnwrap(context.fetch(taxYearRequest).first)
+
+        let settingsRequest = NSFetchRequest<SimulationSettings>(entityName: "SimulationSettings")
+        settingsRequest.predicate = NSPredicate(format: "settingsKey == %@", "default")
+        let settings = try XCTUnwrap(context.fetch(settingsRequest).first)
+
+        rules.annualCGTExemptionGBP = NSDecimalNumber(value: 6000)
+        settings.buyCommissionRate = NSDecimalNumber(string: "0.01")
+        try context.save()
+
+        try SimulationRulesSeeder.seedDefaultsIfNeeded(in: context)
+
+        XCTAssertEqual(rules.annualCGTExemptionGBP?.decimalValue, Decimal(6000))
+        XCTAssertEqual(settings.buyCommissionRate?.decimalValue, Decimal(string: "0.01"))
+    }
+
 }
