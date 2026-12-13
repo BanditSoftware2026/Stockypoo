@@ -9,7 +9,7 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
         let rows = LondonStrategicEdgeProvider.parseCSV(csv)
 
         XCTAssertEqual(rows.count, 2)
-        XCTAssertEqual(rows[1], ["2026-12-01", "123.4", "Company, plc"])
+        XCTAssertEqual(rows.last ?? [], ["2026-12-01", "123.4", "Company, plc"])
     }
 
     func testCSVParserHandlesEscapedQuotesAndCRLF() {
@@ -17,7 +17,7 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
         let rows = LondonStrategicEdgeProvider.parseCSV(csv)
 
         XCTAssertEqual(rows.count, 2)
-        XCTAssertEqual(rows[1], ["ABC", "The \"Best\" Company"])
+        XCTAssertEqual(rows.last ?? [], ["ABC", "The \"Best\" Company"])
     }
 
     func testLondonInstrumentUsesPenceAndCanonicalExchange() {
