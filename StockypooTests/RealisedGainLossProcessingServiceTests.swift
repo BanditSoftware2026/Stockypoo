@@ -49,6 +49,41 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
         XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, originalCash)
     }
 
+    func testUsesCapitalGainsRateAndExemptionForSaleTaxYear() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = Portfolio(context: context, name: "Configured Rules")
+        let stock = makeStock(in: context)
+
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 10, price: 10, fee: 0, day: 1
+        )
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .sell, quantity: 10, price: 20, fee: 0, day: 2
+        )
+
+        let rulesRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        rulesRequest.predicate = NSPredicate(format: "taxYear == %@", "2026/27")
+        let rules = try XCTUnwrap(context.fetch(rulesRequest).first)
+        rules.annualCGTExemptionGBP = NSDecimalNumber(value: 100)
+        rules.capitalGainsTaxRate = NSDecimalNumber(string: "0.20")
+
+        let calculation = try RealisedGainLossService().calculate(
+            for: portfolio, stock: stock, in: context
+        )
+        let result = try RealisedGainLossProcessingService().process(
+            calculation,
+            for: portfolio,
+            stock: stock,
+            in: context
+        )
+
+        XCTAssertEqual(result.totalRealisedGainLossGBP, 100)
+        XCTAssertEqual(result.totalEstimatedTaxGBP, .zero)
+    }
+
     func testRecordsLossAsNegativeAmountWithNoEstimatedTax() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
