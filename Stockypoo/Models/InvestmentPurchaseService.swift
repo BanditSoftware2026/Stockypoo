@@ -352,8 +352,6 @@ struct InvestmentSaleService {
                 updatedHistory,
                 for: portfolio,
                 stock: stock,
-                estimatedCapitalGainsTaxRate: RealisedGainLossProcessingService.defaultCapitalGainsTaxRate,
-                annualExemptionGBP: RealisedGainLossProcessingService.defaultAnnualExemptionGBP,
                 taxYearDate: executedAt,
                 in: context
             )
