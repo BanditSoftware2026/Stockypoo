@@ -91,7 +91,12 @@ struct InvestmentPurchaseService {
         )
 
         let holding = try context.fetch(holdingRequest).first
-            ?? Holding(context: context, portfolio: portfolio, stock: stock)
+            ?? Holding(
+                context: context,
+                portfolio: portfolio,
+                stock: stock,
+                openingBalanceAsOf: marketPriceAsOf
+            )
 
         let tradeCountRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
         tradeCountRequest.predicate = NSPredicate(
