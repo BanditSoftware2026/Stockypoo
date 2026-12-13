@@ -47,6 +47,18 @@ struct SellInvestmentView: View {
         (selectedHolding?.quantity ?? .zero).decimalValue
     }
 
+    private var hasTradeHistory: Bool {
+        guard let stock = selectedStock else { return false }
+        let request = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        request.predicate = NSPredicate(
+            format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
+            portfolio,
+            stock,
+            TransactionStatus.completed.rawValue
+        )
+        return (try? context.count(for: request)) ?? 0 > 0
+    }
+
     private var quantity: Decimal? {
         Decimal(
             string: quantityText.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -93,6 +105,7 @@ struct SellInvestmentView: View {
             && !isLoadingPrice
             && !isSelling
             && selectedHolding != nil
+            && hasTradeHistory
             && marketPrice != nil
             && marketPriceDate != nil
             && (quantity ?? .zero) > .zero
@@ -132,7 +145,6 @@ struct SellInvestmentView: View {
         .onAppear {
             if selectedHoldingID == nil {
                 selectedHoldingID = holdings.first?.id
-                loadMarketPrice()
             }
         }
         .onChange(of: selectedHoldingID) { _ in
@@ -188,12 +200,18 @@ struct SellInvestmentView: View {
                             .tag(holding.id as UUID?)
                     }
                 }
-                if let stock = selectedStock {
+                if selectedStock != nil {
                     LabeledContent("Shares held", value: availableQuantity.formatted())
                     LabeledContent("Average cost", value: ((selectedHolding?.averageCostPerShareGBP ?? .zero).decimalValue).formatted(.currency(code: "GBP")))
-                    Text("Only shares currently recorded in this portfolio can be sold.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    if hasTradeHistory {
+                        Text("Only shares currently recorded in this portfolio can be sold.")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    } else {
+                        Text("This opening holding has no completed trade history. It must be recorded in the transaction ledger before it can be sold.")
+                            .font(.footnote)
+                            .foregroundColor(.orange)
+                    }
                 }
             }
         } header: {
