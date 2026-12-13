@@ -18,6 +18,9 @@ struct ContentView: View {
     @State private var showingProviderSettings = false
     @State private var showingTaxSummary = false
     @State private var showingTaxSettings = false
+    @State private var portfolioOrder: [UUID] = []
+
+    private let portfolioOrderKey = "portfolioDisplayOrder"
 
     var body: some View {
         NavigationView {
@@ -52,6 +55,10 @@ struct ContentView: View {
                         Label("Tax", systemImage: "percent")
                     }
                     .accessibilityHint("View the combined tax position across all portfolios")
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    EditButton()
+                        .accessibilityLabel("Reorder portfolios")
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
@@ -101,7 +108,10 @@ struct ContentView: View {
             }
         }
         .navigationViewStyle(.stack)
-        .onAppear(perform: recordDailySnapshots)
+        .onAppear {
+            loadPortfolioOrder()
+            recordDailySnapshots()
+        }
     }
 
     private func recordDailySnapshots() {
@@ -149,7 +159,55 @@ struct ContentView: View {
     }
 
     private var activePortfolios: [Portfolio] {
-        portfolios.filter { !$0.isArchived }
+        let active = portfolios.filter { !$0.isArchived }
+        let orderLookup = Dictionary(
+            uniqueKeysWithValues: portfolioOrder.enumerated().map { ($1, $0) }
+        )
+        return active.sorted { first, second in
+            let firstID = first.id
+            let secondID = second.id
+
+            guard let firstID, let secondID else {
+                return (first.createdAt ?? .distantPast) < (second.createdAt ?? .distantPast)
+            }
+
+            let firstOrder = orderLookup[firstID] ?? Int.max
+            let secondOrder = orderLookup[secondID] ?? Int.max
+            if firstOrder != secondOrder {
+                return firstOrder < secondOrder
+            }
+            return (first.createdAt ?? .distantPast) < (second.createdAt ?? .distantPast)
+        }
+    }
+
+    private func loadPortfolioOrder() {
+        let savedIDs = UserDefaults.standard.stringArray(forKey: portfolioOrderKey) ?? []
+        portfolioOrder = savedIDs.compactMap(UUID.init(uuidString:))
+        synchronisePortfolioOrder()
+    }
+
+    private func synchronisePortfolioOrder() {
+        let existingIDs = portfolios.compactMap(\.id)
+        let retainedIDs = portfolioOrder.filter { existingIDs.contains($0) }
+        let newIDs = existingIDs.filter { !retainedIDs.contains($0) }
+        portfolioOrder = retainedIDs + newIDs
+        UserDefaults.standard.set(
+            portfolioOrder.map(\.uuidString),
+            forKey: portfolioOrderKey
+        )
+    }
+
+    private func movePortfolios(from source: IndexSet, to destination: Int) {
+        var reordered = activePortfolios
+        reordered.move(fromOffsets: source, toOffset: destination)
+
+        let activeIDs = reordered.compactMap(\.id)
+        let archivedIDs = archivedPortfolios.compactMap(\.id)
+        portfolioOrder = activeIDs + archivedIDs
+        UserDefaults.standard.set(
+            portfolioOrder.map(\.uuidString),
+            forKey: portfolioOrderKey
+        )
     }
 
     private var archivedPortfolios: [Portfolio] {
@@ -167,6 +225,7 @@ struct ContentView: View {
                             PortfolioRow(portfolio: portfolio)
                         }
                     }
+                    .onMove(perform: movePortfolios)
                 }
             }
 
