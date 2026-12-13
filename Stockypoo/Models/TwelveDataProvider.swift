@@ -7,7 +7,6 @@ enum TwelveDataError: LocalizedError {
     case provider(message: String, code: Int?)
     case invalidResponse
     case noPriceData
-    case noSearchResults(String)
     case unusableSearchResults(Int)
     case unsupportedExchange(String)
     case unsupportedEndpoint(String)
@@ -26,8 +25,6 @@ enum TwelveDataError: LocalizedError {
             return "Twelve Data returned a response Stockypoo could not understand."
         case .noPriceData:
             return "Twelve Data returned no daily prices for this instrument and date range."
-        case .noSearchResults(let query):
-            return "Twelve Data returned zero catalogue matches for “\\(query)”."
         case .unusableSearchResults(let count):
             return "Twelve Data returned \\(count) catalogue matches, but none contained the minimum instrument details Stockypoo needs."
         case .unsupportedExchange(let exchange):
@@ -129,9 +126,8 @@ struct TwelveDataProvider: MarketDataProvider {
             throw TwelveDataError.invalidResponse
         }
 
-        guard !results.isEmpty else {
-            throw TwelveDataError.noSearchResults(cleanedQuery)
-        }
+        // An empty catalogue result is a normal search outcome, not an API error.
+        guard !results.isEmpty else { return [] }
 
         let instruments: [TwelveDataInstrument] = results.compactMap { item -> TwelveDataInstrument? in
             guard
