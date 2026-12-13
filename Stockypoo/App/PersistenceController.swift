@@ -58,8 +58,37 @@ final class PersistenceController {
             do {
                 let holdings = try context.fetch(request)
                 for holding in holdings {
-                    guard let estimatedDate = holding.updatedAt else { continue }
-                    holding.openingBalanceDate = estimatedDate
+                    guard
+                        let portfolio = holding.portfolio,
+                        let stock = holding.stock
+                    else {
+                        continue
+                    }
+
+                    let tradeRequest = NSFetchRequest<TradeTransaction>(
+                        entityName: "TradeTransaction"
+                    )
+                    tradeRequest.predicate = NSPredicate(
+                        format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
+                        portfolio,
+                        stock,
+                        TransactionStatus.completed.rawValue
+                    )
+
+                    // Ledger-backed holdings do not use the opening-balance date.
+                    if try context.count(for: tradeRequest) > 0 {
+                        holding.needsOpeningBalanceDateReview = false
+                        continue
+                    }
+
+                    guard (holding.quantity ?? .zero).decimalValue > .zero else {
+                        holding.needsOpeningBalanceDateReview = false
+                        continue
+                    }
+
+                    if let estimatedDate = holding.updatedAt {
+                        holding.openingBalanceDate = estimatedDate
+                    }
                     holding.needsOpeningBalanceDateReview = true
                 }
 
