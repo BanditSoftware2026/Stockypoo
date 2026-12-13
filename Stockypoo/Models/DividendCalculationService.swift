@@ -51,7 +51,7 @@ struct DividendCalculationService {
         event: MarketDividendEvent,
         for portfolio: Portfolio,
         withholdingTaxRate: Decimal = 0,
-        estimatedDividendTaxRate: Decimal = 0,
+        estimatedDividendTaxRate: Decimal? = nil,
         in context: NSManagedObjectContext
     ) throws -> DividendCalculation {
 
@@ -66,16 +66,27 @@ struct DividendCalculationService {
             throw DividendCalculationError.missingDividendDetails
         }
 
-        guard (0...1).contains(withholdingTaxRate),
-              (0...1).contains(estimatedDividendTaxRate) else {
+        guard (0...1).contains(withholdingTaxRate) else {
             throw DividendCalculationError.invalidTaxRate
         }
 
-        guard withholdingTaxRate + estimatedDividendTaxRate <= 1 else {
-            throw DividendCalculationError.combinedTaxRatesExceedOne
+        let conversionDate = event.paymentDate ?? exDate
+        let taxYear = ukTaxYear(for: conversionDate)
+        let rulesRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        rulesRequest.fetchLimit = 1
+        rulesRequest.predicate = NSPredicate(format: "taxYear == %@", taxYear)
+        let storedRules = try context.fetch(rulesRequest).first
+        let resolvedDividendTaxRate = estimatedDividendTaxRate
+            ?? storedRules?.dividendTaxRate?.decimalValue
+            ?? .zero
+
+        guard (0...1).contains(resolvedDividendTaxRate) else {
+            throw DividendCalculationError.invalidTaxRate
         }
 
-        let conversionDate = event.paymentDate ?? exDate
+        guard withholdingTaxRate + resolvedDividendTaxRate <= 1 else {
+            throw DividendCalculationError.combinedTaxRatesExceedOne
+        }
         let exchangeRateToGBP = try ExchangeRateLookupService().rate(
             from: currencyCode,
             to: "GBP",
@@ -99,7 +110,7 @@ struct DividendCalculationService {
         let grossAmount = sharesHeld * amountPerShare
         let grossAmountGBP = grossAmount * exchangeRateToGBP
         let withholdingTaxGBP = grossAmountGBP * withholdingTaxRate
-        let estimatedDividendTaxGBP = grossAmountGBP * estimatedDividendTaxRate
+        let estimatedDividendTaxGBP = grossAmountGBP * resolvedDividendTaxRate
         let netAmountGBP = grossAmountGBP
             - withholdingTaxGBP
             - estimatedDividendTaxGBP
@@ -120,5 +131,14 @@ struct DividendCalculationService {
             estimatedDividendTaxGBP: estimatedDividendTaxGBP,
             netAmountGBP: netAmountGBP
         )
+    }
+
+    private func ukTaxYear(for date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let year = calendar.component(.year, from: date)
+        let start = calendar.date(from: DateComponents(year: year, month: 4, day: 6))!
+        let startYear = date >= start ? year : year - 1
+        return String(format: "%d/%02d", startYear, (startYear + 1) % 100)
     }
 }
