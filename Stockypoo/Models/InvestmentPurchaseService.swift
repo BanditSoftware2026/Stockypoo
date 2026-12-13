@@ -326,7 +326,12 @@ struct InvestmentSaleService {
                 stock
             )
             let holding = try context.fetch(holdingRequest).first
-                ?? Holding(context: context, portfolio: portfolio, stock: stock)
+                ?? Holding(
+                    context: context,
+                    portfolio: portfolio,
+                    stock: stock,
+                    openingBalanceAsOf: executedAt
+                )
 
             holding.quantity = NSDecimalNumber(decimal: updatedHistory.endingQuantity)
             holding.totalCostBasisGBP = NSDecimalNumber(
