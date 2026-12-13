@@ -60,6 +60,7 @@ enum SimulationRulesSeeder {
     static let defaultCapitalGainsTaxRate: Decimal = Decimal(string: "0.40")!
     static let defaultDividendTaxRate: Decimal = .zero
     static let defaultDividendAllowanceGBP: Decimal = 500
+    private static let flatRateRulesVersion = "2.0"
 
     static func seedDefaultsIfNeeded(in context: NSManagedObjectContext) throws {
         try context.performAndWait {
@@ -104,6 +105,8 @@ enum SimulationRulesSeeder {
 
     /// Copies the lowest-threshold legacy rate for each tax type into the
     /// corresponding flat-rate field, then removes the obsolete band rows.
+    /// A zero allowance is migrated only on pre-2.0 records; zero is a valid
+    /// user-configured value on current flat-rate records.
     private static func migrateLegacyTaxBands(
         in context: NSManagedObjectContext
     ) throws -> Bool {
@@ -113,6 +116,8 @@ enum SimulationRulesSeeder {
 
         for rules in allRules {
             var rulesChanged = false
+            let isLegacy = isLegacyRulesVersion(rules.rulesVersion)
+
             let bandRequest = NSFetchRequest<TaxBand>(entityName: "TaxBand")
             bandRequest.predicate = NSPredicate(format: "taxYearRules == %@", rules)
             let bands = try context.fetch(bandRequest)
@@ -154,7 +159,9 @@ enum SimulationRulesSeeder {
             }
 
             let expectedDividendAllowance = defaultDividendAllowance(for: rules.taxYear ?? "")
-            if (rules.dividendAllowanceGBP ?? .zero).decimalValue == .zero,
+            let storedDividendAllowance = rules.dividendAllowanceGBP?.decimalValue
+            if isLegacy,
+               storedDividendAllowance == nil || storedDividendAllowance == .zero,
                expectedDividendAllowance > .zero {
                 rules.dividendAllowanceGBP = NSDecimalNumber(decimal: expectedDividendAllowance)
                 changed = true
@@ -167,13 +174,28 @@ enum SimulationRulesSeeder {
                 rulesChanged = true
             }
 
+            // Mark every pre-2.0 row as migrated, even when it had no bands
+            // and all of its flat-rate fields were already populated.
+            if isLegacy {
+                rules.rulesVersion = flatRateRulesVersion
+                rulesChanged = true
+            }
+
             if rulesChanged {
-                rules.rulesVersion = "2.0"
                 rules.updatedAt = Date()
+                changed = true
             }
         }
 
         return changed
+    }
+
+    private static func isLegacyRulesVersion(_ version: String?) -> Bool {
+        guard let version, !version.isEmpty else { return true }
+        guard let majorVersion = Int(version.split(separator: ".").first ?? "") else {
+            return true
+        }
+        return majorVersion < 2
     }
 
     private static func defaultDividendAllowance(for taxYear: String) -> Decimal {
@@ -202,16 +224,26 @@ enum SimulationRulesSeeder {
 }
 
 extension SimulationSettings {
-    static func commissionRate(for tradeType: TradeType, in context: NSManagedObjectContext) -> Decimal {
-        let request = NSFetchRequest<SimulationSettings>(entityName: "SimulationSettings")
-        request.fetchLimit = 1
-        request.predicate = NSPredicate(format: "settingsKey == %@", "default")
-        guard let settings = try? context.fetch(request).first else {
-            return Decimal(string: "0.005")!
+
+    /// Reads the configured rate on the context's queue. A missing settings
+    /// row uses the simulation fallback; fetch failures are allowed to throw.
+    static func commissionRate(
+        for tradeType: TradeType,
+        in context: NSManagedObjectContext
+    ) throws -> Decimal {
+        try context.performAndWait {
+            let request = NSFetchRequest<SimulationSettings>(entityName: "SimulationSettings")
+            request.fetchLimit = 1
+            request.predicate = NSPredicate(format: "settingsKey == %@", "default")
+
+            guard let settings = try context.fetch(request).first else {
+                return Decimal(string: "0.005")!
+            }
+
+            let storedRate = tradeType == .buy
+                ? settings.buyCommissionRate
+                : settings.sellCommissionRate
+            return storedRate?.decimalValue ?? Decimal(string: "0.005")!
         }
-        let storedRate = tradeType == .buy
-            ? settings.buyCommissionRate
-            : settings.sellCommissionRate
-        return storedRate?.decimalValue ?? Decimal(string: "0.005")!
     }
 }
