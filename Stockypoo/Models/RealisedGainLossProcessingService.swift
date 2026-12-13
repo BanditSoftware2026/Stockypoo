@@ -60,6 +60,7 @@ struct RealisedGainLossProcessingService {
         stock: Stock,
         estimatedCapitalGainsTaxRate: Decimal = defaultCapitalGainsTaxRate,
         annualExemptionGBP: Decimal = defaultAnnualExemptionGBP,
+        taxYearDate: Date? = nil,
         taxRulesVersion: String = "simulation-v2",
         in context: NSManagedObjectContext
     ) throws -> RealisedGainLossProcessingResult {
@@ -107,12 +108,12 @@ struct RealisedGainLossProcessingService {
             }
         }
 
-        guard let taxDate = summary.sales.last?.executedAt else {
+        guard let taxDate = taxYearDate ?? summary.sales.last?.executedAt else {
             return RealisedGainLossProcessingResult(taxTransactions: [])
         }
 
         let taxYear = ukTaxYear(for: taxDate)
-        let (yearStart, yearEnd) = try taxYearBounds(containing: taxDate)
+        let (yearStart, yearEnd) = taxYearBounds(containing: taxDate)
 
         // Get all completed trades in this installation, then select the sales
         // in the relevant UK tax year. Group by portfolio and investment so
@@ -208,7 +209,9 @@ struct RealisedGainLossProcessingService {
         // This includes dividend estimates already recorded by the simulator.
         let portfolioRequest = NSFetchRequest<Portfolio>(entityName: "Portfolio")
         for item in try context.fetch(portfolioRequest) {
-            let records = (item.taxTransactions as? Set<TaxTransaction>) ?? []
+            let recordRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+            recordRequest.predicate = NSPredicate(format: "portfolio == %@", item)
+            let records = try context.fetch(recordRequest)
             let reserve = records.reduce(Decimal.zero) {
                 $0 + (($1.estimatedTaxGBP ?? .zero).decimalValue)
             }
