@@ -123,6 +123,23 @@ struct PortfolioMarketValuationService {
                 quantity = investmentHistory.endingQuantity
                 costBasis = investmentHistory.endingCostBasisGBP
             } else {
+                let tradeCountRequest = NSFetchRequest<TradeTransaction>(
+                    entityName: "TradeTransaction"
+                )
+                tradeCountRequest.predicate = NSPredicate(
+                    format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
+                    portfolio,
+                    stock,
+                    TransactionStatus.completed.rawValue
+                )
+                let completedTradeCount = try context.count(for: tradeCountRequest)
+
+                // A zero ledger balance after completed trades means the
+                // position was closed; do not resurrect its stored Holding.
+                guard completedTradeCount == 0 else {
+                    continue
+                }
+
                 let storedQuantity = (holding.quantity ?? .zero).decimalValue
                 guard storedQuantity > .zero else {
                     continue
