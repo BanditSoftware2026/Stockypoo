@@ -97,6 +97,9 @@ struct PortfolioMarketValuationService {
             format: "portfolio == %@",
             portfolio
         )
+        request.sortDescriptors = [
+            NSSortDescriptor(key: "id", ascending: true)
+        ]
 
         let currentHoldings = try context.fetch(request)
         var valuations: [HoldingMarketValuation] = []
