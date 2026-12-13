@@ -111,6 +111,7 @@ final class DividendPaymentServiceTests: XCTestCase {
             exchangeRateToGBP: Decimal(string: "1.25")!,
             grossAmountGBP: Decimal(string: "68.25")!,
             withholdingTaxGBP: Decimal(string: "6.825")!,
+            taxableDividendAmountGBP: Decimal(string: "68.25")!,
             estimatedDividendTaxGBP: Decimal(string: "3.4125")!,
             netAmountGBP: Decimal(string: "58.0125")!
         )
