@@ -187,7 +187,7 @@ final class PortfolioMarketValuationServiceTests: XCTestCase {
         XCTAssertTrue(result.hasIncompleteValuation)
     }
 
-    func testFutureEstimatedOpeningDateIsReportedAsUncertain() throws {
+    func testUnreviewedEstimatedOpeningDateIsReportedAsUncertain() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
         let portfolio = makePortfolio(in: context)
@@ -198,7 +198,7 @@ final class PortfolioMarketValuationServiceTests: XCTestCase {
             stock: stock,
             quantity: 5,
             averageCostPerShareGBP: 10,
-            openingBalanceAsOf: utcDate(2026, 12, 12)
+            openingBalanceAsOf: utcDate(2026, 12, 2)
         )
         holding.needsOpeningBalanceDateReview = true
 
