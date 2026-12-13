@@ -24,7 +24,6 @@
     </entity>
     <entity name="Holding" representedClassName="Holding" syncable="YES" codeGenerationType="class">
         <attribute name="averageCostPerShareGBP" attributeType="Decimal" defaultValueString="0"/>
-        <attribute name="openingBalanceAsOf" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
         <attribute name="quantity" attributeType="Decimal" defaultValueString="0"/>
         <attribute name="totalCostBasisGBP" attributeType="Decimal" defaultValueString="0"/>
