@@ -28,7 +28,12 @@ final class PersistenceController {
                 if description.type != NSInMemoryStoreType {
                     Self.backfillLegacyOpeningBalanceDates(in: self.container.viewContext, storeURL: description.url)
                 }
-                Self.normaliseStoredExchangeRates(in: self.container.viewContext)\n                do {\n                    try SimulationRulesSeeder.seedDefaultsIfNeeded(in: self.container.viewContext)\n                } catch {\n                    fatalError(\"Unable to seed Stockypoo simulation rules: \\(error)\")\n                }
+                Self.normaliseStoredExchangeRates(in: self.container.viewContext)
+                do {
+                    try SimulationRulesSeeder.seedDefaultsIfNeeded(in: self.container.viewContext)
+                } catch {
+                    fatalError(\"Unable to seed Stockypoo simulation rules: \\(error)\")
+                }
                 return
             }
             fatalError("Unable to load Stockypoo Core Data store: \(error)")
