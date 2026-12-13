@@ -430,22 +430,24 @@ private struct StockDetailView: View {
                     .foregroundColor(.secondary)
             }
 
-            DatePicker(
-                "Opening date",
-                selection: Binding(
-                    get: {
-                        holding.openingBalanceDate
-                            ?? holding.updatedAt
-                            ?? Date()
-                    },
-                    set: { newDate in
-                        holding.openingBalanceDate = newDate
-                        holding.needsOpeningBalanceDateReview = false
-                        saveHoldingDate()
-                    }
-                ),
-                displayedComponents: .date
-            )
+            if holding.openingBalanceDate != nil || holding.needsOpeningBalanceDateReview {
+                DatePicker(
+                    "Opening date",
+                    selection: Binding(
+                        get: {
+                            holding.openingBalanceDate
+                                ?? holding.updatedAt
+                                ?? Date()
+                        },
+                        set: { newDate in
+                            holding.openingBalanceDate = newDate
+                            holding.needsOpeningBalanceDateReview = false
+                            saveHoldingDate()
+                        }
+                    ),
+                    displayedComponents: .date
+                )
+            }
         }
     }
 
