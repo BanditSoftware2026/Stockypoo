@@ -428,24 +428,24 @@ private struct StockDetailView: View {
                 Text("Please check this estimated opening date. It was inferred from the holding's last update before Stockypoo tracked opening dates.")
                     .font(.footnote)
                     .foregroundColor(.secondary)
-
-                DatePicker(
-                    "Estimated opening date",
-                    selection: Binding(
-                        get: {
-                            holding.openingBalanceDate
-                                ?? holding.updatedAt
-                                ?? Date()
-                        },
-                        set: { newDate in
-                            holding.openingBalanceDate = newDate
-                            holding.needsOpeningBalanceDateReview = false
-                            saveHoldingDate()
-                        }
-                    ),
-                    displayedComponents: .date
-                )
             }
+
+            DatePicker(
+                "Opening date",
+                selection: Binding(
+                    get: {
+                        holding.openingBalanceDate
+                            ?? holding.updatedAt
+                            ?? Date()
+                    },
+                    set: { newDate in
+                        holding.openingBalanceDate = newDate
+                        holding.needsOpeningBalanceDateReview = false
+                        saveHoldingDate()
+                    }
+                ),
+                displayedComponents: .date
+            )
         }
     }
 
