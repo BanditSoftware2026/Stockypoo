@@ -152,9 +152,13 @@ final class ExchangeRateLookupServiceTests: XCTestCase {
                 in: persistence.container.viewContext
             )
         ) { error in
-            guard case .invalidCurrencyCode = error as? ExchangeRateLookupError else {
-                return XCTFail("Expected invalidCurrencyCode, received \\(error)")
+            guard let lookupError = error as? ExchangeRateLookupError else {
+                return XCTFail("Expected ExchangeRateLookupError, received \\(error)")
             }
+            if case .invalidCurrencyCode = lookupError {
+                return
+            }
+            XCTFail("Expected invalidCurrencyCode, received \\(lookupError)")
         }
     }
 
