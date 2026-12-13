@@ -1,7 +1,7 @@
 import CoreData
 import Foundation
 
-enum SimulationTaxType: String, CaseIterable {
+/// Identifies which progressive tax schedule a band belongs to.\nenum SimulationTaxType: String, CaseIterable {
     case capitalGains
     case dividend
 }
@@ -46,7 +46,7 @@ extension TaxBand {
         self.taxYearRules = taxYearRules
         taxTypeRawValue = taxType.rawValue
         self.lowerThresholdGBP = NSDecimalNumber(decimal: lowerThresholdGBP)
-        self.upperThresholdGBP = upperThresholdGBP.map(NSDecimalNumber.init(decimal:))
+        self.upperThresholdGBP = upperThresholdGBP.map { NSDecimalNumber(decimal: $0) }
         self.rate = NSDecimalNumber(decimal: rate)
         self.sortOrder = sortOrder
     }
