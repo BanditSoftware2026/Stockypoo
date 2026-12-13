@@ -2,6 +2,7 @@ import SwiftUI
 import Security
 
 enum MarketDataProviderOption: String, CaseIterable, Identifiable {
+    case londonStrategicEdge
     case twelveData
     case alphaVantage
 
@@ -9,6 +10,8 @@ enum MarketDataProviderOption: String, CaseIterable, Identifiable {
 
     var displayName: String {
         switch self {
+        case .londonStrategicEdge:
+            return "London Strategic Edge"
         case .twelveData:
             return "Twelve Data"
         case .alphaVantage:
@@ -18,6 +21,8 @@ enum MarketDataProviderOption: String, CaseIterable, Identifiable {
 
     var accountURL: URL {
         switch self {
+        case .londonStrategicEdge:
+            return URL(string: "https://londonstrategicedge.com/data")!
         case .twelveData:
             return URL(string: "https://twelvedata.com")!
         case .alphaVantage:
@@ -27,6 +32,8 @@ enum MarketDataProviderOption: String, CaseIterable, Identifiable {
 
     var summary: String {
         switch self {
+        case .londonStrategicEdge:
+            return "UK-listed shares and historical daily prices quoted in pence."
         case .twelveData:
             return "Daily and historical market prices, plus exchange rates."
         case .alphaVantage:
@@ -283,6 +290,8 @@ struct ProviderSettingsView: View {
             do {
                 let message: String
                 switch selectedProvider {
+                case .londonStrategicEdge:
+                    message = try await LondonStrategicEdgeProvider(apiKey: key).testConnection()
                 case .twelveData:
                     message = try await TwelveDataProvider(apiKey: key).testConnection()
                 case .alphaVantage:
