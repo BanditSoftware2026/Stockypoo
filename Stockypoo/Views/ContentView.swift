@@ -17,6 +17,7 @@ struct ContentView: View {
     @State private var showingStockCatalogue = false
     @State private var showingProviderSettings = false
     @State private var showingTaxSummary = false
+    @State private var showingTaxSettings = false
 
     var body: some View {
         NavigationView {
@@ -81,6 +82,12 @@ struct ContentView: View {
             .sheet(isPresented: $showingTaxSummary) {
                 NavigationView {
                     TaxSummaryView()
+                }
+                .navigationViewStyle(.stack)
+            }
+            .sheet(isPresented: $showingTaxSettings) {
+                NavigationView {
+                    TaxSettingsView()
                 }
                 .navigationViewStyle(.stack)
             }
