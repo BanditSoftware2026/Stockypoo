@@ -56,6 +56,35 @@ final class MarketDataImportServiceTests: XCTestCase {
         )
     }
 
+    func testImportPreservesPenceCurrencyAsGBX() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let date = utcDate(year: 2026, month: 12, day: 9)
+        let point = MarketDataPricePoint(
+            tradingDate: date,
+            openPrice: Decimal(string: "250.0")!,
+            highPrice: Decimal(string: "255.0")!,
+            lowPrice: Decimal(string: "248.0")!,
+            closePrice: Decimal(string: "252.5")!,
+            adjustedClosePrice: nil,
+            volume: 100,
+            currencyCode: "GBp"
+        )
+
+        _ = try MarketDataImportService().importDailyPrices(
+            [point],
+            for: stock,
+            sourceIdentifier: "test-provider",
+            in: context
+        )
+
+        let request = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+        let savedBar = try XCTUnwrap(context.fetch(request).first)
+        XCTAssertEqual(savedBar.currencyCode, "GBX")
+        XCTAssertEqual(savedBar.closePrice?.decimalValue, Decimal(string: "252.5"))
+    }
+
     func testImportRejectsInconsistentOHLCValues() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
