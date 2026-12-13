@@ -22,7 +22,21 @@ struct TaxSummaryView: View {
     )
     private var portfolios: FetchedResults<Portfolio>
 
+    @FetchRequest(
+        sortDescriptors: [NSSortDescriptor(key: "startDate", ascending: false)],
+        animation: .default
+    )
+    private var taxYearRules: FetchedResults<TaxYearRules>
+
+    @FetchRequest(
+        sortDescriptors: [NSSortDescriptor(key: "createdAt", ascending: true)],
+        predicate: NSPredicate(format: "settingsKey == %@", "default"),
+        animation: .default
+    )
+    private var simulationSettings: FetchedResults<SimulationSettings>
+
     @State private var selectedTaxYear: String?
+    @State private var showingSettings = false
 
     private var currentTaxYear: String {
         let date = Date()
@@ -38,8 +52,9 @@ struct TaxSummaryView: View {
     }
 
     private var availableTaxYears: [String] {
-        let years = Set(taxTransactions.compactMap { $0.taxYear })
-        return Array(years.union([currentTaxYear])).sorted(by: >)
+        let transactionYears = Set(taxTransactions.compactMap { $0.taxYear })
+        let configuredYears = Set(taxYearRules.compactMap { $0.taxYear })
+        return Array(transactionYears.union(configuredYears).union([currentTaxYear])).sorted(by: >)
     }
 
     private var displayedTaxYear: String {
@@ -48,6 +63,38 @@ struct TaxSummaryView: View {
             return currentTaxYear
         }
         return selectedTaxYear
+    }
+
+    private var selectedRules: TaxYearRules? {
+        taxYearRules.first { $0.taxYear == displayedTaxYear }
+    }
+
+    private var capitalGainsTaxRate: Decimal {
+        selectedRules?.capitalGainsTaxRate?.decimalValue
+            ?? RealisedGainLossProcessingService.defaultCapitalGainsTaxRate
+    }
+
+    private var annualCGTExemptionGBP: Decimal {
+        selectedRules?.annualCGTExemptionGBP?.decimalValue
+            ?? RealisedGainLossProcessingService.defaultAnnualExemptionGBP
+    }
+
+    private var dividendTaxRate: Decimal {
+        selectedRules?.dividendTaxRate?.decimalValue ?? .zero
+    }
+
+    private var buyCommissionRate: Decimal {
+        (simulationSettings.first?.buyCommissionRate ?? NSDecimalNumber(string: "0.005")).decimalValue
+    }
+
+    private var sellCommissionRate: Decimal {
+        (simulationSettings.first?.sellCommissionRate ?? NSDecimalNumber(string: "0.005")).decimalValue
+    }
+
+    private var grossDividendIncomeGBP: Decimal {
+        dividendRecords.reduce(.zero) {
+            $0 + (($1.taxableAmountGBP ?? .zero).decimalValue)
+        }
     }
 
     private var recordsForSelectedYear: [TaxTransaction] {
@@ -71,7 +118,7 @@ struct TaxSummaryView: View {
     private var exemptionAppliedGBP: Decimal {
         min(
             max(.zero, totalRealisedGainLossGBP),
-            RealisedGainLossProcessingService.defaultAnnualExemptionGBP
+            annualCGTExemptionGBP
         )
     }
 
@@ -171,11 +218,21 @@ struct TaxSummaryView: View {
                     title: "Taxable capital gains",
                     amount: taxableCapitalGainGBP
                 )
+                summaryRow(
+                    title: "Gross dividend income",
+                    amount: grossDividendIncomeGBP
+                )
+                HStack {
+                    Text("Estimated dividend tax rate")
+                    Spacer()
+                    Text(dividendTaxRate, format: .percent)
+                        .monospacedDigit()
+                }
                 HStack {
                     Text("Estimated CGT rate")
                     Spacer()
                     Text(
-                        RealisedGainLossProcessingService.defaultCapitalGainsTaxRate,
+                        capitalGainsTaxRate,
                         format: .percent
                     )
                     .monospacedDigit()
@@ -183,7 +240,7 @@ struct TaxSummaryView: View {
             } header: {
                 Text("Capital gains calculation")
             } footer: {
-                Text("The £5,000 exemption is shared across all portfolios in this installation. Gains and losses are combined for the selected UK tax year.")
+                Text("The \(annualCGTExemptionGBP.formatted(.currency(code: "GBP"))) exemption is shared across all portfolios in this installation. Gains and losses are combined for the selected UK tax year. All dividend income is taxable with no allowance.")
             }
 
             Section {
@@ -207,15 +264,39 @@ struct TaxSummaryView: View {
 
             Section {
                 HStack {
-                    Text("Capital gains tax")
+                    Text("Capital gains tax rate")
                     Spacer()
-                    Text("40%")
+                    Text(capitalGainsTaxRate, format: .percent)
                         .foregroundColor(.secondary)
                 }
                 HStack {
                     Text("Annual CGT exemption")
                     Spacer()
-                    Text(RealisedGainLossProcessingService.defaultAnnualExemptionGBP, format: .currency(code: "GBP"))
+                    Text(annualCGTExemptionGBP, format: .currency(code: "GBP"))
+                        .foregroundColor(.secondary)
+                }
+                HStack {
+                    Text("Dividend tax rate")
+                    Spacer()
+                    Text(dividendTaxRate, format: .percent)
+                        .foregroundColor(.secondary)
+                }
+                HStack {
+                    Text("Dividend allowance")
+                    Spacer()
+                    Text(Decimal.zero, format: .currency(code: "GBP"))
+                        .foregroundColor(.secondary)
+                }
+                HStack {
+                    Text("Bandit Bank buy charge")
+                    Spacer()
+                    Text(buyCommissionRate, format: .percent)
+                        .foregroundColor(.secondary)
+                }
+                HStack {
+                    Text("Bandit Bank sell charge")
+                    Spacer()
+                    Text(sellCommissionRate, format: .percent)
                         .foregroundColor(.secondary)
                 }
                 HStack {
@@ -225,12 +306,18 @@ struct TaxSummaryView: View {
                         .foregroundColor(.secondary)
                 }
             } header: {
-                Text("Simulation rules")
+                Text("Rates and thresholds")
             } footer: {
-                Text("These are simplified Stockypoo simulation settings, not a calculation of real-world tax or a tax return.")
+                Text("These are simplified Stockypoo simulation settings, not a calculation of real-world tax or a tax return. Rates are specific to the selected financial year; Bandit Bank charges apply to new trades only.")
             }
         }
         .listStyle(.insetGrouped)
+        .sheet(isPresented: $showingSettings) {
+            NavigationView {
+                TaxSettingsView()
+            }
+            .navigationViewStyle(.stack)
+        }
         .navigationTitle("Tax Summary")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -241,6 +328,14 @@ struct TaxSummaryView: View {
                     Label("Back", systemImage: "chevron.left")
                 }
                 .accessibilityHint("Return to the portfolios screen")
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button {
+                    showingSettings = true
+                } label: {
+                    Label("Settings", systemImage: "gearshape")
+                }
+                .accessibilityHint("Edit tax rates, thresholds and Bandit Bank charges")
             }
         }
     }
