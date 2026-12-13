@@ -17,6 +17,7 @@ struct PortfolioDetailView: View {
     @State private var errorMessage = ""
     @State private var showingEditPortfolio = false
     @State private var showingBuyInvestment = false
+    @State private var showingSellInvestment = false
     @State private var showingArchiveConfirmation = false
     @State private var marketValuation: PortfolioMarketValuation?
     @State private var marketValuationErrorMessage: String?
@@ -313,6 +314,14 @@ struct PortfolioDetailView: View {
             }
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
+                    showingSellInvestment = true
+                } label: {
+                    Label("Sell", systemImage: "minus.circle")
+                }
+                .disabled(portfolio.isArchived || holdings.isEmpty)
+            }
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button {
                     showingEditPortfolio = true
                 } label: {
                     Label("Edit", systemImage: "pencil")
@@ -360,6 +369,16 @@ struct PortfolioDetailView: View {
         ) {
             NavigationView {
                 BuyInvestmentView(portfolio: portfolio)
+                    .environment(\.managedObjectContext, context)
+            }
+            .navigationViewStyle(.stack)
+        }
+        .sheet(
+            isPresented: $showingSellInvestment,
+            onDismiss: refreshMarketValuation
+        ) {
+            NavigationView {
+                SellInvestmentView(portfolio: portfolio)
                     .environment(\.managedObjectContext, context)
             }
             .navigationViewStyle(.stack)
