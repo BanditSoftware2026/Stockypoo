@@ -96,8 +96,8 @@ extension ExchangeRate {
         self.init(context: context)
         id = UUID()
         self.rateDate = rateDate
-        self.baseCurrencyCode = baseCurrencyCode
-        self.quoteCurrencyCode = quoteCurrencyCode
+        self.baseCurrencyCode = baseCurrencyCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        self.quoteCurrencyCode = quoteCurrencyCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         self.rate = NSDecimalNumber(decimal: rate)
         self.sourceIdentifier = sourceIdentifier
         self.fetchedAt = fetchedAt
