@@ -53,7 +53,7 @@ struct TaxSummaryView: View {
     private var currentTaxYear: String {
         let date = Date()
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        calendar.timeZone = TimeZone(identifier: "Europe/London")!
 
         let year = calendar.component(.year, from: date)
         let start = calendar.date(
@@ -111,7 +111,7 @@ struct TaxSummaryView: View {
         guard let startDate = selectedRules?.startDate,
               let endDate = selectedRules?.endDate else { return [] }
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        calendar.timeZone = TimeZone(identifier: "Europe/London")!
         let exclusiveEnd = calendar.date(byAdding: .day, value: 1, to: endDate) ?? endDate
         return dividendPayments.filter {
             guard let paymentDate = $0.paymentDate else { return false }
