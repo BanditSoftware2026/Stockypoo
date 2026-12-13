@@ -498,7 +498,7 @@ private struct AddStockView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var searchText = ""
-    @State private var results: [TwelveDataInstrument] = []
+    @State private var results: [LondonStrategicEdgeInstrument] = []
     @State private var addToWatchlist = true
     @State private var isSearching = false
     @State private var errorMessage: String?
@@ -525,7 +525,7 @@ private struct AddStockView: View {
                 if isSearching {
                     HStack {
                         ProgressView()
-                        Text("Searching Twelve Data…")
+                        Text("Searching London Strategic Edge…")
                             .font(.footnote)
                             .foregroundColor(.secondary)
                     }
@@ -534,7 +534,7 @@ private struct AddStockView: View {
             } header: {
                 Text("Find a real investment")
             } footer: {
-                Text("Searches the connected Twelve Data instrument catalogue. Results show the exchange and trading currency supplied by the provider.")
+                Text("Searches the London Strategic Edge UK share catalogue. London share prices are quoted in pence.")
             }
 
             if !results.isEmpty {
@@ -546,8 +546,8 @@ private struct AddStockView: View {
                             searchResultRow(instrument)
                         }
                         .buttonStyle(.plain)
-                        .disabled(!instrument.isSupportedByStockypoo)
-                        .opacity(instrument.isSupportedByStockypoo ? 1 : 0.45)
+                         .disabled(!instrument.isActive)
+                        .opacity(instrument.isActive ? 1 : 0.45)
                     }
                 }
             } else if hasSearched && !cleanedSearchText.isEmpty && !isSearching && errorMessage == nil {
@@ -555,7 +555,7 @@ private struct AddStockView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Label("No matching investments found", systemImage: "magnifyingglass")
                             .font(.headline)
-                        Text("Twelve Data did not find an instrument matching “\(cleanedSearchText)”. Check the spelling or try its ticker symbol.")
+                        Text("London Strategic Edge did not find an instrument matching “\(cleanedSearchText)”. Check the spelling or try its ticker symbol.")
                             .font(.footnote)
                             .foregroundColor(.secondary)
                     }
@@ -589,7 +589,7 @@ private struct AddStockView: View {
         }
     }
 
-    private func searchResultRow(_ instrument: TwelveDataInstrument) -> some View {
+    private func searchResultRow(_ instrument: LondonStrategicEdgeInstrument) -> some View {
         HStack(spacing: 12) {
             Image(systemName: instrument.assetType == .etf ? "chart.pie" : "building.2")
                 .font(.title3)
@@ -604,7 +604,7 @@ private struct AddStockView: View {
                     .foregroundColor(.primary)
                     .lineLimit(2)
 
-                Text("\(instrument.symbol) · \(instrument.stockExchange?.displayName ?? instrument.exchange)")
+                Text("\(instrument.symbol) · \(instrument.exchangeCode)")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
 
@@ -621,7 +621,7 @@ private struct AddStockView: View {
                 Text(instrument.currencyCode)
                     .font(.caption.weight(.semibold))
                     .foregroundColor(.primary)
-                Text(instrument.countryCode?.rawValue ?? "—")
+                Text(instrument.countryCode)
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }
@@ -639,12 +639,12 @@ private struct AddStockView: View {
 
         Task {
             do {
-                guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
+                guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
                       !apiKey.isEmpty else {
                     throw AddInvestmentSearchError.missingCredential
                 }
 
-                let provider = TwelveDataProvider(apiKey: apiKey)
+                let provider = LondonStrategicEdgeProvider(apiKey: apiKey)
                 let found = try await provider.searchInstruments(matching: cleanedSearchText)
                 results = found
                 if found.isEmpty {
@@ -664,7 +664,7 @@ private struct AddStockView: View {
         request.fetchLimit = 1
         request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
             NSPredicate(format: "symbol ==[c] %@", instrument.symbol),
-            NSPredicate(format: "exchangeCode ==[c] %@", instrument.stockExchange?.rawValue ?? instrument.exchange)
+            NSPredicate(format: "exchangeCode ==[c] %@", instrument.exchangeCode)
         ])
 
         do {
@@ -678,7 +678,7 @@ private struct AddStockView: View {
                 symbol: instrument.symbol,
                 companyName: instrument.name,
                 exchangeCode: instrument.stockExchange?.rawValue ?? instrument.exchange,
-                countryCode: instrument.countryCode?.rawValue ?? "",
+                countryCode: instrument.countryCode,
                 currencyCode: instrument.currencyCode,
                 providerInstrumentID: instrument.providerInstrumentID,
                 assetType: instrument.assetType,
@@ -698,7 +698,7 @@ private enum AddInvestmentSearchError: LocalizedError {
     case missingCredential
 
     var errorDescription: String? {
-        "Save your Twelve Data API key in Provider Settings before searching for investments."
+        "Save your London Strategic Edge API key in Provider Settings before searching for UK investments."
     }
 }
 
