@@ -25,7 +25,7 @@ final class PersistenceController {
 
         container.loadPersistentStores { _, error in
             guard let error = error else {
-                Self.normaliseStoredExchangeRates(in: container.viewContext)
+                Self.normaliseStoredExchangeRates(in: self.container.viewContext)
                 return
             }
             fatalError("Unable to load Stockypoo Core Data store: \(error)")
