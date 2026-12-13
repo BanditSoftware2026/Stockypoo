@@ -519,7 +519,7 @@ private struct AddStockView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Label("No matching investments found", systemImage: "magnifyingglass")
                             .font(.headline)
-                        Text("Twelve Data did not find an instrument matching “\\(cleanedSearchText)”. Check the spelling or try its ticker symbol.")
+                        Text("Twelve Data did not find an instrument matching “\(cleanedSearchText)”. Check the spelling or try its ticker symbol.")
                             .font(.footnote)
                             .foregroundColor(.secondary)
                     }
@@ -615,6 +615,7 @@ private struct AddStockView: View {
                     errorMessage = nil
                 }
             } catch {
+                hasSearched = false
                 errorMessage = error.localizedDescription
             }
 
