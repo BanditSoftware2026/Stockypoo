@@ -75,10 +75,20 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
             guard exDate >= startDate && exDate <= endDate else {
                 return nil
             }
-            guard let amount = Self.decimal(item.amount), amount > .zero else {
+            guard let amount = Self.decimal(item.amount) else {
                 throw AlphaVantageError.invalidResponseDetails(
                     "Invalid dividend amount '\(item.amount)' for \(instrument.symbol) on \(item.exDividendDate)."
                 )
+            }
+            guard amount >= .zero else {
+                throw AlphaVantageError.invalidResponseDetails(
+                    "Negative dividend amount '\(item.amount)' for \(instrument.symbol) on \(item.exDividendDate)."
+                )
+            }
+            // Alpha Vantage can include zero-value placeholder records.
+            // They are not payable dividends and should not fail the full sync.
+            guard amount > .zero else {
+                return nil
             }
 
             return MarketDataDividendEvent(
