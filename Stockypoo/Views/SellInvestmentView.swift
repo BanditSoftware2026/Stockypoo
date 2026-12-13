@@ -494,9 +494,9 @@ private enum MarketPriceLoadError: Error, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .noPrice:
-            return "Twelve Data did not provide a recent daily closing price for this investment."
+            return "The selected market-data provider did not provide a recent daily closing price for this investment."
         case .missingCredential:
-            return "Add your Twelve Data API key in Data settings before loading market prices."
+            return "Add the required market-data provider API key in Provider Settings before loading market prices."
         }
     }
 }
