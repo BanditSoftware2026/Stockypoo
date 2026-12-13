@@ -194,6 +194,7 @@ private struct StockDetailView: View {
 
     @FetchRequest private var priceBars: FetchedResults<DailyPriceBar>
     @FetchRequest private var dividendEvents: FetchedResults<MarketDividendEvent>
+    @FetchRequest private var stockSplitEvents: FetchedResults<StockSplitEvent>
     @FetchRequest private var holdings: FetchedResults<Holding>
 
     init(stock: Stock) {
@@ -213,6 +214,15 @@ private struct StockDetailView: View {
         dividendRequest.predicate = NSPredicate(format: "stock == %@", stock)
         dividendRequest.fetchLimit = 10
         _dividendEvents = FetchRequest(fetchRequest: dividendRequest)
+
+        let splitRequest = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
+        splitRequest.sortDescriptors = [
+            NSSortDescriptor(key: "effectiveDate", ascending: false)
+        ]
+        splitRequest.predicate = NSPredicate(format: "stock == %@", stock)
+        splitRequest.fetchLimit = 10
+        _stockSplitEvents = FetchRequest(fetchRequest: splitRequest)
+
         _holdings = FetchRequest(
             sortDescriptors: [NSSortDescriptor(key: "updatedAt", ascending: false)],
             predicate: NSPredicate(format: "stock == %@ AND quantity > 0", stock)
@@ -240,6 +250,7 @@ private struct StockDetailView: View {
             marketPriceSection
             priceHistorySection
             dividendsSection
+            stockSplitsSection
             holdingsSection
             watchlistSection
         }
@@ -353,6 +364,41 @@ private struct StockDetailView: View {
     private func dividendDateText(for event: MarketDividendEvent) -> String {
         let date = event.exDate ?? Date()
         return "Ex-dividend date · \(date.formatted(date: .abbreviated, time: .omitted))"
+    }
+
+    private var stockSplitsSection: some View {
+        Section("Stock splits") {
+            if stockSplitEvents.isEmpty {
+                Text("No stock split events imported.")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+            } else {
+                ForEach(stockSplitEvents, id: \.objectID) { event in
+                    stockSplitEventRow(event)
+                }
+            }
+        }
+    }
+
+    private func stockSplitEventRow(_ event: StockSplitEvent) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(stockSplitRatioText(for: event))
+                .font(.body.weight(.medium))
+            Text(stockSplitDateText(for: event))
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+    }
+
+    private func stockSplitRatioText(for event: StockSplitEvent) -> String {
+        let numerator = event.numerator?.decimalValue ?? .zero
+        let denominator = event.denominator?.decimalValue ?? .zero
+        return "Split · \(numerator.formatted()) : \(denominator.formatted())"
+    }
+
+    private func stockSplitDateText(for event: StockSplitEvent) -> String {
+        let date = event.effectiveDate ?? Date()
+        return "Effective date · \(date.formatted(date: .abbreviated, time: .omitted))"
     }
 
     private var holdingsSection: some View {
