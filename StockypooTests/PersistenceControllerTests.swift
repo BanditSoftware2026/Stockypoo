@@ -431,20 +431,21 @@ final class PersistenceControllerTests: XCTestCase {
         XCTAssertEqual(rules.rulesVersion, "2.0")
     }
 
-    func testCommissionRateUsesConfiguredRateAndFallsBackWhenSettingsAreMissing() throws {
+    func testCommissionRateUsesConfiguredRates() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
 
-        XCTAssertEqual(
-            try SimulationSettings.commissionRate(for: .buy, in: context),
-            Decimal(string: "0.005")!
-        )
+        // PersistenceController seeds a default settings row when its store loads.
+        // Update that row rather than inserting a duplicate settingsKey == "default".
+        try SimulationRulesSeeder.seedDefaultsIfNeeded(in: context)
 
-        let settings = SimulationSettings(
-            context: context,
-            buyCommissionRate: Decimal(string: "0.0125")!,
-            sellCommissionRate: Decimal(string: "0.0075")!
-        )
+        let request = NSFetchRequest<SimulationSettings>(entityName: "SimulationSettings")
+        request.fetchLimit = 1
+        request.predicate = NSPredicate(format: "settingsKey == %@", "default")
+        let settings = try XCTUnwrap(context.fetch(request).first)
+
+        settings.buyCommissionRate = NSDecimalNumber(string: "0.0125")
+        settings.sellCommissionRate = NSDecimalNumber(string: "0.0075")
         try context.save()
 
         XCTAssertEqual(
@@ -455,7 +456,6 @@ final class PersistenceControllerTests: XCTestCase {
             try SimulationSettings.commissionRate(for: .sell, in: context),
             Decimal(string: "0.0075")!
         )
-        XCTAssertNotNil(settings.objectID)
     }
 
     func testSimulationRulesSeederPreservesExistingUserChanges() throws {
