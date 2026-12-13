@@ -168,7 +168,7 @@ struct ContentView: View {
             let secondID = second.id
 
             guard let firstID, let secondID else {
-                return (first.createdAt ?? .distantPast) < (second.createdAt ?? .distantPast)
+                return (first.createdAt ?? .distantPast) > (second.createdAt ?? .distantPast)
             }
 
             let firstOrder = orderLookup[firstID] ?? Int.max
@@ -176,7 +176,7 @@ struct ContentView: View {
             if firstOrder != secondOrder {
                 return firstOrder < secondOrder
             }
-            return (first.createdAt ?? .distantPast) < (second.createdAt ?? .distantPast)
+            return (first.createdAt ?? .distantPast) > (second.createdAt ?? .distantPast)
         }
     }
 
