@@ -181,11 +181,7 @@ struct PortfolioMarketValuationService {
                 let valuationEnd = UTCDateBoundary.endExclusive(for: valuationDate)
                 let openingBalanceEnd = UTCDateBoundary.endExclusive(for: openingBalanceDate)
                 guard openingBalanceEnd <= valuationEnd else {
-                    // An estimated date cannot prove whether the holding existed
-                    // on an earlier historical date, so report the valuation incomplete.
-                    if holding.needsOpeningBalanceDateReview {
-                        skippedHoldingCount += 1
-                    }
+                    // The reviewed opening position did not yet exist on this date.
                     continue
                 }
 
