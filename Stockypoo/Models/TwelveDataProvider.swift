@@ -170,7 +170,7 @@ struct TwelveDataProvider: MarketDataProvider {
                 exchange: exchange,
                 micCode: micCode,
                 country: country,
-                currencyCode: currency.uppercased(),
+                currencyCode: MarketDataCurrencyCode.normalized(currency),
                 instrumentType: item.instrumentType ?? "Common Stock",
                 minimumPlan: item.access?.plan
             )
@@ -236,8 +236,9 @@ struct TwelveDataProvider: MarketDataProvider {
                 continue
             }
 
-            let currencyCode = response.meta?.currency?.uppercased()
-                ?? instrument.currencyCode.uppercased()
+            let currencyCode = MarketDataCurrencyCode.normalized(
+                response.meta?.currency ?? instrument.currencyCode
+            )
 
             for value in values {
                 guard
