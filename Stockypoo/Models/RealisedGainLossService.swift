@@ -81,6 +81,7 @@ struct RealisedGainLossService {
     func calculate(
         for portfolio: Portfolio,
         stock: Stock,
+        asOf date: Date? = nil,
         in context: NSManagedObjectContext
     ) throws -> RealisedGainLossSummary {
 
@@ -92,12 +93,22 @@ struct RealisedGainLossService {
         let request = NSFetchRequest<TradeTransaction>(
             entityName: "TradeTransaction"
         )
-        request.predicate = NSPredicate(
-            format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
-            portfolio,
-            stock,
-            TransactionStatus.completed.rawValue
-        )
+        if let date {
+            request.predicate = NSPredicate(
+                format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@ AND executedAt <= %@",
+                portfolio,
+                stock,
+                TransactionStatus.completed.rawValue,
+                date as NSDate
+            )
+        } else {
+            request.predicate = NSPredicate(
+                format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
+                portfolio,
+                stock,
+                TransactionStatus.completed.rawValue
+            )
+        }
 
         let fetchedTransactions = try context.fetch(request)
         let transactions = fetchedTransactions.sorted { lhs, rhs in
@@ -115,7 +126,15 @@ struct RealisedGainLossService {
         let splitRequest = NSFetchRequest<StockSplitEvent>(
             entityName: "StockSplitEvent"
         )
-        splitRequest.predicate = NSPredicate(format: "stock == %@", stock)
+        if let date {
+            splitRequest.predicate = NSPredicate(
+                format: "stock == %@ AND effectiveDate <= %@",
+                stock,
+                date as NSDate
+            )
+        } else {
+            splitRequest.predicate = NSPredicate(format: "stock == %@", stock)
+        }
         let splits = try context.fetch(splitRequest)
 
         enum HistoryEvent {
