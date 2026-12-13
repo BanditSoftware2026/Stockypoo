@@ -3,6 +3,7 @@ import CoreData
 
 enum RealisedGainLossProcessingError: Error, LocalizedError, Equatable {
     case invalidTaxRate
+    case invalidAnnualExemption
     case mismatchedSummary
     case missingSaleTransaction(transactionID: UUID)
     case invalidSaleTransaction(transactionID: UUID)
@@ -12,6 +13,8 @@ enum RealisedGainLossProcessingError: Error, LocalizedError, Equatable {
         switch self {
         case .invalidTaxRate:
             return "The estimated capital gains tax rate must be between 0 and 1."
+        case .invalidAnnualExemption:
+            return "The annual capital gains exemption cannot be negative."
         case .mismatchedSummary:
             return "The realised gain summary does not belong to this portfolio and investment."
         case .missingSaleTransaction(let transactionID):
@@ -42,18 +45,22 @@ struct RealisedGainLossProcessingResult {
     }
 }
 
-/// Creates one capital-gains tax record for each realised sale.
-/// A positive taxable amount represents a gain; a negative amount preserves a loss.
-/// Estimated tax is applied only to positive gains.
-/// This service does not change cash or holdings and does not save the context.
+/// Rebuilds capital-gains tax records for one UK tax year across every
+/// portfolio in this local installation. The annual exemption is shared
+/// across those portfolios. Records remain linked to their originating sale
+/// and portfolio. This service does not save the context.
 struct RealisedGainLossProcessingService {
+
+    static let defaultAnnualExemptionGBP: Decimal = 5_000
+    static let defaultCapitalGainsTaxRate: Decimal = 0.40
 
     func process(
         _ summary: RealisedGainLossSummary,
         for portfolio: Portfolio,
         stock: Stock,
-        estimatedCapitalGainsTaxRate: Decimal,
-        taxRulesVersion: String = "simulation-v1",
+        estimatedCapitalGainsTaxRate: Decimal = defaultCapitalGainsTaxRate,
+        annualExemptionGBP: Decimal = defaultAnnualExemptionGBP,
+        taxRulesVersion: String = "simulation-v2",
         in context: NSManagedObjectContext
     ) throws -> RealisedGainLossProcessingResult {
 
@@ -61,25 +68,20 @@ struct RealisedGainLossProcessingService {
               estimatedCapitalGainsTaxRate <= 1 else {
             throw RealisedGainLossProcessingError.invalidTaxRate
         }
-
+        guard annualExemptionGBP >= .zero else {
+            throw RealisedGainLossProcessingError.invalidAnnualExemption
+        }
         guard portfolio.id == summary.portfolioID,
               stock.id == summary.stockID else {
             throw RealisedGainLossProcessingError.mismatchedSummary
         }
 
-        // Validate every sale before inserting any tax records. This prevents
-        // a duplicate or stale sale halfway through the batch leaving a partial result.
-        var validatedSales: [(RealisedSaleResult, TradeTransaction)] = []
-
+        // Confirm that every sale supplied by the caller still matches the ledger.
+        // The sale service passes the freshly recalculated stock history here.
         for sale in summary.sales {
-            let request = NSFetchRequest<TradeTransaction>(
-                entityName: "TradeTransaction"
-            )
+            let request = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
             request.fetchLimit = 1
-            request.predicate = NSPredicate(
-                format: "id == %@",
-                sale.transactionID as NSUUID
-            )
+            request.predicate = NSPredicate(format: "id == %@", sale.transactionID as NSUUID)
 
             guard let transaction = try context.fetch(request).first else {
                 throw RealisedGainLossProcessingError.missingSaleTransaction(
@@ -103,62 +105,142 @@ struct RealisedGainLossProcessingService {
                     transactionID: sale.transactionID
                 )
             }
-
-            let duplicateRequest = NSFetchRequest<TaxTransaction>(
-                entityName: "TaxTransaction"
-            )
-            duplicateRequest.fetchLimit = 1
-            duplicateRequest.predicate = NSPredicate(
-                format: "portfolio == %@ AND relatedTransaction == %@ AND eventTypeRawValue == %@",
-                portfolio,
-                transaction,
-                TaxEventType.capitalGain.rawValue
-            )
-
-            guard try context.fetch(duplicateRequest).isEmpty else {
-                throw RealisedGainLossProcessingError.alreadyProcessed(
-                    transactionID: sale.transactionID
-                )
-            }
-
-            validatedSales.append((sale, transaction))
         }
 
-        let taxTransactions = validatedSales.map { sale, transaction in
-            let gain = sale.realisedGainLossGBP
-            let taxableAmount = gain
-            let estimatedTax = gain > .zero
-                ? gain * estimatedCapitalGainsTaxRate
-                : .zero
+        guard let taxDate = summary.sales.last?.executedAt else {
+            return RealisedGainLossProcessingResult(taxTransactions: [])
+        }
 
-            return TaxTransaction(
+        let taxYear = ukTaxYear(for: taxDate)
+        let (yearStart, yearEnd) = try taxYearBounds(containing: taxDate)
+
+        // Get all completed trades in this installation, then select the sales
+        // in the relevant UK tax year. Group by portfolio and investment so
+        // each ledger is replayed with its own split history and cost basis.
+        let tradeRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        tradeRequest.predicate = NSPredicate(
+            format: "statusRawValue == %@",
+            TransactionStatus.completed.rawValue
+        )
+        let allTrades = try context.fetch(tradeRequest)
+        let relevantSales = allTrades.filter { transaction in
+            guard transaction.tradeType == .sell,
+                  let date = transaction.executedAt else { return false }
+            return date >= yearStart && date < yearEnd
+        }
+
+        var groups: [String: (Portfolio, Stock)] = [:]
+        for transaction in relevantSales {
+            guard let salePortfolio = transaction.portfolio,
+                  let saleStock = transaction.stock else { continue }
+            let key = salePortfolio.objectID.uriRepresentation().absoluteString
+                + "|" + saleStock.objectID.uriRepresentation().absoluteString
+            groups[key] = (salePortfolio, saleStock)
+        }
+
+        var realisedSales: [(RealisedSaleResult, TradeTransaction)] = []
+        for (_, pair) in groups {
+            let history = try RealisedGainLossService().calculate(
+                for: pair.0,
+                stock: pair.1,
+                in: context
+            )
+            let transactionsByID = Dictionary(
+                uniqueKeysWithValues: relevantSales.compactMap { transaction -> (UUID, TradeTransaction)? in
+                    guard transaction.portfolio == pair.0,
+                          transaction.stock == pair.1,
+                          let id = transaction.id else { return nil }
+                    return (id, transaction)
+                }
+            )
+
+            for sale in history.sales where sale.executedAt >= yearStart && sale.executedAt < yearEnd {
+                guard let transaction = transactionsByID[sale.transactionID] else { continue }
+                realisedSales.append((sale, transaction))
+            }
+        }
+
+        realisedSales.sort {
+            if $0.0.executedAt != $1.0.executedAt {
+                return $0.0.executedAt < $1.0.executedAt
+            }
+            return $0.0.transactionID.uuidString < $1.0.transactionID.uuidString
+        }
+
+        // Replace this year's previous CGT estimates, allowing earlier sales
+        // and later losses to revise the shared annual liability without
+        // creating duplicate tax records.
+        let existingRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+        existingRequest.predicate = NSPredicate(
+            format: "taxYear == %@ AND eventTypeRawValue == %@",
+            taxYear,
+            TaxEventType.capitalGain.rawValue
+        )
+        for record in try context.fetch(existingRequest) {
+            context.delete(record)
+        }
+
+        var cumulativeRealisedGain = Decimal.zero
+        var previousLiability = Decimal.zero
+        var taxTransactions: [TaxTransaction] = []
+
+        for (sale, transaction) in realisedSales {
+            cumulativeRealisedGain += sale.realisedGainLossGBP
+            let taxableGains = max(.zero, cumulativeRealisedGain - annualExemptionGBP)
+            let cumulativeLiability = taxableGains * estimatedCapitalGainsTaxRate
+            let incrementalTax = cumulativeLiability - previousLiability
+            previousLiability = cumulativeLiability
+
+            let record = TaxTransaction(
                 context: context,
-                portfolio: portfolio,
+                portfolio: transaction.portfolio!,
                 relatedTransaction: transaction,
                 eventType: .capitalGain,
-                taxableAmountGBP: taxableAmount,
-                estimatedTaxGBP: estimatedTax,
-                taxYear: ukTaxYear(for: sale.executedAt),
+                taxableAmountGBP: sale.realisedGainLossGBP,
+                estimatedTaxGBP: incrementalTax,
+                taxYear: taxYear,
                 taxRulesVersion: taxRulesVersion
             )
+            taxTransactions.append(record)
         }
 
-        return RealisedGainLossProcessingResult(
-            taxTransactions: taxTransactions
-        )
+        // The portfolio reserve is the net total of all its tax records.
+        // This includes dividend estimates already recorded by the simulator.
+        let portfolioRequest = NSFetchRequest<Portfolio>(entityName: "Portfolio")
+        for item in try context.fetch(portfolioRequest) {
+            let records = (item.taxTransactions as? Set<TaxTransaction>) ?? []
+            let reserve = records.reduce(Decimal.zero) {
+                $0 + (($1.estimatedTaxGBP ?? .zero).decimalValue)
+            }
+            item.taxReserveGBP = NSDecimalNumber(decimal: reserve)
+        }
+
+        return RealisedGainLossProcessingResult(taxTransactions: taxTransactions)
     }
 
     private func ukTaxYear(for date: Date) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-
         let year = calendar.component(.year, from: date)
-        let startOfTaxYear = calendar.date(
+        let start = calendar.date(from: DateComponents(year: year, month: 4, day: 6))!
+        let startYear = date >= start ? year : year - 1
+        return String(format: "%d/%02d", startYear, (startYear + 1) % 100)
+    }
+
+    private func taxYearBounds(containing date: Date) throws -> (Date, Date) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let year = calendar.component(.year, from: date)
+        let thisYearStart = calendar.date(
             from: DateComponents(year: year, month: 4, day: 6)
         )!
-        let startYear = date >= startOfTaxYear ? year : year - 1
-        let endYear = (startYear + 1) % 100
-
-        return String(format: "%d/%02d", startYear, endYear)
+        let startYear = date >= thisYearStart ? year : year - 1
+        let start = calendar.date(
+            from: DateComponents(year: startYear, month: 4, day: 6)
+        )!
+        let end = calendar.date(
+            from: DateComponents(year: startYear + 1, month: 4, day: 6)
+        )!
+        return (start, end)
     }
 }
