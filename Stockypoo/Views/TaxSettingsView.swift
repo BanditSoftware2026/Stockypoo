@@ -20,6 +20,7 @@ struct TaxSettingsView: View {
     @State private var exemptionText = ""
     @State private var capitalGainsRateText = ""
     @State private var dividendRateText = ""
+    @State private var dividendAllowanceText = ""
     @State private var buyCommissionText = ""
     @State private var sellCommissionText = ""
     @State private var errorMessage: String?
@@ -87,7 +88,20 @@ struct TaxSettingsView: View {
                         }
                     }
                     .padding(.vertical, 6)
-                    Text("All dividend income is taxable. There is no dividend allowance in this simulation.")
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Annual dividend allowance")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                        HStack {
+                            Text("£")
+                                .foregroundColor(.secondary)
+                            TextField("Enter amount", text: $dividendAllowanceText)
+                                .keyboardType(.decimalPad)
+                                .accessibilityLabel("Annual dividend allowance in pounds")
+                        }
+                    }
+                    .padding(.vertical, 6)
+                    Text("The allowance is shared across all portfolios for this financial year.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -178,6 +192,7 @@ struct TaxSettingsView: View {
         exemptionText = decimalText(rules.annualCGTExemptionGBP?.decimalValue ?? 5000)
         capitalGainsRateText = percentageText(rules.capitalGainsTaxRate?.decimalValue ?? 0.40)
         dividendRateText = percentageText(rules.dividendTaxRate?.decimalValue ?? 0)
+        dividendAllowanceText = decimalText(rules.dividendAllowanceGBP?.decimalValue ?? 500)
         if let settings {
             buyCommissionText = percentageText(settings.buyCommissionRate?.decimalValue ?? 0.005)
             sellCommissionText = percentageText(settings.sellCommissionRate?.decimalValue ?? 0.005)
@@ -190,6 +205,7 @@ struct TaxSettingsView: View {
               let exemption = decimal(exemptionText),
               let capitalRate = decimal(capitalGainsRateText),
               let dividendRate = decimal(dividendRateText),
+              let dividendAllowance = decimal(dividendAllowanceText),
               let buyRate = decimal(buyCommissionText),
               let sellRate = decimal(sellCommissionText) else {
             errorMessage = "Enter valid numbers in every field."
@@ -199,6 +215,7 @@ struct TaxSettingsView: View {
         guard exemption >= .zero,
               capitalRate >= .zero && capitalRate <= 100,
               dividendRate >= .zero && dividendRate <= 100,
+              dividendAllowance >= .zero,
               buyRate >= .zero && buyRate <= 100,
               sellRate >= .zero && sellRate <= 100 else {
             errorMessage = "The exemption cannot be negative and each rate must be between 0% and 100%."
@@ -208,17 +225,20 @@ struct TaxSettingsView: View {
         let storedExemption = rules.annualCGTExemptionGBP?.decimalValue ?? .zero
         let storedCapitalRate = rules.capitalGainsTaxRate?.decimalValue ?? .zero
         let storedDividendRate = rules.dividendTaxRate?.decimalValue ?? .zero
+        let storedDividendAllowance = rules.dividendAllowanceGBP?.decimalValue ?? .zero
         let newCapitalRate = capitalRate / 100
         let newDividendRate = dividendRate / 100
         let taxRulesChanged = storedExemption != exemption
             || storedCapitalRate != newCapitalRate
             || storedDividendRate != newDividendRate
+            || storedDividendAllowance != dividendAllowance
 
         if taxRulesChanged {
             rules.annualCGTExemptionGBP = NSDecimalNumber(decimal: exemption)
             rules.capitalGainsTaxRate = NSDecimalNumber(decimal: newCapitalRate)
             rules.dividendTaxRate = NSDecimalNumber(decimal: newDividendRate)
-            rules.rulesVersion = "2.1"
+            rules.dividendAllowanceGBP = NSDecimalNumber(decimal: dividendAllowance)
+            rules.rulesVersion = "2.2"
             rules.updatedAt = Date()
         }
 
@@ -266,7 +286,8 @@ struct TaxSettingsView: View {
             endDate: newEnd,
             annualCGTExemptionGBP: latest.annualCGTExemptionGBP?.decimalValue ?? 5000,
             capitalGainsTaxRate: latest.capitalGainsTaxRate?.decimalValue ?? 0.40,
-            dividendTaxRate: latest.dividendTaxRate?.decimalValue ?? 0
+            dividendTaxRate: latest.dividendTaxRate?.decimalValue ?? 0,
+            dividendAllowanceGBP: latest.dividendAllowanceGBP?.decimalValue ?? 500
         )
 
         do {
@@ -366,6 +387,7 @@ struct TaxYearRecalculationService {
         }
 
         let dividendRate = rules.dividendTaxRate?.decimalValue ?? .zero
+        let dividendAllowance = rules.dividendAllowanceGBP?.decimalValue ?? 500
         let dividendRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
         dividendRequest.predicate = NSPredicate(
             format: "paymentDate >= %@ AND paymentDate < %@",
@@ -373,11 +395,16 @@ struct TaxYearRecalculationService {
             exclusiveEnd as NSDate
         )
 
+        var remainingDividendAllowance = dividendAllowance
+
         for dividend in try context.fetch(dividendRequest) {
             let gross = (dividend.grossAmountGBP ?? .zero).decimalValue
             let withholding = (dividend.withholdingTaxGBP ?? .zero).decimalValue
             let oldTax = (dividend.estimatedDividendTaxGBP ?? .zero).decimalValue
-            let newTax = gross * dividendRate
+            let allowanceUsed = min(gross, remainingDividendAllowance)
+            remainingDividendAllowance = max(.zero, remainingDividendAllowance - allowanceUsed)
+            let taxableDividend = max(.zero, gross - allowanceUsed)
+            let newTax = taxableDividend * dividendRate
             guard withholding + newTax <= gross else {
                 throw TaxYearRecalculationError.dividendTaxesExceedGross
             }
@@ -397,9 +424,9 @@ struct TaxYearRecalculationService {
                 dividendID as NSUUID
             )
             if let taxRecord = try context.fetch(taxRequest).first {
-                taxRecord.taxableAmountGBP = NSDecimalNumber(decimal: gross)
+                taxRecord.taxableAmountGBP = NSDecimalNumber(decimal: taxableDividend)
                 taxRecord.estimatedTaxGBP = NSDecimalNumber(decimal: newTax)
-                taxRecord.taxRulesVersion = "2.1"
+                taxRecord.taxRulesVersion = "2.2"
             }
         }
 
