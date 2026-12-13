@@ -85,6 +85,79 @@ final class ExchangeRateLookupServiceTests: XCTestCase {
         }
     }
 
+
+    func testPrefersDirectRateWhenBothDirectionsExistOnNewestDate() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let date = utcDate(year: 2026, month: 12, day: 8)
+
+        makeRate(in: context, date: date, base: "GBP", quote: "USD", value: "1.25")
+        makeRate(in: context, date: date, base: "USD", quote: "GBP", value: "0.81")
+
+        let result = try ExchangeRateLookupService().rate(
+            from: "USD",
+            to: "GBP",
+            on: utcDate(year: 2026, month: 12, day: 8),
+            in: context
+        )
+
+        XCTAssertEqual(result, Decimal(string: "0.81")!)
+    }
+
+    func testFindsRateSavedLaterOnTheSameUTCDate() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let date = utcDate(year: 2026, month: 12, day: 8).addingTimeInterval(16 * 60 * 60)
+        makeRate(in: context, date: date, base: "USD", quote: "GBP", value: "0.80")
+
+        let result = try ExchangeRateLookupService().rate(
+            from: "USD",
+            to: "GBP",
+            on: utcDate(year: 2026, month: 12, day: 8),
+            in: context
+        )
+
+        XCTAssertEqual(result, Decimal(string: "0.80")!)
+    }
+
+    func testRejectsRateOlderThanMaximumAge() {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        makeRate(
+            in: context,
+            date: utcDate(year: 2026, month: 12, day: 1),
+            base: "USD",
+            quote: "GBP",
+            value: "0.80"
+        )
+
+        XCTAssertThrowsError(
+            try ExchangeRateLookupService(maximumAgeInDays: 7).rate(
+                from: "USD",
+                to: "GBP",
+                on: utcDate(year: 2026, month: 12, day: 10),
+                in: context
+            )
+        )
+    }
+
+    func testEmptyCurrencyCodeUsesInvalidCurrencyCodeError() {
+        let persistence = PersistenceController(inMemory: true)
+
+        XCTAssertThrowsError(
+            try ExchangeRateLookupService().rate(
+                from: "",
+                to: "GBP",
+                on: utcDate(year: 2026, month: 12, day: 10),
+                in: persistence.container.viewContext
+            )
+        ) { error in
+            guard case .invalidCurrencyCode = error as? ExchangeRateLookupError else {
+                return XCTFail("Expected invalidCurrencyCode, received \\(error)")
+            }
+        }
+    }
+
     private func makeRate(
         in context: NSManagedObjectContext,
         date: Date,
