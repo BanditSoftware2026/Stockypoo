@@ -3,6 +3,7 @@ import CoreData
 
 enum RealisedGainLossError: Error, LocalizedError, Equatable {
     case missingIdentity
+    case invalidSplitRatio
     case invalidTransaction(transactionID: UUID)
     case insufficientShares(
         transactionID: UUID,
@@ -14,6 +15,8 @@ enum RealisedGainLossError: Error, LocalizedError, Equatable {
         switch self {
         case .missingIdentity:
             return "The portfolio or investment is missing its identifier."
+        case .invalidSplitRatio:
+            return "A stock split contains an invalid ratio."
         case .invalidTransaction(let transactionID):
             return "Trade \(transactionID) contains invalid or incomplete values."
         case .insufficientShares(let transactionID, let available, let requested):
@@ -160,9 +163,7 @@ struct RealisedGainLossService {
                 let numerator = (split.numerator ?? .zero).decimalValue
                 let denominator = (split.denominator ?? .zero).decimalValue
                 guard numerator > .zero, denominator > .zero else {
-                    throw RealisedGainLossError.invalidTransaction(
-                        transactionID: UUID()
-                    )
+                    throw RealisedGainLossError.invalidSplitRatio
                 }
                 heldQuantity *= numerator / denominator
                 continue
