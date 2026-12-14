@@ -254,6 +254,11 @@ struct ContentView: View {
 
     private var portfolioList: some View {
         List {
+            NavigationLink(destination: PortfolioPerformanceView()) {
+                Label("Portfolio performance", systemImage: "chart.xyaxis.line")
+                    .font(.headline)
+            }
+
             if !activePortfolios.isEmpty {
                 Section("Active portfolios") {
                     ForEach(activePortfolios, id: \.objectID) { portfolio in
@@ -609,5 +614,383 @@ struct ContentView_Previews: PreviewProvider {
                 \.managedObjectContext,
                 PersistenceController.shared.container.viewContext
             )
+    }
+}
+
+
+private enum PortfolioPerformancePeriod: String, CaseIterable, Identifiable {
+    case month
+    case threeMonths
+    case sixMonths
+    case year
+    case threeYears
+    case fiveYears
+    case all
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .month: return "1M"
+        case .threeMonths: return "3M"
+        case .sixMonths: return "6M"
+        case .year: return "1Y"
+        case .threeYears: return "3Y"
+        case .fiveYears: return "5Y"
+        case .all: return "All"
+        }
+    }
+
+    func startDate(relativeTo date: Date) -> Date {
+        let calendar = Calendar.current
+        switch self {
+        case .month: return calendar.date(byAdding: .month, value: -1, to: date) ?? date
+        case .threeMonths: return calendar.date(byAdding: .month, value: -3, to: date) ?? date
+        case .sixMonths: return calendar.date(byAdding: .month, value: -6, to: date) ?? date
+        case .year: return calendar.date(byAdding: .year, value: -1, to: date) ?? date
+        case .threeYears: return calendar.date(byAdding: .year, value: -3, to: date) ?? date
+        case .fiveYears: return calendar.date(byAdding: .year, value: -5, to: date) ?? date
+        case .all: return .distantPast
+        }
+    }
+}
+
+private enum PortfolioPerformanceMetric: String, CaseIterable, Identifiable {
+    case value
+    case return
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .value: return "Value"
+        case .return: return "Return"
+        }
+    }
+}
+
+private struct PortfolioPerformancePoint: Identifiable {
+    let date: Date
+    let valueGBP: Decimal
+
+    var id: Date { date }
+}
+
+private struct PortfolioPerformanceView: View {
+
+    @FetchRequest(
+        sortDescriptors: [NSSortDescriptor(key: "createdAt", ascending: true)]
+    )
+    private var portfolios: FetchedResults<Portfolio>
+
+    @FetchRequest(
+        sortDescriptors: [NSSortDescriptor(key: "snapshotDate", ascending: true)]
+    )
+    private var snapshots: FetchedResults<PortfolioPerformanceSnapshot>
+
+    @State private var selectedPortfolioKey = "all"
+    @State private var selectedPeriod: PortfolioPerformancePeriod = .year
+    @State private var selectedMetric: PortfolioPerformanceMetric = .value
+
+    private var selectedPortfolios: [Portfolio] {
+        guard selectedPortfolioKey != "all",
+              let id = UUID(uuidString: selectedPortfolioKey) else {
+            return Array(portfolios)
+        }
+
+        return portfolios.filter { $0.id == id }
+    }
+
+    private var aggregatePoints: [PortfolioPerformancePoint] {
+        let selectedIDs = Set(selectedPortfolios.map(\.objectID))
+        let relevantSnapshots = snapshots.filter {
+            guard let portfolio = $0.portfolio else { return false }
+            return selectedIDs.contains(portfolio.objectID)
+        }
+
+        let grouped = Dictionary(grouping: relevantSnapshots) {
+            $0.snapshotDate ?? $0.createdAt ?? .distantPast
+        }
+
+        return grouped.keys.sorted().compactMap { date in
+            let eligiblePortfolios = selectedPortfolios.filter {
+                ($0.startDate ?? $0.createdAt ?? .distantPast) <= date
+            }
+            guard !eligiblePortfolios.isEmpty else { return nil }
+
+            let snapshotsByPortfolio = Dictionary(
+                grouping: grouped[date] ?? [],
+                by: { $0.portfolio?.objectID }
+            )
+
+            var total: Decimal = .zero
+
+            for portfolio in eligiblePortfolios {
+                guard
+                    let dailySnapshots = snapshotsByPortfolio[portfolio.objectID],
+                    let snapshot = dailySnapshots.first,
+                    snapshot.isValuationComplete,
+                    let value = snapshot.totalPortfolioValueGBP
+                else {
+                    // Never plot a combined value that silently omits a portfolio.
+                    return nil
+                }
+
+                total += value.decimalValue
+            }
+
+            return PortfolioPerformancePoint(date: date, valueGBP: total)
+        }
+    }
+
+    private var periodStartDate: Date {
+        selectedPeriod.startDate(relativeTo: Date())
+    }
+
+    private var baselinePoint: PortfolioPerformancePoint? {
+        if selectedPeriod == .all {
+            return aggregatePoints.first
+        }
+
+        return aggregatePoints.last { $0.date <= periodStartDate }
+    }
+
+    private var chartPoints: [PortfolioPerformancePoint] {
+        guard let baselinePoint else { return [] }
+        return aggregatePoints.filter { $0.date >= baselinePoint.date && $0.date <= Date() }
+    }
+
+    private var currentPoint: PortfolioPerformancePoint? {
+        chartPoints.last
+    }
+
+    private var periodChangeGBP: Decimal? {
+        guard let baselinePoint, let currentPoint else { return nil }
+        return currentPoint.valueGBP - baselinePoint.valueGBP
+    }
+
+    private var periodReturnPercentage: Decimal? {
+        guard
+            let baselinePoint,
+            let currentPoint,
+            baselinePoint.valueGBP > .zero
+        else {
+            return nil
+        }
+
+        return (currentPoint.valueGBP - baselinePoint.valueGBP)
+            / baselinePoint.valueGBP * 100
+    }
+
+    private var chartSubtitle: String {
+        guard let baselinePoint, let currentPoint else {
+            return "A complete starting valuation is needed for this period."
+        }
+
+        return "\(baselinePoint.date.formatted(date: .abbreviated, time: .omitted)) – \(currentPoint.date.formatted(date: .abbreviated, time: .omitted))"
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                selectionSection
+                summarySection
+                chartSection
+                explanationSection
+            }
+            .padding()
+        }
+        .background(Color(.systemGroupedBackground))
+        .navigationTitle("Performance")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var selectionSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Portfolio")
+                .font(.headline)
+
+            Picker("Portfolio", selection: $selectedPortfolioKey) {
+                Text("All Portfolios").tag("all")
+                ForEach(portfolios, id: \.objectID) { portfolio in
+                    Text(portfolio.name ?? "Untitled Portfolio")
+                        .tag(portfolio.id?.uuidString ?? "")
+                }
+            }
+            .pickerStyle(.menu)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Text("Period")
+                .font(.headline)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(PortfolioPerformancePeriod.allCases) { period in
+                        Button {
+                            selectedPeriod = period
+                        } label: {
+                            Text(period.title)
+                                .font(.subheadline.weight(.semibold))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(
+                                    selectedPeriod == period
+                                        ? Color.accentColor
+                                        : Color(.tertiarySystemGroupedBackground)
+                                )
+                                .foregroundColor(
+                                    selectedPeriod == period ? .white : .primary
+                                )
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            Picker("Display", selection: $selectedMetric) {
+                ForEach(PortfolioPerformanceMetric.allCases) { metric in
+                    Text(metric.title).tag(metric)
+                }
+            }
+            .pickerStyle(.segmented)
+        }
+        .padding(16)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    @ViewBuilder
+    private var summarySection: some View {
+        if let currentPoint, let periodChangeGBP, let periodReturnPercentage {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(selectedMetric == .value ? "CURRENT PORTFOLIO VALUE" : "RETURN OVER SELECTED PERIOD")
+                    .font(.caption)
+                    .fontWeight(.semibold)
+                    .foregroundColor(.secondary)
+                    .tracking(0.7)
+
+                if selectedMetric == .value {
+                    Text(currentPoint.valueGBP, format: .currency(code: "GBP"))
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .minimumScaleFactor(0.7)
+                        .lineLimit(1)
+
+                    Text("\(periodChangeGBP.formatted(.currency(code: "GBP"))) (\(periodReturnPercentage.formatted(.number.precision(.fractionLength(2))))%) over \(selectedPeriod.title)")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundColor(periodChangeGBP >= .zero ? .green : .red)
+                } else {
+                    Text("\(periodReturnPercentage.formatted(.number.precision(.fractionLength(2))))%")
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .minimumScaleFactor(0.7)
+                        .lineLimit(1)
+                        .foregroundColor(periodChangeGBP >= .zero ? .green : .red)
+
+                    Text("\(periodChangeGBP.formatted(.currency(code: "GBP"))) change · from \(baselinePoint?.valueGBP.formatted(.currency(code: "GBP")) ?? "—")")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                }
+
+                Text(chartSubtitle)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(18)
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+        } else {
+            EmptyPortfolioSection(
+                image: "chart.xyaxis.line",
+                title: "Not enough performance history",
+                message: selectedPeriod == .all
+                    ? "Complete daily valuations will appear here as Stockypoo records them."
+                    : "There is no complete valuation at or before the start of this period. Try a longer period or All."
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var chartSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(selectedMetric == .value ? "Portfolio value" : "Period return")
+                .font(.headline)
+
+            if let baselinePoint, !chartPoints.isEmpty {
+                Chart {
+                    ForEach(chartPoints) { point in
+                        let plottedValue: Double = selectedMetric == .value
+                            ? NSDecimalNumber(decimal: point.valueGBP).doubleValue
+                            : NSDecimalNumber(
+                                decimal: (point.valueGBP - baselinePoint.valueGBP)
+                                    / baselinePoint.valueGBP * 100
+                            ).doubleValue
+
+                        LineMark(
+                            x: .value("Date", point.date),
+                            y: .value(selectedMetric.title, plottedValue)
+                        )
+                        .interpolationMethod(.monotone)
+
+                        AreaMark(
+                            x: .value("Date", point.date),
+                            y: .value(selectedMetric.title, plottedValue)
+                        )
+                        .opacity(0.10)
+                    }
+
+                    if selectedMetric == .return {
+                        RuleMark(y: .value("Break even", 0))
+                            .foregroundStyle(.secondary)
+                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                    }
+                }
+                .frame(height: 280)
+                .chartXAxis {
+                    AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+                        AxisGridLine()
+                        AxisValueLabel(format: .dateTime.month(.abbreviated).year())
+                    }
+                }
+                .chartYAxis {
+                    AxisMarks(position: .leading) { _ in
+                        AxisGridLine()
+                        AxisValueLabel()
+                    }
+                }
+                .accessibilityLabel(
+                    selectedMetric == .value
+                        ? "Portfolio value over time"
+                        : "Portfolio return over the selected period"
+                )
+            } else {
+                Text("No complete valuations are available for this period.")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 180)
+            }
+        }
+        .padding(16)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private var explanationSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("How performance is calculated", systemImage: "info.circle")
+                .font(.subheadline.weight(.semibold))
+
+            Text("Return is measured from the first complete valuation on or before the selected period's start, to the latest complete valuation. For All Portfolios, values are combined before the percentage is calculated; individual portfolio returns are not averaged.")
+
+            Text("The combined chart only includes dates where every portfolio that had started by that date has a complete valuation. Incomplete dates are omitted rather than understating the total.")
+
+            Text("Values include cash and investments, so dividends and trading costs are reflected. The current simulator does not support additional deposits or withdrawals after the initial starting capital.")
+        }
+        .font(.caption)
+        .foregroundColor(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(14)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 }
