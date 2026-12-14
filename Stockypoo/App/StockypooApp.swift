@@ -20,9 +20,8 @@ struct StockypooApp: App {
 }
 
 
-/// Schedules resumable corporate-action work outside the foreground UI.
-/// Successful stock syncs are checkpointed by the catalogue services, so a
-/// later run naturally skips already-covered histories.
+/// Schedules resumable FX and corporate-action history work outside the foreground UI.
+/// Each FX chunk and each successful stock sync is saved as a durable checkpoint.
 private enum CorporateActionsBackgroundSync {
     static let identifier = "uk.banditsoftware.Stockypoo.corporate-actions"
 
@@ -72,12 +71,12 @@ private enum CorporateActionsBackgroundSync {
 
         let operation = Task {
             do {
-                try await synchronisePendingCorporateActions()
+                try await synchronisePendingMarketData()
                 task.setTaskCompleted(success: true)
             } catch is CancellationError {
                 task.setTaskCompleted(success: false)
             } catch {
-                print("Corporate actions background sync failed", error)
+                print("Market data background sync failed", error)
                 task.setTaskCompleted(success: false)
             }
         }
@@ -87,49 +86,98 @@ private enum CorporateActionsBackgroundSync {
         }
     }
 
-    private static func synchronisePendingCorporateActions() async throws {
-        guard let apiKey = try MarketDataCredentialStore.credential(for: .alphaVantage),
-              !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return
-        }
+    private static func synchronisePendingMarketData() async throws {
+        let lseKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge)
+        let alphaVantageKey = try MarketDataCredentialStore.credential(for: .alphaVantage)
+        let hasLSEKey = !(lseKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasAlphaVantageKey = !(alphaVantageKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard hasLSEKey || hasAlphaVantageKey else { return }
 
-        let provider = AlphaVantageProvider(apiKey: apiKey)
         let context = PersistenceController.shared.container.newBackgroundContext()
         context.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
 
         var utcCalendar = Calendar(identifier: .gregorian)
         utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let savedStartTimestamp = UserDefaults.standard.double(
-            forKey: "Stockypoo.corporateActions.historyStartDate"
-        )
-        let defaultStartDate = utcCalendar.date(
-            from: DateComponents(year: 2000, month: 1, day: 1)
-        ) ?? Date()
-        let startDate = utcCalendar.startOfDay(for: savedStartTimestamp > 0
-            ? Date(timeIntervalSince1970: savedStartTimestamp)
-            : defaultStartDate)
         let endDate = utcCalendar.startOfDay(for: Date())
+        var firstError: Error?
 
-        _ = try await MarketDataDividendCatalogueSyncService().synchroniseActiveStocks(
-            from: startDate,
-            through: endDate,
-            using: provider,
-            in: context
-        )
-        try await context.perform {
-            if context.hasChanges { try context.save() }
+        if hasLSEKey, let lseKey {
+            do {
+                let defaultFXStartDate = utcCalendar.date(
+                    from: DateComponents(year: 2009, month: 9, day: 25)
+                ) ?? endDate
+                let savedStartTimestamp = UserDefaults.standard.double(
+                    forKey: "Stockypoo.corporateActions.historyStartDate"
+                )
+                let configuredStartDate = savedStartTimestamp > 0
+                    ? Date(timeIntervalSince1970: savedStartTimestamp)
+                    : defaultFXStartDate
+                let fxStartDate = utcCalendar.startOfDay(
+                    for: max(defaultFXStartDate, configuredStartDate)
+                )
+                let provider = LondonStrategicEdgeProvider(apiKey: lseKey)
+
+                _ = try await MarketDataExchangeRateSyncService().synchronise(
+                    from: fxStartDate,
+                    through: endDate,
+                    using: provider,
+                    in: context
+                )
+                try await context.perform {
+                    if context.hasChanges { try context.save() }
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                print("Daily FX background sync failed", error)
+                firstError = error
+            }
         }
 
         try Task.checkCancellation()
 
-        _ = try await MarketDataStockSplitCatalogueSyncService().synchroniseActiveStocks(
-            from: startDate,
-            through: endDate,
-            using: provider,
-            in: context
-        )
-        try await context.perform {
-            if context.hasChanges { try context.save() }
+        if hasAlphaVantageKey, let alphaVantageKey {
+            do {
+                let provider = AlphaVantageProvider(apiKey: alphaVantageKey)
+                let savedStartTimestamp = UserDefaults.standard.double(
+                    forKey: "Stockypoo.corporateActions.historyStartDate"
+                )
+                let defaultStartDate = utcCalendar.date(
+                    from: DateComponents(year: 2000, month: 1, day: 1)
+                ) ?? endDate
+                let startDate = utcCalendar.startOfDay(for: savedStartTimestamp > 0
+                    ? Date(timeIntervalSince1970: savedStartTimestamp)
+                    : defaultStartDate)
+
+                _ = try await MarketDataDividendCatalogueSyncService().synchroniseActiveStocks(
+                    from: startDate,
+                    through: endDate,
+                    using: provider,
+                    in: context
+                )
+                try await context.perform {
+                    if context.hasChanges { try context.save() }
+                }
+
+                try Task.checkCancellation()
+
+                _ = try await MarketDataStockSplitCatalogueSyncService().synchroniseActiveStocks(
+                    from: startDate,
+                    through: endDate,
+                    using: provider,
+                    in: context
+                )
+                try await context.perform {
+                    if context.hasChanges { try context.save() }
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                print("Corporate actions background sync failed", error)
+                if firstError == nil { firstError = error }
+            }
         }
+
+        if let firstError { throw firstError }
     }
 }
