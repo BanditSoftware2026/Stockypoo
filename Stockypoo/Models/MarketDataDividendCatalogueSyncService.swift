@@ -144,7 +144,7 @@ struct MarketDataDividendCatalogueSyncService {
                 continue
             }
 
-            progress?(index + 1, stocks.count, snapshot.symbol)
+            progress?(results.filter { !$0.isDeferred }.count, stocks.count, snapshot.symbol)
         }
 
         return MarketDataDividendCatalogueSyncSummary(
