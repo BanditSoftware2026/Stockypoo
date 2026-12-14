@@ -98,11 +98,19 @@ struct MarketDataDividendSyncService {
         var downloadedEvents: [MarketDataDividendEvent] = []
         for range in providerRanges {
             try Task.checkCancellation()
-            downloadedEvents.append(contentsOf: try await provider.fetchDividendEvents(
-                for: setup.0,
-                from: range.start,
-                through: range.end
-            ))
+            let events: [MarketDataDividendEvent]
+            do {
+                try await ProviderRequestGate.shared.waitTurn(for: provider.identifier)
+                events = try await provider.fetchDividendEvents(
+                    for: setup.0,
+                    from: range.start,
+                    through: range.end
+                )
+            } catch let error as MarketDataProviderError {
+                await ProviderRequestGate.shared.record(error, for: provider.identifier)
+                throw error
+            }
+            downloadedEvents.append(contentsOf: events)
         }
 
         guard MarketDataSyncInFlightRegistry.isCurrent(token, for: key) else {

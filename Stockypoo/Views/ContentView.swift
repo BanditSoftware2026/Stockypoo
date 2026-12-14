@@ -357,6 +357,7 @@ private struct PortfolioRow: View {
     let portfolio: Portfolio
 
     @State private var portfolioValuationGBP: Decimal?
+    @State private var valuationMessage: String?
 
     private var currencyCode: String {
         portfolio.baseCurrencyCode ?? "GBP"
@@ -413,6 +414,12 @@ private struct PortfolioRow: View {
                     .font(.subheadline)
                     .monospacedDigit()
                 }
+            }
+
+            if let valuationMessage {
+                Text(valuationMessage)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
 
             HStack(spacing: 5) {
@@ -479,15 +486,32 @@ private struct PortfolioRow: View {
             )
 
             guard !valuation.hasIncompleteValuation else {
-                portfolioValuationGBP = nil
+                let missingPrices = valuation.missingPriceCount
+                let missingRates = valuation.missingExchangeRateCount
+                let skipped = valuation.skippedHoldingCount
+                var issues: [String] = []
+                if missingPrices > 0 {
+                    issues.append("\(missingPrices) missing price\(missingPrices == 1 ? "" : "s")")
+                }
+                if missingRates > 0 {
+                    issues.append("\(missingRates) missing exchange rate\(missingRates == 1 ? "" : "s")")
+                }
+                if skipped > 0 {
+                    issues.append("\(skipped) unvalued holding\(skipped == 1 ? "" : "s")")
+                }
+                valuationMessage = "Incomplete valuation: " + issues.joined(separator: ", ") +
+                    ". The last calculated value is retained where available."
                 return
             }
 
             let cashBalance = (portfolio.cashBalanceGBP ?? .zero).decimalValue
             portfolioValuationGBP = cashBalance + valuation.totalMarketValueGBP
+            valuationMessage = valuation.staleHoldingCount > 0
+                ? "Includes closing prices older than seven days for \(valuation.staleHoldingCount) holding\(valuation.staleHoldingCount == 1 ? "" : "s")."
+                : nil
         } catch {
             print("PortfolioRow refreshPortfolioValuation", error)
-            portfolioValuationGBP = nil
+            valuationMessage = "Unable to recalculate the valuation. The last calculated value is retained where available."
         }
     }
 }
