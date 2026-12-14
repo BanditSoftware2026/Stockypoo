@@ -163,6 +163,7 @@ struct MarketDataCatalogueSyncRunner {
 
         var results: [MarketDataCatalogueRunItem<Summary>] = []
         var processedCount = 0
+        var latestAttemptDate: Date?
 
         for snapshot in stocks {
             try Task.checkCancellation()
@@ -172,7 +173,11 @@ struct MarketDataCatalogueSyncRunner {
             stockContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
 
             let summary: Summary
-            let attemptDate = Date()
+            let now = Date()
+            let attemptDate = latestAttemptDate.map {
+                max(now, $0.addingTimeInterval(0.001))
+            } ?? now
+            latestAttemptDate = attemptDate
             do {
                 let stock = try await stockContext.perform {
                     try stockContext.existingObject(with: snapshot.objectID) as? Stock
