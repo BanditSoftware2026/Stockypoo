@@ -33,12 +33,12 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
 
     private let apiKey: String
     private let session: URLSession
-    private let rateLimiter: AlphaVantageRequestRateLimiter
+
+    private static let rateLimiter = AlphaVantageRequestRateLimiter()
 
     init(apiKey: String, session: URLSession = .shared) {
         self.apiKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         self.session = session
-        self.rateLimiter = AlphaVantageRequestRateLimiter()
     }
 
     func testConnection() async throws -> String {
@@ -165,7 +165,7 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
         // Alpha Vantage's free tier asks clients to keep requests at
         // least one second apart. The shared actor also protects against
         // overlapping requests made through this provider instance.
-        try await rateLimiter.waitForNextRequest()
+        try await Self.rateLimiter.waitForNextRequest()
 
         let (data, response) = try await session.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else {
