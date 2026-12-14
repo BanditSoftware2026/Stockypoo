@@ -195,6 +195,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider {
         request.setValue(apiKey, forHTTPHeaderField: "X-API-Key")
         request.setValue("application/json, text/csv", forHTTPHeaderField: "Accept")
 
+        try await ProviderRequestGate.shared.waitTurn(for: requestQuotaIdentifier)
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw LondonStrategicEdgeError.invalidResponse
@@ -202,10 +203,12 @@ struct LondonStrategicEdgeProvider: MarketDataProvider {
         guard (200..<300).contains(http.statusCode) else {
             if http.statusCode == 401 { throw LondonStrategicEdgeError.invalidAPIKey }
             if http.statusCode == 429 {
-                throw MarketDataProviderError.rateLimited(
+                let error = MarketDataProviderError.rateLimited(
                     message: LondonStrategicEdgeError.rateLimitExceeded.localizedDescription,
                     retryAfter: MarketDataProviderError.retryDate(from: http)
                 )
+                await ProviderRequestGate.shared.record(error, for: requestQuotaIdentifier)
+                throw error
             }
             throw LondonStrategicEdgeError.httpStatus(
                 http.statusCode,

@@ -100,14 +100,13 @@ struct MarketDataStockSplitSyncService {
             try Task.checkCancellation()
             let splits: [MarketDataStockSplitEvent]
             do {
-                try await ProviderRequestGate.shared.waitTurn(for: provider.identifier)
                 splits = try await provider.fetchStockSplits(
                     for: setup.0,
                     from: range.start,
                     through: range.end
                 )
             } catch let error as MarketDataProviderError {
-                await ProviderRequestGate.shared.record(error, for: provider.identifier)
+                await ProviderRequestGate.shared.record(error, for: provider.requestQuotaIdentifier, dailyQuotaResetDate: provider.dailyQuotaResetDate(after: Date()))
                 throw error
             }
             downloaded.append(contentsOf: splits)

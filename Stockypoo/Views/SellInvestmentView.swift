@@ -401,14 +401,13 @@ struct SellInvestmentView: View {
                         let provider = TwelveDataProvider(apiKey: apiKey)
                         let fetchedRate: Decimal
                         do {
-                            try await ProviderRequestGate.shared.waitTurn(for: provider.identifier)
                             fetchedRate = try await provider.fetchExchangeRate(
                                 from: baseCurrency,
                                 to: "GBP",
                                 on: date
                             )
                         } catch let error as MarketDataProviderError {
-                            await ProviderRequestGate.shared.record(error, for: provider.identifier)
+                            await ProviderRequestGate.shared.record(error, for: provider.requestQuotaIdentifier, dailyQuotaResetDate: provider.dailyQuotaResetDate(after: Date()))
                             throw error
                         }
                         _ = ExchangeRate(
