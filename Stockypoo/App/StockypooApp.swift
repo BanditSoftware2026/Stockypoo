@@ -87,11 +87,9 @@ private enum MarketDataBackgroundSync {
     }
 
     private static func synchronisePendingMarketData() async throws {
-        let lseKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge)
         let alphaVantageKey = try MarketDataCredentialStore.credential(for: .alphaVantage)
-        let hasLSEKey = !(lseKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let hasAlphaVantageKey = !(alphaVantageKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        guard hasLSEKey || hasAlphaVantageKey else { return }
+        guard hasAlphaVantageKey else { return }
 
         let context = PersistenceController.shared.container.newBackgroundContext()
         context.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
@@ -100,33 +98,6 @@ private enum MarketDataBackgroundSync {
         utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let endDate = utcCalendar.startOfDay(for: Date())
         var firstError: Error?
-
-        if hasLSEKey, let lseKey {
-            do {
-                let defaultFXStartDate = utcCalendar.date(
-                    from: DateComponents(year: 2009, month: 9, day: 25)
-                ) ?? endDate
-                let fxStartDate = utcCalendar.startOfDay(for: defaultFXStartDate)
-                let provider = LondonStrategicEdgeProvider(apiKey: lseKey)
-
-                _ = try await MarketDataExchangeRateSyncService().synchronise(
-                    from: fxStartDate,
-                    through: endDate,
-                    using: provider,
-                    in: context
-                )
-                try await context.perform {
-                    if context.hasChanges { try context.save() }
-                }
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                print("Daily FX background sync failed", error)
-                firstError = error
-            }
-        }
-
-        try Task.checkCancellation()
 
         if hasAlphaVantageKey, let alphaVantageKey {
             do {
