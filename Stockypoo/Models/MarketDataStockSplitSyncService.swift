@@ -100,7 +100,6 @@ struct MarketDataStockSplitSyncService {
             try Task.checkCancellation()
             let splits: [MarketDataStockSplitEvent]
             do {
-                try await ProviderRequestGate.shared.waitTurn(for: provider.requestQuotaIdentifier)
                 splits = try await provider.fetchStockSplits(
                     for: setup.0,
                     from: range.start,
