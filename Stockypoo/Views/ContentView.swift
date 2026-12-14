@@ -1177,10 +1177,14 @@ private struct PerformanceHistoryGeneratorView: View {
                     continue
                 }
 
-                let startDate = max(
-                    firstDay,
-                    calendar.startOfDay(for: portfolio.startDate ?? portfolio.createdAt ?? firstDay)
+                let portfolioStartDate = calendar.startOfDay(
+                    for: portfolio.startDate ?? portfolio.createdAt ?? firstDay
                 )
+                guard portfolioStartDate <= today else {
+                    skippedCount += 1
+                    continue
+                }
+                let startDate = max(firstDay, portfolioStartDate)
                 let daySpan = max(1, calendar.dateComponents([.day], from: startDate, to: today).day ?? 1)
                 let seed = Double((portfolio.id?.uuidString.unicodeScalars.map { Int($0.value) }.reduce(0, +) ?? 1) % 997) / 997.0
                 let targetReturn = -0.12 + seed * 0.42
@@ -1209,7 +1213,8 @@ private struct PerformanceHistoryGeneratorView: View {
                         : startValue * Decimal(factor)
 
                     let snapshot = PortfolioPerformanceSnapshot(context: context)
-                    snapshot.id = UUID()
+                    let snapshotID = UUID()
+                    snapshot.id = snapshotID
                     snapshot.portfolio = portfolio
                     snapshot.snapshotDate = date
                     snapshot.createdAt = date
@@ -1229,7 +1234,7 @@ private struct PerformanceHistoryGeneratorView: View {
                     snapshot.missingPriceCount = 0
                     snapshot.missingExchangeRateCount = 0
                     snapshot.isValuationComplete = true
-                    generatedIDs.append(snapshot.id!.uuidString)
+                    generatedIDs.append(snapshotID.uuidString)
                     createdCount += 1
                 }
             }
