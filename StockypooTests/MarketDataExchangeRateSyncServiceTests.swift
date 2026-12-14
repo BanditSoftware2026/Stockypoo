@@ -96,7 +96,10 @@ final class MarketDataExchangeRateSyncServiceTests: XCTestCase {
             )
             XCTFail("Expected an invalid date range error.")
         } catch let error as MarketDataSyncError {
-            XCTAssertEqual(error, .invalidDateRange)
+            if case .invalidDateRange = error {
+                return
+            }
+            XCTFail("Expected invalidDateRange, received \\(error)")
         }
     }
 
