@@ -1,8 +1,10 @@
 import Foundation
+import CryptoKit
 
 enum AlphaVantageError: LocalizedError {
     case invalidAPIKey
     case rateLimitExceeded(message: String)
+    case dailyRequestLimitReached
     case provider(message: String)
     case invalidResponse
     case invalidResponseDetails(String)
@@ -14,6 +16,8 @@ enum AlphaVantageError: LocalizedError {
             return "Alpha Vantage rejected the API key. Check the key and try again."
         case .rateLimitExceeded(let message):
             return message
+        case .dailyRequestLimitReached:
+            return "Stockypoo has used the 25 Alpha Vantage requests available for this API key today. Remaining corporate actions will resume after the daily allowance resets."
         case .provider(let message):
             return message
         case .invalidResponse:
@@ -165,7 +169,7 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
         // Leave a safety margin beyond Alpha Vantage's one-request-per-second
         // guidance. The shared actor also protects against overlapping calls
         // from separate provider instances using the same API key.
-        try await Self.rateLimiter.waitForNextRequest()
+        try await Self.rateLimiter.reserveRequest(apiKey: apiKey)
 
         let (data, response) = try await session.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else {
@@ -337,10 +341,37 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
 /// per-second burst limit.
 private actor AlphaVantageRequestRateLimiter {
     private let minimumInterval: TimeInterval = 2
+    private let dailyRequestLimit = 25
     private var nextRequestDate = Date.distantPast
+    private let defaults = UserDefaults.standard
 
-    func waitForNextRequest() async throws {
+    func reserveRequest(apiKey: String) async throws {
         let now = Date()
+        let keyDigest = SHA256.hash(data: Data(apiKey.utf8))
+            .map { String(format: "%02x", $0) }
+            .joined()
+        let prefix = "Stockypoo.AlphaVantage.dailyBudget.\(keyDigest)"
+        let dayKey = prefix + ".day"
+        let countKey = prefix + ".count"
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let today = calendar.startOfDay(for: now)
+        let storedDay = Date(timeIntervalSince1970: defaults.double(forKey: dayKey))
+        var requestCount = calendar.isDate(storedDay, inSameDayAs: today)
+            ? defaults.integer(forKey: countKey)
+            : 0
+
+        guard requestCount < dailyRequestLimit else {
+            throw AlphaVantageError.dailyRequestLimitReached
+        }
+
+        requestCount += 1
+        defaults.set(today.timeIntervalSince1970, forKey: dayKey)
+        defaults.set(requestCount, forKey: countKey)
+
+        // Reserve the daily allowance before waiting so concurrent requests
+        // cannot exceed the provider's quota.
         let scheduledDate = max(now, nextRequestDate)
         nextRequestDate = scheduledDate.addingTimeInterval(minimumInterval)
 
