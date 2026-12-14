@@ -416,6 +416,7 @@ struct PortfolioDetailView: View {
                         .padding(.vertical, 5)
                         .background(Color.secondary.opacity(0.12))
                         .clipShape(Capsule())
+                }
             }
 
             HStack(spacing: 6) {
