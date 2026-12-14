@@ -69,8 +69,9 @@ actor ProviderRequestGate {
             let now = Date()
             if let cooldown = defaults.object(forKey: key) as? Date,
                cooldown > now {
-                let message = defaults.string(forKey: messageKey(for: providerIdentifier))
+                let storedMessage = defaults.string(forKey: messageKey(for: providerIdentifier))
                     ?? "The \(providerIdentifier) data provider is temporarily unavailable."
+                let message = "\(storedMessage) Try again after \(cooldown.formatted(date: .abbreviated, time: .shortened))."
                 let retryError: MarketDataProviderError
                 let reason = CooldownReason(
                     rawValue: defaults.string(forKey: reasonKey(for: providerIdentifier)) ?? ""
@@ -241,14 +242,16 @@ struct MarketDataStockSplitEvent {
 ///
 /// Implementations are responsible for translating the supplier's response
 /// into Stockypoo's normalized types. All requested date ranges are inclusive.
-protocol MarketDataProvider {
+protocol MarketDataRequestQuotaProvider {
     /// Providers sharing one API-key quota should return the same identifier.
     var requestQuotaIdentifier: String { get }
 
     /// The next reset instant for a daily quota. Providers may override this
     /// when their allowance resets at a time other than midnight UTC.
     func dailyQuotaResetDate(after date: Date) -> Date
+}
 
+protocol MarketDataProvider: MarketDataRequestQuotaProvider {
     /// Stable identifier for the provider, stored with imported market data.
     var identifier: String { get }
 
@@ -272,10 +275,7 @@ protocol MarketDataProvider {
 
 }
 
-protocol MarketDataStockSplitProvider {
-    var requestQuotaIdentifier: String { get }
-    func dailyQuotaResetDate(after date: Date) -> Date
-
+protocol MarketDataStockSplitProvider: MarketDataRequestQuotaProvider {
     var identifier: String { get }
 
     func fetchStockSplits(
@@ -301,13 +301,3 @@ extension MarketDataProvider {
     }
 }
 
-extension MarketDataStockSplitProvider {
-    var requestQuotaIdentifier: String { identifier }
-
-    func dailyQuotaResetDate(after date: Date) -> Date {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: date)!
-        return calendar.startOfDay(for: tomorrow)
-    }
-}
