@@ -5,6 +5,49 @@ import CoreData
 
 final class RealisedGainLossServiceTests: XCTestCase {
 
+    func testBackdatedPurchaseReplaysLaterSalesAndUpdatesHoldingProjection() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        portfolio.startDate = utcDate(day: 1)
+        let stock = makeStock(in: context)
+
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 10, price: 10, fee: 0, day: 1
+        )
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .sell, quantity: 8, price: 15, fee: 0, day: 3
+        )
+
+        let result = try InvestmentPurchaseService(banditFeeRate: Decimal(string: "0.005")!).purchase(
+            stock: stock,
+            for: portfolio,
+            quantity: 5,
+            pricePerShare: 12,
+            exchangeRateToGBP: 1,
+            marketPriceAsOf: utcDate(day: 2),
+            executedAt: utcDate(day: 2),
+            in: context
+        )
+
+        XCTAssertEqual(result.transaction.executedAt, utcDate(day: 2))
+        XCTAssertEqual((result.holding.quantity ?? .zero).decimalValue, 7)
+        XCTAssertEqual(
+            (portfolio.cashBalanceGBP ?? .zero).decimalValue,
+            Decimal(string: "99939.7")!
+        )
+        XCTAssertEqual(result.banditFeeGBP, Decimal(string: "0.3")!)
+
+        let history = try RealisedGainLossService().calculate(
+            for: portfolio,
+            stock: stock,
+            in: context
+        )
+        XCTAssertEqual(history.endingQuantity, 7)
+    }
+
     func testAppliesStockSplitBeforeCalculatingSaleCostBasis() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
