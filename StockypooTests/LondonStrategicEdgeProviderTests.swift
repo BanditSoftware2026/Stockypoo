@@ -20,6 +20,38 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
         XCTAssertEqual(rows.last ?? [], ["ABC", "The \"Best\" Company"])
     }
 
+    func testForexCSVInvertsGBPUSDAndUsesSessionDateFromTime() {
+        let csv = "\"time\",\"open\",\"high\",\"low\",\"close\",\"volume\",\"trades\"\\n"
+            + "\"2026-12-13 22:00:00\",1.30,1.31,1.29,1.25,0,100\\n"
+        let points = LondonStrategicEdgeProvider.parseForexCSV(csv)
+
+        XCTAssertEqual(points.count, 1)
+        XCTAssertEqual(points.first?.baseCurrencyCode, "USD")
+        XCTAssertEqual(points.first?.quoteCurrencyCode, "GBP")
+        XCTAssertEqual(points.first?.rate, Decimal(string: "0.8"))
+        XCTAssertEqual(
+            points.first?.rateDate,
+            utcDate(year: 2026, month: 12, day: 14)
+        )
+    }
+
+    func testForexCSVUsesExplicitDateColumnWhenAvailable() {
+        let csv = "time,open,high,low,close,volume,trades,date\\n"
+            + "2026-12-13 22:00:00,1.30,1.31,1.29,1.25,0,100,2026-12-15\\n"
+        let points = LondonStrategicEdgeProvider.parseForexCSV(csv)
+
+        XCTAssertEqual(
+            points.first?.rateDate,
+            utcDate(year: 2026, month: 12, day: 15)
+        )
+    }
+
+    private func utcDate(year: Int, month: Int, day: Int) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar.date(from: DateComponents(year: year, month: month, day: day))!
+    }
+
     func testLondonInstrumentUsesPenceAndCanonicalExchange() {
         let instrument = LondonStrategicEdgeInstrument(
             symbol: "VOD",
