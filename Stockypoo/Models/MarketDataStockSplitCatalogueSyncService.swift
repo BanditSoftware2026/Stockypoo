@@ -117,8 +117,8 @@ struct MarketDataStockSplitCatalogueSyncService {
                     failureMessage: error.localizedDescription,
                     isDeferred: shouldPause
                 ))
-                progress?(results.filter { !$0.isDeferred }.count, stocks.count, snapshot.symbol)
                 if shouldPause { break }
+                progress?(results.filter { !$0.isDeferred }.count, stocks.count, snapshot.symbol)
                 continue
             }
             progress?(results.filter { !$0.isDeferred }.count, stocks.count, snapshot.symbol)
