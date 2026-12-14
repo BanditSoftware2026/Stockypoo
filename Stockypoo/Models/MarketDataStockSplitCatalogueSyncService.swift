@@ -126,7 +126,7 @@ struct MarketDataStockSplitCatalogueSyncService {
             return false
         }
         switch alphaVantageError {
-        case .rateLimitExceeded, .dailyRequestLimitReached:
+        case .rateLimitExceeded(_), .dailyRequestLimitReached:
             return true
         default:
             return false
