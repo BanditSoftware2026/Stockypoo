@@ -128,6 +128,12 @@ struct MarketDataDividendCatalogueSyncService {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
+                let nsError = error as NSError
+                if Task.isCancelled
+                    || (nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled) {
+                    throw CancellationError()
+                }
+
                 let shouldPause = Self.shouldPauseQueue(for: error)
                 results.append(
                     MarketDataDividendCatalogueSyncItemResult(
