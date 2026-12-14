@@ -53,6 +53,7 @@ struct MarketDataStockSplitCatalogueSyncService {
             let request: NSFetchRequest<Stock> = Stock.fetchRequest()
             request.predicate = NSPredicate(format: "%K == YES", #keyPath(Stock.isActive))
             let catalogueStocks = try context.fetch(request)
+            try context.obtainPermanentIDs(for: catalogueStocks)
             let snapshots = try catalogueStocks.compactMap { stock -> SplitStockSnapshot? in
                 guard let id = stock.id else { return nil }
                 let syncState = try context.marketDataSyncState(
