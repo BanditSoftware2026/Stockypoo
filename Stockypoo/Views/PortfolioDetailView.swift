@@ -1081,8 +1081,8 @@ struct PortfolioDetailView: View {
     }
 
     private func restorePortfolio() {
-        portfolio.restoreFromArchive()
         do {
+            try portfolio.restoreFromArchive(in: context)
             try context.save()
         } catch {
             context.rollback()
