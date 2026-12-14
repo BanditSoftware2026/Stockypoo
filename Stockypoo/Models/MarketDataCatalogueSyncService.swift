@@ -118,7 +118,6 @@ struct MarketDataCatalogueSyncRunner {
         providerIdentifier: String,
         dataType: String,
         in context: NSManagedObjectContext,
-        fetchedAt: Date = Date(),
         progress: ((Int, Int, String) -> Void)? = nil,
         sync: (Stock, NSManagedObjectContext) async throws -> Summary
     ) async throws -> MarketDataCatalogueRunSummary<Summary> {
