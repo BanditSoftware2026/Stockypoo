@@ -188,15 +188,15 @@ Market-data synchronisation is designed to:
 - Resume catalogue work fairly by prioritising instruments least recently attempted.
 - Pause a catalogue queue when a provider reports a rate limit or exhausted daily request allowance.
 - Persist progress as individual instruments are processed, so completed work is not needlessly repeated after interruption.
-- Run supported corporate-action catalogue synchronisation through iOS background processing when the operating system grants time.
+- Run daily foreign-exchange and supported corporate-action synchronisation through iOS background processing when the operating system grants time.
 
 Provider limits, such as maximum records per request and API credit limits, must be respected by each adapter. Background execution is best-effort: iOS controls when tasks run, and force-quitting the app prevents the system from relaunching it for background work.
 
 ### Dividends and foreign exchange
 
-Dividend events and exchange rates have their own normalized models and import paths. Their availability and completeness depend on the connected data provider.
+Dividend events and exchange rates have their own normalized models and import paths. London Strategic Edge supplies the daily GBP/USD Forex candles used for the USD-to-GBP history. Its GBP/USD daily bid close is inverted and stored using Stockypoo's convention of one unit of base currency (USD) equalling the recorded number of quote-currency units (GBP). The FX catalogue is backfilled from the provider's available history beginning in September 2009, saved in resumable date chunks, and refreshed with a seven-day correction lookback. Weekend and market-holiday valuations use the most recent stored rate within the existing seven-day lookup window.
 
-A provider may support daily prices while not yet supporting dividends or foreign exchange in Stockypoo. Unsupported capabilities should be reported honestly rather than silently treated as available.
+A provider may support daily prices while not supporting every other capability in Stockypoo. Unsupported capabilities should be reported honestly rather than silently treated as available.
 
 ---
 
@@ -228,9 +228,9 @@ For example, Twelve Data uses MIC exchange identifiers such as `XLON` and `XNAS`
 
 ### Current provider integration
 
-**London Strategic Edge** is integrated for the UK share catalogue and daily historical prices. It uses the provider's `uk_stocks` market, searches `/v3/pairs`, checks account access through `/v3/usage`, and downloads daily CSV history through `/v3/export`. Its London prices are quoted in pence and stored as `GBX`; the buy/sell workflow converts pence to pounds using the existing 0.01 factor.
+**London Strategic Edge** is integrated for the UK share catalogue, daily historical UK prices and daily Forex history. It uses the provider's `uk_stocks` market for UK instruments and `forex` market for currency pairs. UK prices are quoted in pence and stored as `GBX`; the buy/sell workflow converts pence to pounds using the existing 0.01 factor. Daily `GBP_USD` candles are inverted and stored as `USD` to `GBP` rates for portfolio valuation.
 
-**Twelve Data** remains available for the existing US-market and foreign-exchange workflows. **Alpha Vantage** is integrated separately for corporate-action history, including dividend and stock-split events. Corporate-action catalogue synchronisation is provider-neutral at the service layer, with provider-specific request and rate-limit handling kept inside each adapter.
+**Twelve Data** remains available for the existing US-market workflow and as the purchase/sale workflow's historical FX fallback when a rate is not already stored. **Alpha Vantage** is integrated separately for corporate-action history, including dividend and stock-split events. Corporate-action catalogue synchronisation is provider-neutral at the service layer, with provider-specific request and rate-limit handling kept inside each adapter.
 
 Dividend income reporting uses locally recorded `DividendRecord` payments. The availability and completeness of underlying dividend events still depend on the corporate-actions provider and its coverage. Provider support is capability-specific rather than assumed from the existence of an API key.
 
@@ -384,7 +384,7 @@ To build the project, you need:
 2. Xcode 14.2 with the iOS SDK and simulator runtimes required by the project.
 3. Access to this private GitHub repository.
 4. An Apple development signing identity if you want to install the app on a physical device.
-5. A Twelve Data account and API key if you want to test the current live market-data connection.
+5. A London Strategic Edge account and API key for UK prices and daily FX history; a Twelve Data account and API key for the current US-market workflow and purchase/sale FX fallback; and an Alpha Vantage key for dividend and split history.
 
 Do not put API keys into source files or project configuration.
 
@@ -408,7 +408,7 @@ Do not put API keys into source files or project configuration.
 
 6. Build and run.
 
-7. To test market-data connectivity, open the app's provider settings and enter your own Twelve Data API key.
+7. To test market-data connectivity, open Provider Settings and enter the API key for the provider capability you want to use. London Strategic Edge is required for daily FX history.
 
 The project uses a manually maintained Xcode project file. When adding a new Swift source file, make sure it is included in the appropriate Xcode group and the app target's Compile Sources build phase.
 
@@ -472,7 +472,7 @@ The roadmap is indicative and will evolve as the project develops.
 - Extend provider capability support for additional market-data sources.
 - Improve historical data handling for provider request limits and large date ranges.
 - Expand supported exchanges and countries.
-- Add or extend historical FX retrieval.
+- Improve FX sync status and data-quality reporting.
 - Make provider coverage and data freshness clear to users.
 
 ### Investment simulation
