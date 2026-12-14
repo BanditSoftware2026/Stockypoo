@@ -411,7 +411,7 @@ struct TwelveDataProvider: MarketDataProvider {
         }
 
         if httpResponse.statusCode == 429 {
-            throw TwelveDataError.rateLimitExceeded
+            throw MarketDataProviderError.rateLimited(message: TwelveDataError.rateLimitExceeded.localizedDescription)
         }
 
         guard (200...299).contains(httpResponse.statusCode) else {
@@ -431,7 +431,7 @@ struct TwelveDataProvider: MarketDataProvider {
                 let message = apiError.message ?? "The Twelve Data request was rejected."
                 if message.localizedCaseInsensitiveContains("limit") ||
                     message.localizedCaseInsensitiveContains("credits") {
-                    throw TwelveDataError.rateLimitExceeded
+                    throw MarketDataProviderError.rateLimited(message: TwelveDataError.rateLimitExceeded.localizedDescription)
                 }
             }
             throw TwelveDataError.provider(
