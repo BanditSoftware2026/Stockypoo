@@ -35,7 +35,7 @@ struct CorporateActionsSyncView: View {
         Form {
             Section {
                 DatePicker("History from", selection: $startDate, displayedComponents: .date)
-                Text("Stockypoo will synchronise events from this date through today. Previously covered date ranges are skipped, with a correction lookback for newer data.")
+                Text("Corporate-action events are synchronised from this date through today. FX history uses the full available archive beginning in September 2009.")
                     .font(.footnote)
                     .foregroundColor(.secondary)
             } header: {
@@ -216,8 +216,8 @@ struct CorporateActionsSyncView: View {
                 let earliestAvailableDate = utcCalendar.date(
                     from: DateComponents(year: 2009, month: 9, day: 25)
                 ) ?? Date()
-                let (requestedStart, end) = dateRange()
-                let start = max(earliestAvailableDate, requestedStart)
+                let (_, end) = dateRange()
+                let start = earliestAvailableDate
                 let provider = LondonStrategicEdgeProvider(apiKey: key)
                 let summary = try await MarketDataExchangeRateSyncService().synchronise(
                     from: start,
