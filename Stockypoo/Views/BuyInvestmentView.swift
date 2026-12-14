@@ -349,7 +349,6 @@ struct BuyInvestmentView: View {
                         let provider = TwelveDataProvider(apiKey: apiKey)
                         let fetchedRate: Decimal
                         do {
-                            try await ProviderRequestGate.shared.waitTurn(for: provider.requestQuotaIdentifier)
                             fetchedRate = try await provider.fetchExchangeRate(
                                 from: baseCurrency,
                                 to: "GBP",
