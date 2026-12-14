@@ -162,9 +162,9 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
         request.httpMethod = "GET"
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
-        // Alpha Vantage's free tier asks clients to keep requests at
-        // least one second apart. The shared actor also protects against
-        // overlapping requests made through this provider instance.
+        // Leave a safety margin beyond Alpha Vantage's one-request-per-second
+        // guidance. The shared actor also protects against overlapping calls
+        // from separate provider instances using the same API key.
         try await Self.rateLimiter.waitForNextRequest()
 
         let (data, response) = try await session.data(for: request)
@@ -332,15 +332,17 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
 }
 
 
-/// Serialises Alpha Vantage requests and enforces a minimum one-second
-/// interval between request start times.
+/// Serialises Alpha Vantage requests and enforces a minimum two-second
+/// interval between request start times to stay clear of the free-tier
+/// per-second burst limit.
 private actor AlphaVantageRequestRateLimiter {
+    private let minimumInterval: TimeInterval = 2
     private var nextRequestDate = Date.distantPast
 
     func waitForNextRequest() async throws {
         let now = Date()
         let scheduledDate = max(now, nextRequestDate)
-        nextRequestDate = scheduledDate.addingTimeInterval(1)
+        nextRequestDate = scheduledDate.addingTimeInterval(minimumInterval)
 
         let delay = scheduledDate.timeIntervalSince(now)
         guard delay > 0 else { return }
