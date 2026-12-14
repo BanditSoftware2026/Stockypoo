@@ -117,7 +117,6 @@ struct MarketDataSyncService {
         for range in ranges {
             let points: [MarketDataPricePoint]
             do {
-                try await ProviderRequestGate.shared.waitTurn(for: quotaIdentifier)
                 points = try await provider.fetchDailyPrices(
                     for: setup.0,
                     from: range.start,
