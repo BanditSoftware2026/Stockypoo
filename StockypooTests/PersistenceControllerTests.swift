@@ -104,7 +104,7 @@ final class PersistenceControllerTests: XCTestCase {
         XCTAssertFalse(next.isArchived)
     }
 
-    func testRestoringPortfolioDoesNotAutomaticallyMakeItActive() throws {
+    func testRestoringPortfolioMakesItActiveAndDeactivatesCurrentPortfolio() throws {
 
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
@@ -113,12 +113,12 @@ final class PersistenceControllerTests: XCTestCase {
         let current = Portfolio(context: context, name: "Current Portfolio")
 
         try archived.archive(in: context)
-        archived.restoreFromArchive()
+        try archived.restoreFromArchive(in: context)
         try persistence.save()
 
         XCTAssertFalse(archived.isArchived)
-        XCTAssertFalse(archived.isActive)
-        XCTAssertTrue(current.isActive)
+        XCTAssertTrue(archived.isActive)
+        XCTAssertFalse(current.isActive)
     }
 
     func testArchivedPortfolioCannotBeMadeActive() throws {
