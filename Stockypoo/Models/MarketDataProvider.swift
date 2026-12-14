@@ -276,6 +276,22 @@ protocol MarketDataProvider: MarketDataRequestQuotaProvider {
 
 }
 
+/// Supplies daily foreign-exchange rates using Stockypoo's base-to-quote convention.
+protocol MarketDataExchangeRateProvider: MarketDataRequestQuotaProvider {
+    func fetchDailyExchangeRates(
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataExchangeRatePoint]
+}
+
+/// A daily FX rate: one unit of base currency equals rate units of quote currency.
+struct MarketDataExchangeRatePoint {
+    let rateDate: Date
+    let baseCurrencyCode: String
+    let quoteCurrencyCode: String
+    let rate: Decimal
+}
+
 protocol MarketDataStockSplitProvider: MarketDataRequestQuotaProvider {
     func fetchStockSplits(
         for instrument: MarketDataInstrument,
