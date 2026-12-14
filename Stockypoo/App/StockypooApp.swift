@@ -7,8 +7,8 @@ struct StockypooApp: App {
     private let persistenceController = PersistenceController.shared
 
     init() {
-        CorporateActionsBackgroundSync.register()
-        CorporateActionsBackgroundSync.scheduleInitialRun()
+        MarketDataBackgroundSync.register()
+        MarketDataBackgroundSync.scheduleInitialRun()
     }
 
     var body: some Scene {
@@ -22,7 +22,7 @@ struct StockypooApp: App {
 
 /// Schedules resumable FX and corporate-action history work outside the foreground UI.
 /// Each FX chunk and each successful stock sync is saved as a durable checkpoint.
-private enum CorporateActionsBackgroundSync {
+private enum MarketDataBackgroundSync {
     static let identifier = "uk.banditsoftware.Stockypoo.corporate-actions"
 
     static func register() {
@@ -62,7 +62,7 @@ private enum CorporateActionsBackgroundSync {
         do {
             try BGTaskScheduler.shared.submit(request)
         } catch {
-            print("Corporate actions background scheduling failed", error)
+            print("Market data background scheduling failed", error)
         }
     }
 
