@@ -59,10 +59,25 @@ struct MarketDataDividendSyncService {
                 for: storedStock,
                 providerIdentifier: coverageIdentifier
             )
-            return (instrument, state?.coveredFromDate, state?.coveredThroughDate)
+            return (
+                instrument,
+                state?.coveredFromDate,
+                state?.coveredThroughDate,
+                state?.lastSyncedAt
+            )
         }
 
-        let ranges = MarketDataSyncCoveragePlanner.ranges(
+        let isCached = provider is MarketDataFullHistoryCorporateActionsProvider &&
+            MarketDataSyncCoveragePlanner.isFreshlyCovered(
+                requestedStartDate: requestedStartDate,
+                requestedEndDate: requestedEndDate,
+                coveredFromDate: setup.1,
+                coveredThroughDate: setup.2,
+                lastSyncedAt: setup.3,
+                asOf: fetchedAt
+            )
+
+        let ranges = isCached ? [] : MarketDataSyncCoveragePlanner.ranges(
             requestedStartDate: requestedStartDate,
             requestedEndDate: requestedEndDate,
             coveredFromDate: setup.1,
