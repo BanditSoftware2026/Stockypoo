@@ -227,20 +227,23 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRatePr
                 continue
             }
 
-            let rateDate: Date?
-            if let dateIndex, row.indices.contains(dateIndex) {
-                rateDate = Self.utcDateFormatter.date(from: row[dateIndex])
-            } else if let timeIndex, row.indices.contains(timeIndex),
-                      let timestamp = Self.forexTimestampFormatter.date(from: row[timeIndex]) {
+            let explicitDate = dateIndex.flatMap { index in
+                row.indices.contains(index)
+                    ? Self.utcDateFormatter.date(from: row[index])
+                    : nil
+            }
+            let timestampDate = timeIndex.flatMap { index -> Date? in
+                guard row.indices.contains(index),
+                      let timestamp = Self.forexTimestampFormatter.date(from: row[index]) else {
+                    return nil
+                }
                 var calendar = Calendar(identifier: .gregorian)
                 calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-                rateDate = calendar.date(byAdding: .day, value: 1, to: timestamp)
+                return calendar.date(byAdding: .day, value: 1, to: timestamp)
                     .map { calendar.startOfDay(for: $0) }
-            } else {
-                rateDate = nil
             }
 
-            guard let rateDate else { continue }
+            guard let rateDate = explicitDate ?? timestampDate else { continue }
             points.append(MarketDataExchangeRatePoint(
                 rateDate: Self.utcStartOfDay(for: rateDate),
                 baseCurrencyCode: "USD",
