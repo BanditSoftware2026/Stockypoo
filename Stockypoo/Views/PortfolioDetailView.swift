@@ -1193,7 +1193,7 @@ private struct HoldingDetailRow: View {
 
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
-                .foregroundColor(.tertiary)
+                .foregroundStyle(.tertiary)
         }
         .padding(.vertical, 12)
         .contentShape(Rectangle())
