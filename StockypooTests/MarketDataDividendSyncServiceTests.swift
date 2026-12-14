@@ -117,6 +117,53 @@ final class MarketDataDividendSyncServiceTests: XCTestCase {
         )
     }
 
+    func testFullHistoryCorporateActionCacheIsFreshFor24Hours() {
+        let start = utcDate(year: 2026, month: 1, day: 1)
+        let end = utcDate(year: 2026, month: 12, day: 10)
+        let syncedAt = utcDate(year: 2026, month: 12, day: 10).addingTimeInterval(12 * 60 * 60)
+        let asOf = syncedAt.addingTimeInterval(23 * 60 * 60)
+
+        XCTAssertTrue(MarketDataSyncCoveragePlanner.isFreshlyCovered(
+            requestedStartDate: start,
+            requestedEndDate: end,
+            coveredFromDate: start,
+            coveredThroughDate: end,
+            lastSyncedAt: syncedAt,
+            asOf: asOf
+        ))
+    }
+
+    func testFullHistoryCorporateActionCacheExpiresAfter24Hours() {
+        let start = utcDate(year: 2026, month: 1, day: 1)
+        let end = utcDate(year: 2026, month: 12, day: 10)
+        let syncedAt = utcDate(year: 2026, month: 12, day: 9)
+        let asOf = syncedAt.addingTimeInterval(24 * 60 * 60)
+
+        XCTAssertFalse(MarketDataSyncCoveragePlanner.isFreshlyCovered(
+            requestedStartDate: start,
+            requestedEndDate: end,
+            coveredFromDate: start,
+            coveredThroughDate: end,
+            lastSyncedAt: syncedAt,
+            asOf: asOf
+        ))
+    }
+
+    func testFullHistoryCorporateActionCacheDoesNotHideMissingHistory() {
+        let requestedStart = utcDate(year: 2025, month: 1, day: 1)
+        let end = utcDate(year: 2026, month: 12, day: 10)
+        let syncedAt = utcDate(year: 2026, month: 12, day: 10)
+
+        XCTAssertFalse(MarketDataSyncCoveragePlanner.isFreshlyCovered(
+            requestedStartDate: requestedStart,
+            requestedEndDate: end,
+            coveredFromDate: utcDate(year: 2026, month: 1, day: 1),
+            coveredThroughDate: end,
+            lastSyncedAt: syncedAt,
+            asOf: syncedAt.addingTimeInterval(60)
+        ))
+    }
+
     func testCoveragePlannerFillsRequestedRangeBeforeExistingCoverage() {
         let ranges = MarketDataSyncCoveragePlanner.ranges(
             requestedStartDate: utcDate(year: 2025, month: 1, day: 1),
