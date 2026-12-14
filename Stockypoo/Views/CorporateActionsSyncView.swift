@@ -195,7 +195,7 @@ struct CorporateActionsSyncView: View {
                 try await context.perform {
                     if context.hasChanges { try context.save() }
                 }
-                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.importedCount) events imported or refreshed; \(summary.deletedCount) removed."
+                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.pendingCount) queued for a later run, \(summary.importedCount) events imported or refreshed; \(summary.deletedCount) removed."
                 dividendProgress = "Finished"
                 if summary.failedCount > 0 {
                     dividendFailureDetails = summary.results.compactMap {
@@ -241,7 +241,7 @@ struct CorporateActionsSyncView: View {
                 try await context.perform {
                     if context.hasChanges { try context.save() }
                 }
-                splitResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.importedCount) split events imported or refreshed; \(summary.deletedCount) removed."
+                splitResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.pendingCount) queued for a later run, \(summary.importedCount) split events imported or refreshed; \(summary.deletedCount) removed."
                 splitProgress = "Finished"
                 if summary.failedCount > 0 {
                     splitFailureDetails = summary.results.compactMap {
