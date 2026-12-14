@@ -67,6 +67,7 @@ struct MarketDataDividendCatalogueSyncService {
                 #keyPath(Stock.isActive)
             )
             let catalogueStocks = try context.fetch(request)
+            try context.obtainPermanentIDs(for: catalogueStocks)
             let snapshots = try catalogueStocks.compactMap { stock -> DividendStockSnapshot? in
                 guard let id = stock.id else { return nil }
                 let syncState = try context.marketDataSyncState(
