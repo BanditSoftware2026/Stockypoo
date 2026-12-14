@@ -12,6 +12,21 @@ import CoreData
 
 final class PersistenceControllerTests: XCTestCase {
 
+    func testArchivingAndRestoringPortfolioOnlyChangesArchivedStatus() throws {
+
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = Portfolio(context: context, name: "Test Portfolio")
+
+        XCTAssertFalse(portfolio.isArchived)
+        portfolio.archive()
+        XCTAssertTrue(portfolio.isArchived)
+        portfolio.restoreFromArchive()
+        XCTAssertFalse(portfolio.isArchived)
+
+        try persistence.save()
+    }
+
     func testPortfolioCanBeCreatedSavedAndFetched() throws {
 
         let persistence = PersistenceController(inMemory: true)
@@ -51,92 +66,9 @@ final class PersistenceControllerTests: XCTestCase {
         XCTAssertEqual(fetched.startDate, expectedStartDate)
     }
 
-    func testMakingPortfolioActiveDeactivatesOtherPortfolios() throws {
 
-        let persistence = PersistenceController(inMemory: true)
-        let context = persistence.container.viewContext
 
-        let first = Portfolio(
-            context: context,
-            name: "First Portfolio"
-        )
 
-        let second = Portfolio(
-            context: context,
-            name: "Second Portfolio"
-        )
-
-        let third = Portfolio(
-            context: context,
-            name: "Third Portfolio"
-        )
-
-        try second.makeActive(in: context)
-        try persistence.save()
-
-        XCTAssertFalse(first.isActive)
-        XCTAssertTrue(second.isActive)
-        XCTAssertFalse(third.isActive)
-    }
-    func testArchivingActivePortfolioActivatesMostRecentlyCreatedAvailablePortfolio() throws {
-
-        let persistence = PersistenceController(inMemory: true)
-        let context = persistence.container.viewContext
-
-        let first = Portfolio(context: context, name: "First Portfolio")
-        first.createdAt = Calendar.current.date(from: DateComponents(year: 2026, month: 1, day: 1))
-
-        let active = Portfolio(context: context, name: "Active Portfolio")
-        active.createdAt = Calendar.current.date(from: DateComponents(year: 2026, month: 2, day: 1))
-
-        let next = Portfolio(context: context, name: "Next Portfolio")
-        next.createdAt = Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: 1))
-
-        try active.makeActive(in: context)
-        try active.archive(in: context)
-        try persistence.save()
-
-        XCTAssertTrue(active.isArchived)
-        XCTAssertFalse(active.isActive)
-        XCTAssertFalse(first.isActive)
-        XCTAssertFalse(first.isArchived)
-        XCTAssertTrue(next.isActive)
-        XCTAssertFalse(next.isArchived)
-    }
-
-    func testRestoringPortfolioMakesItActiveAndDeactivatesCurrentPortfolio() throws {
-
-        let persistence = PersistenceController(inMemory: true)
-        let context = persistence.container.viewContext
-
-        let archived = Portfolio(context: context, name: "Archived Portfolio")
-        let current = Portfolio(context: context, name: "Current Portfolio")
-
-        try archived.archive(in: context)
-        try archived.restoreFromArchive(in: context)
-        try persistence.save()
-
-        XCTAssertFalse(archived.isArchived)
-        XCTAssertTrue(archived.isActive)
-        XCTAssertFalse(current.isActive)
-    }
-
-    func testArchivedPortfolioCannotBeMadeActive() throws {
-
-        let persistence = PersistenceController(inMemory: true)
-        let context = persistence.container.viewContext
-
-        let archived = Portfolio(context: context, name: "Archived Portfolio")
-        let current = Portfolio(context: context, name: "Current Portfolio")
-
-        try archived.archive(in: context)
-        try archived.makeActive(in: context)
-        try persistence.save()
-
-        XCTAssertTrue(archived.isArchived)
-        XCTAssertFalse(archived.isActive)
-        XCTAssertTrue(current.isActive)
-    }
 
     func testStockCanBeCreatedSavedAndFetchedWithWatchlistState() throws {
 
