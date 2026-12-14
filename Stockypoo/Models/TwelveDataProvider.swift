@@ -434,7 +434,10 @@ struct TwelveDataProvider: MarketDataProvider {
                 let message = apiError.message ?? "The Twelve Data request was rejected."
                 if message.localizedCaseInsensitiveContains("limit") ||
                     message.localizedCaseInsensitiveContains("credits") {
-                    throw MarketDataProviderError.rateLimited(message: TwelveDataError.rateLimitExceeded.localizedDescription)
+                    throw MarketDataProviderError.rateLimited(
+                        message: TwelveDataError.rateLimitExceeded.localizedDescription,
+                        retryAfter: MarketDataProviderError.retryDate(from: httpResponse)
+                    )
                 }
             }
             throw TwelveDataError.provider(
