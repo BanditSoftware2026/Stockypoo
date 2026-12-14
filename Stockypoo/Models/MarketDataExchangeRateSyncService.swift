@@ -33,6 +33,9 @@ struct MarketDataExchangeRateSyncService {
 
         let startDate = Self.utcStartOfDay(for: requestedStartDate)
         let endDate = Self.utcStartOfDay(for: requestedEndDate)
+        let inFlightKey = "exchangeRates:\(provider.identifier):USD:GBP"
+        let token = try MarketDataSyncInFlightRegistry.acquire(key: inFlightKey)
+        defer { MarketDataSyncInFlightRegistry.release(token, for: inFlightKey) }
 
         let storedBounds = try await context.perform {
             let request = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
@@ -101,8 +104,10 @@ struct MarketDataExchangeRateSyncService {
                 from: chunkStart,
                 through: chunkEnd
             )
+            try Task.checkCancellation()
 
             let result = try await context.perform {
+                try MarketDataSyncInFlightRegistry.performIfCurrent(token, for: inFlightKey) {
                 let dayAfterChunk = Self.calendar.date(
                     byAdding: .day,
                     value: 1,
@@ -177,6 +182,7 @@ struct MarketDataExchangeRateSyncService {
                 }
 
                 return (inserted, updated, dates.min(), dates.max())
+                }
             }
 
             importedCount += result.0
