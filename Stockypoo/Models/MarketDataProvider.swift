@@ -43,6 +43,11 @@ enum MarketDataProviderError: LocalizedError {
 actor ProviderRequestGate {
     static let shared = ProviderRequestGate()
 
+    private enum CooldownReason: String {
+        case rateLimited
+        case dailyRequestLimitReached
+    }
+
     private let minimumInterval: TimeInterval
     private let defaults: UserDefaults
     private var nextRequestDate: [String: Date] = [:]
@@ -64,14 +69,23 @@ actor ProviderRequestGate {
             let now = Date()
             if let cooldown = defaults.object(forKey: key) as? Date,
                cooldown > now {
-                throw MarketDataProviderError.rateLimited(
-                    message: "The \(providerIdentifier) data provider is cooling down. Try again after \(cooldown.formatted(date: .omitted, time: .shortened)).",
-                    retryAfter: cooldown
-                )
+                let message = defaults.string(forKey: messageKey(for: providerIdentifier))
+                    ?? "The \(providerIdentifier) data provider is temporarily unavailable."
+                let retryError: MarketDataProviderError
+                switch CooldownReason(
+                    rawValue: defaults.string(forKey: reasonKey(for: providerIdentifier)) ?? ""
+                ) {
+                case .dailyRequestLimitReached:
+                    retryError = .dailyRequestLimitReached(message: message)
+                case .rateLimited, .none:
+                    retryError = .rateLimited(message: message, retryAfter: cooldown)
+                }
+                throw retryError
             }
 
             let scheduledDate = nextRequestDate[providerIdentifier] ?? now
             if scheduledDate <= now {
+                // No suspension occurs between checking and reserving this slot.
                 nextRequestDate[providerIdentifier] = now.addingTimeInterval(minimumInterval)
                 return
             }
@@ -83,25 +97,66 @@ actor ProviderRequestGate {
         }
     }
 
-    func record(_ error: MarketDataProviderError, for providerIdentifier: String) {
-        let until: Date
+    func record(
+        _ error: MarketDataProviderError,
+        for providerIdentifier: String,
+        dailyQuotaResetDate: Date? = nil
+    ) {
+        let now = Date()
+        let requestedUntil: Date
+        let reason: CooldownReason
+        let message: String
+
         switch error {
-        case .rateLimited(_, let retryAfter):
-            until = retryAfter ?? Date().addingTimeInterval(60)
-        case .dailyRequestLimitReached:
-            var calendar = Calendar(identifier: .gregorian)
-            calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-            let tomorrow = calendar.date(byAdding: .day, value: 1, to: Date())!
-            until = calendar.startOfDay(for: tomorrow)
+        case .rateLimited(let errorMessage, let retryAfter):
+            let proposed = retryAfter.flatMap { date in
+                date.timeIntervalSince1970.isFinite ? date : nil
+            } ?? now.addingTimeInterval(60)
+            requestedUntil = min(
+                max(proposed, now.addingTimeInterval(5)),
+                now.addingTimeInterval(24 * 60 * 60)
+            )
+            reason = .rateLimited
+            message = errorMessage
+
+        case .dailyRequestLimitReached(let errorMessage):
+            requestedUntil = dailyQuotaResetDate ?? Self.nextUTCMidnight(after: now)
+            reason = .dailyRequestLimitReached
+            message = errorMessage
         }
 
         let key = cooldownKey(for: providerIdentifier)
         let existing = defaults.object(forKey: key) as? Date ?? .distantPast
-        defaults.set(max(existing, until), forKey: key)
+        guard requestedUntil > existing else { return }
+
+        defaults.set(requestedUntil, forKey: key)
+        defaults.set(reason.rawValue, forKey: reasonKey(for: providerIdentifier))
+        defaults.set(message, forKey: messageKey(for: providerIdentifier))
+    }
+
+    func clearCooldown(for providerIdentifier: String) {
+        defaults.removeObject(forKey: cooldownKey(for: providerIdentifier))
+        defaults.removeObject(forKey: reasonKey(for: providerIdentifier))
+        defaults.removeObject(forKey: messageKey(for: providerIdentifier))
+    }
+
+    private static func nextUTCMidnight(after date: Date) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: date)!
+        return calendar.startOfDay(for: tomorrow)
     }
 
     private func cooldownKey(for providerIdentifier: String) -> String {
         "providerRequestGate.cooldown.\(providerIdentifier)"
+    }
+
+    private func reasonKey(for providerIdentifier: String) -> String {
+        "providerRequestGate.reason.\(providerIdentifier)"
+    }
+
+    private func messageKey(for providerIdentifier: String) -> String {
+        "providerRequestGate.message.\(providerIdentifier)"
     }
 }
 
@@ -183,6 +238,13 @@ struct MarketDataStockSplitEvent {
 /// Implementations are responsible for translating the supplier's response
 /// into Stockypoo's normalized types. All requested date ranges are inclusive.
 protocol MarketDataProvider {
+    /// Providers sharing one API-key quota should return the same identifier.
+    var requestQuotaIdentifier: String { get }
+
+    /// The next reset instant for a daily quota. Providers may override this
+    /// when their allowance resets at a time other than midnight UTC.
+    func dailyQuotaResetDate(after date: Date) -> Date
+
     /// Stable identifier for the provider, stored with imported market data.
     var identifier: String { get }
 
@@ -207,6 +269,9 @@ protocol MarketDataProvider {
 }
 
 protocol MarketDataStockSplitProvider {
+    var requestQuotaIdentifier: String { get }
+    func dailyQuotaResetDate(after date: Date) -> Date
+
     var identifier: String { get }
 
     func fetchStockSplits(
@@ -220,3 +285,25 @@ protocol MarketDataStockSplitProvider {
 /// and whose adapters apply the requested date filter locally. Such providers
 /// should be called once for a combined range, not once per uncovered segment.
 protocol MarketDataFullHistoryCorporateActionsProvider { }
+
+extension MarketDataProvider {
+    var requestQuotaIdentifier: String { identifier }
+
+    func dailyQuotaResetDate(after date: Date) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: date)!
+        return calendar.startOfDay(for: tomorrow)
+    }
+}
+
+extension MarketDataStockSplitProvider {
+    var requestQuotaIdentifier: String { identifier }
+
+    func dailyQuotaResetDate(after date: Date) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: date)!
+        return calendar.startOfDay(for: tomorrow)
+    }
+}
