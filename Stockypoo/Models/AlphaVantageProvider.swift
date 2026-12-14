@@ -33,10 +33,12 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
 
     private let apiKey: String
     private let session: URLSession
+    private let rateLimiter: AlphaVantageRequestRateLimiter
 
     init(apiKey: String, session: URLSession = .shared) {
         self.apiKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         self.session = session
+        self.rateLimiter = AlphaVantageRequestRateLimiter()
     }
 
     func testConnection() async throws -> String {
@@ -159,6 +161,11 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+
+        // Alpha Vantage's free tier asks clients to keep requests at
+        // least one second apart. The shared actor also protects against
+        // overlapping requests made through this provider instance.
+        try await rateLimiter.waitForNextRequest()
 
         let (data, response) = try await session.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else {
@@ -321,5 +328,23 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
             case information = "Information"
             case note = "Note"
         }
+    }
+}
+
+
+/// Serialises Alpha Vantage requests and enforces a minimum one-second
+/// interval between request start times.
+private actor AlphaVantageRequestRateLimiter {
+    private var nextRequestDate = Date.distantPast
+
+    func waitForNextRequest() async throws {
+        let now = Date()
+        let scheduledDate = max(now, nextRequestDate)
+        nextRequestDate = scheduledDate.addingTimeInterval(1)
+
+        let delay = scheduledDate.timeIntervalSince(now)
+        guard delay > 0 else { return }
+
+        try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
     }
 }
