@@ -7,6 +7,7 @@ struct MarketDataDividendCatalogueSyncItemResult {
     let companyName: String
     let syncSummary: MarketDataDividendSyncSummary?
     let failureMessage: String?
+    let isDeferred: Bool
 
     var succeeded: Bool {
         syncSummary != nil
@@ -19,7 +20,7 @@ struct MarketDataDividendCatalogueSyncSummary {
 
     var totalCount: Int { results.count + pendingCount }
     var succeededCount: Int { results.filter { $0.succeeded }.count }
-    var failedCount: Int { results.filter { !$0.succeeded }.count }
+    var failedCount: Int { results.filter { !$0.succeeded && !$0.isDeferred }.count }
     var importedCount: Int {
         results.reduce(0) {
             $0 + (($1.syncSummary?.imported.insertedCount ?? 0)
@@ -109,7 +110,8 @@ struct MarketDataDividendCatalogueSyncService {
                         symbol: snapshot.symbol,
                         companyName: snapshot.companyName,
                         syncSummary: summary,
-                        failureMessage: nil
+                        failureMessage: nil,
+                    isDeferred: false
                     )
                 )
                 try await context.perform {
@@ -125,7 +127,8 @@ struct MarketDataDividendCatalogueSyncService {
                         symbol: snapshot.symbol,
                         companyName: snapshot.companyName,
                         syncSummary: nil,
-                        failureMessage: error.localizedDescription
+                        failureMessage: error.localizedDescription,
+                        isDeferred: shouldPause
                     )
                 )
                 progress?(index + 1, stocks.count, snapshot.symbol)
@@ -138,7 +141,7 @@ struct MarketDataDividendCatalogueSyncService {
 
         return MarketDataDividendCatalogueSyncSummary(
             results: results,
-            pendingCount: max(0, stocks.count - results.count)
+            pendingCount: results.filter { $0.isDeferred }.count + max(0, stocks.count - results.count)
         )
     }
     private static func shouldPauseQueue(for error: Error) -> Bool {
