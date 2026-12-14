@@ -2,7 +2,7 @@ import Foundation
 
 enum AlphaVantageError: LocalizedError {
     case invalidAPIKey
-    case rateLimitExceeded
+    case rateLimitExceeded(message: String)
     case provider(message: String)
     case invalidResponse
     case invalidResponseDetails(String)
@@ -12,8 +12,8 @@ enum AlphaVantageError: LocalizedError {
         switch self {
         case .invalidAPIKey:
             return "Alpha Vantage rejected the API key. Check the key and try again."
-        case .rateLimitExceeded:
-            return "The Alpha Vantage request limit has been reached. Please try again later."
+        case .rateLimitExceeded(let message):
+            return message
         case .provider(let message):
             return message
         case .invalidResponse:
@@ -177,14 +177,18 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
                 throw AlphaVantageError.provider(message: message)
             }
             if let message = apiError.information, !message.isEmpty {
-                if message.localizedCaseInsensitiveContains("call frequency") ||
-                    message.localizedCaseInsensitiveContains("rate limit") {
-                    throw AlphaVantageError.rateLimitExceeded
+                if Self.isRateLimitMessage(message) {
+                    throw AlphaVantageError.rateLimitExceeded(message: message)
                 }
                 throw AlphaVantageError.provider(message: message)
             }
             if let message = apiError.note, !message.isEmpty {
-                throw AlphaVantageError.rateLimitExceeded
+                if Self.isRateLimitMessage(message) {
+                    throw AlphaVantageError.rateLimitExceeded(message: message)
+                }
+                // A Note is not automatically a rate-limit response. Preserve
+                // the provider's actual explanation for diagnostics.
+                throw AlphaVantageError.provider(message: message)
             }
         }
 
@@ -210,6 +214,15 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
         default:
             return baseSymbol
         }
+    }
+
+    private static func isRateLimitMessage(_ message: String) -> Bool {
+        let lowercased = message.lowercased()
+        return lowercased.contains("call frequency") ||
+            lowercased.contains("rate limit") ||
+            lowercased.contains("requests per minute") ||
+            lowercased.contains("requests per day") ||
+            lowercased.contains("standard api call frequency")
     }
 
     private static func responsePreview(_ data: Data) -> String {
