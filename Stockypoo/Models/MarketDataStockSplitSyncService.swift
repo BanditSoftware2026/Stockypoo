@@ -98,11 +98,19 @@ struct MarketDataStockSplitSyncService {
         var downloaded: [MarketDataStockSplitEvent] = []
         for range in providerRanges {
             try Task.checkCancellation()
-            downloaded.append(contentsOf: try await provider.fetchStockSplits(
-                for: setup.0,
-                from: range.start,
-                through: range.end
-            ))
+            let splits: [MarketDataStockSplitEvent]
+            do {
+                try await ProviderRequestGate.shared.waitTurn(for: provider.identifier)
+                splits = try await provider.fetchStockSplits(
+                    for: setup.0,
+                    from: range.start,
+                    through: range.end
+                )
+            } catch let error as MarketDataProviderError {
+                await ProviderRequestGate.shared.record(error, for: provider.identifier)
+                throw error
+            }
+            downloaded.append(contentsOf: splits)
         }
 
         guard MarketDataSyncInFlightRegistry.isCurrent(token, for: key) else {
