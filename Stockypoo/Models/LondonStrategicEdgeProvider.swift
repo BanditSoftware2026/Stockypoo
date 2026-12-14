@@ -201,7 +201,11 @@ struct LondonStrategicEdgeProvider: MarketDataProvider {
         }
         guard (200..<300).contains(http.statusCode) else {
             if http.statusCode == 401 { throw LondonStrategicEdgeError.invalidAPIKey }
-            if http.statusCode == 429 { throw LondonStrategicEdgeError.rateLimitExceeded }
+            if http.statusCode == 429 {
+                throw MarketDataProviderError.rateLimited(
+                    message: LondonStrategicEdgeError.rateLimitExceeded.localizedDescription
+                )
+            }
             throw LondonStrategicEdgeError.httpStatus(
                 http.statusCode,
                 String(data: data, encoding: .utf8) ?? "Request failed."
