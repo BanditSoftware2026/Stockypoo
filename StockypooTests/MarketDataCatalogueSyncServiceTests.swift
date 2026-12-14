@@ -59,6 +59,64 @@ final class MarketDataCatalogueSyncServiceTests: XCTestCase {
         XCTAssertTrue(summary.results.last?.succeeded == true)
     }
 
+    func testRateLimitPausesQueueAndRetryOrderUsesLastAttemptedDate() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let aapl = makeStock("AAPL", in: context)
+        let msft = makeStock("MSFT", in: context)
+        let vod = makeStock("VOD", in: context)
+
+        let provider = CatalogueStubProvider(rateLimitedSymbols: ["MSFT"])
+        let start = utcDate(year: 2026, month: 1, day: 1)
+        let end = utcDate(year: 2026, month: 12, day: 10)
+
+        let first = try await MarketDataCatalogueSyncService()
+            .synchroniseActiveStocks(
+                from: start,
+                through: end,
+                using: provider,
+                in: context
+            )
+
+        XCTAssertEqual(provider.requestedSymbols, ["AAPL", "MSFT"])
+        XCTAssertEqual(first.succeededCount, 1)
+        XCTAssertEqual(first.failedCount, 0)
+        XCTAssertEqual(first.pendingCount, 2)
+
+        provider.requestedSymbols.removeAll()
+        provider.rateLimitedSymbols = []
+
+        let second = try await MarketDataCatalogueSyncService()
+            .synchroniseActiveStocks(
+                from: start,
+                through: end,
+                using: provider,
+                in: context
+            )
+
+        XCTAssertEqual(second.succeededCount, 3)
+        XCTAssertEqual(provider.requestedSymbols, ["VOD", "MSFT"])
+
+        let aaplState = try XCTUnwrap(
+            context.marketDataSyncState(for: aapl, providerIdentifier: provider.identifier)
+        )
+        let msftState = try XCTUnwrap(
+            context.marketDataSyncState(for: msft, providerIdentifier: provider.identifier)
+        )
+        let vodState = try XCTUnwrap(
+            context.marketDataSyncState(for: vod, providerIdentifier: provider.identifier)
+        )
+
+        XCTAssertLessThan(
+            try XCTUnwrap(vodState.lastAttemptedAt),
+            try XCTUnwrap(aaplState.lastAttemptedAt)
+        )
+        XCTAssertLessThan(
+            try XCTUnwrap(aaplState.lastAttemptedAt),
+            try XCTUnwrap(msftState.lastAttemptedAt)
+        )
+    }
+
     func testEmptyCatalogueReturnsEmptySummary() async throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
@@ -104,9 +162,14 @@ private final class CatalogueStubProvider: MarketDataProvider {
     let identifier = "catalogue-test-provider"
     var requestedSymbols: [String] = []
     let failingSymbols: Set<String>
+    var rateLimitedSymbols: Set<String>
 
-    init(failingSymbols: Set<String> = []) {
+    init(
+        failingSymbols: Set<String> = [],
+        rateLimitedSymbols: Set<String> = []
+    ) {
         self.failingSymbols = failingSymbols
+        self.rateLimitedSymbols = rateLimitedSymbols
     }
 
     func fetchDailyPrices(
@@ -116,6 +179,9 @@ private final class CatalogueStubProvider: MarketDataProvider {
     ) async throws -> [MarketDataPricePoint] {
         requestedSymbols.append(instrument.symbol)
 
+        if rateLimitedSymbols.contains(instrument.symbol) {
+            throw MarketDataProviderError.rateLimited(message: "Test rate limit.")
+        }
         if failingSymbols.contains(instrument.symbol) {
             throw CatalogueProviderError.expectedFailure
         }
