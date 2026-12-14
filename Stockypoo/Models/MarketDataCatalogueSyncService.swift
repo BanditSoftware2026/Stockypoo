@@ -163,7 +163,7 @@ struct MarketDataCatalogueSyncRunner {
 
         var results: [MarketDataCatalogueRunItem<Summary>] = []
         var processedCount = 0
-        var latestAttemptDate: Date?
+        var latestAttemptDate = stocks.compactMap(\.lastAttemptedAt).max()
 
         for snapshot in stocks {
             try Task.checkCancellation()
