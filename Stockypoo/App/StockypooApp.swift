@@ -99,9 +99,15 @@ private enum CorporateActionsBackgroundSync {
 
         var utcCalendar = Calendar(identifier: .gregorian)
         utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let startDate = utcCalendar.date(
+        let savedStartTimestamp = UserDefaults.standard.double(
+            forKey: "Stockypoo.corporateActions.historyStartDate"
+        )
+        let defaultStartDate = utcCalendar.date(
             from: DateComponents(year: 2000, month: 1, day: 1)
         ) ?? Date()
+        let startDate = utcCalendar.startOfDay(for: savedStartTimestamp > 0
+            ? Date(timeIntervalSince1970: savedStartTimestamp)
+            : defaultStartDate)
         let endDate = utcCalendar.startOfDay(for: Date())
 
         _ = try await MarketDataDividendCatalogueSyncService().synchroniseActiveStocks(
