@@ -200,7 +200,7 @@ final class MarketDataSyncServiceTests: XCTestCase {
     }
 
     func testProviderRequestGatePreservesDailyLimitReasonAndCanClearCooldown() async throws {
-        let suiteName = "ProviderRequestGateDailyTests.\\(UUID().uuidString)"
+        let suiteName = "ProviderRequestGateDailyTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
@@ -232,7 +232,7 @@ final class MarketDataSyncServiceTests: XCTestCase {
     }
 
     func testProviderRequestGateClampsUnboundedAndExpiredRetryDates() async throws {
-        let suiteName = "ProviderRequestGateBoundsTests.\\(UUID().uuidString)"
+        let suiteName = "ProviderRequestGateBoundsTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
