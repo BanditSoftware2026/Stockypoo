@@ -50,8 +50,8 @@ struct MarketDataExchangeRateSyncService {
             ]
             let rates = try context.fetch(request)
             return (
-                rates.compactMap(\\.rateDate).min(),
-                rates.compactMap(\\.rateDate).max()
+                rates.compactMap(\.rateDate).min(),
+                rates.compactMap(\.rateDate).max()
             )
         }
 
