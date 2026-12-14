@@ -657,14 +657,14 @@ private enum PortfolioPerformancePeriod: String, CaseIterable, Identifiable {
 
 private enum PortfolioPerformanceMetric: String, CaseIterable, Identifiable {
     case value
-    case return
+    case returns
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .value: return "Value"
-        case .return: return "Return"
+        case .returns: return "Return"
         }
     }
 }
@@ -900,13 +900,25 @@ private struct PortfolioPerformanceView: View {
             .background(Color(.secondarySystemGroupedBackground))
             .clipShape(RoundedRectangle(cornerRadius: 14))
         } else {
-            EmptyPortfolioSection(
-                image: "chart.xyaxis.line",
-                title: "Not enough performance history",
-                message: selectedPeriod == .all
-                    ? "Complete daily valuations will appear here as Stockypoo records them."
-                    : "There is no complete valuation at or before the start of this period. Try a longer period or All."
-            )
+            VStack(spacing: 8) {
+                Image(systemName: "chart.xyaxis.line")
+                    .font(.title)
+                    .foregroundColor(.secondary)
+                Text("Not enough performance history")
+                    .font(.subheadline.weight(.semibold))
+                Text(
+                    selectedPeriod == .all
+                        ? "Complete daily valuations will appear here as Stockypoo records them."
+                        : "There is no complete valuation at or before the start of this period. Try a longer period or All."
+                )
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(22)
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
         }
     }
 
@@ -916,7 +928,7 @@ private struct PortfolioPerformanceView: View {
             Text(selectedMetric == .value ? "Portfolio value" : "Period return")
                 .font(.headline)
 
-            if let baselinePoint, !chartPoints.isEmpty {
+            if let baselinePoint, baselinePoint.valueGBP > .zero, !chartPoints.isEmpty {
                 Chart {
                     ForEach(chartPoints) { point in
                         let plottedValue: Double = selectedMetric == .value
@@ -939,7 +951,7 @@ private struct PortfolioPerformanceView: View {
                         .opacity(0.10)
                     }
 
-                    if selectedMetric == .return {
+                    if selectedMetric == .returns {
                         RuleMark(y: .value("Break even", 0))
                             .foregroundStyle(.secondary)
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
