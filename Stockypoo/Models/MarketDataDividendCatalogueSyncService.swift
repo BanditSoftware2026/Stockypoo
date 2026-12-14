@@ -139,8 +139,8 @@ struct MarketDataDividendCatalogueSyncService {
                         isDeferred: shouldPause
                     )
                 )
-                progress?(results.filter { !$0.isDeferred }.count, stocks.count, snapshot.symbol)
                 if shouldPause { break }
+                progress?(results.filter { !$0.isDeferred }.count, stocks.count, snapshot.symbol)
                 continue
             }
 
