@@ -152,13 +152,21 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
         } catch let error as AlphaVantageError {
             switch error {
             case .rateLimitExceeded:
-                throw MarketDataProviderError.rateLimited(
+                let providerError = MarketDataProviderError.rateLimited(
                     message: error.localizedDescription
                 )
+                await ProviderRequestGate.shared.record(providerError, for: requestQuotaIdentifier)
+                throw providerError
             case .dailyRequestLimitReached:
-                throw MarketDataProviderError.dailyRequestLimitReached(
+                let providerError = MarketDataProviderError.dailyRequestLimitReached(
                     message: error.localizedDescription
                 )
+                await ProviderRequestGate.shared.record(
+                    providerError,
+                    for: requestQuotaIdentifier,
+                    dailyQuotaResetDate: dailyQuotaResetDate(after: Date())
+                )
+                throw providerError
             default:
                 throw error
             }
@@ -191,7 +199,20 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
         // Leave a safety margin beyond Alpha Vantage's one-request-per-second
         // guidance. The shared actor also protects against overlapping calls
         // from separate provider instances using the same API key.
-        try await Self.rateLimiter.reserveRequest(apiKey: apiKey)
+        try await ProviderRequestGate.shared.waitTurn(for: requestQuotaIdentifier)
+        do {
+            try await Self.rateLimiter.reserveRequest(apiKey: apiKey)
+        } catch AlphaVantageError.dailyRequestLimitReached {
+            let providerError = MarketDataProviderError.dailyRequestLimitReached(
+                message: AlphaVantageError.dailyRequestLimitReached.localizedDescription
+            )
+            await ProviderRequestGate.shared.record(
+                providerError,
+                for: requestQuotaIdentifier,
+                dailyQuotaResetDate: dailyQuotaResetDate(after: Date())
+            )
+            throw providerError
+        }
 
         let (data, response) = try await session.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else {
@@ -211,6 +232,8 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
             }
             if let message = apiError.information, !message.isEmpty {
                 if Self.isRateLimitMessage(message) {
+                    let providerError = MarketDataProviderError.rateLimited(message: message)
+                    await ProviderRequestGate.shared.record(providerError, for: requestQuotaIdentifier)
                     throw AlphaVantageError.rateLimitExceeded(message: message)
                 }
                 throw AlphaVantageError.provider(message: message)
