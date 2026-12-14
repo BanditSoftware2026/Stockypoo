@@ -66,6 +66,7 @@ struct MarketDataSyncService {
 
         let stockObjectID = stock.objectID
         let providerIdentifier = provider.identifier
+        let quotaIdentifier = provider.requestQuotaIdentifier
         let syncKey = "prices:\(providerIdentifier):\(stock.objectID.uriRepresentation().absoluteString)"
         let syncToken = try MarketDataSyncInFlightRegistry.acquire(key: syncKey)
         defer { MarketDataSyncInFlightRegistry.release(syncToken, for: syncKey) }
@@ -116,14 +117,14 @@ struct MarketDataSyncService {
         for range in ranges {
             let points: [MarketDataPricePoint]
             do {
-                try await ProviderRequestGate.shared.waitTurn(for: providerIdentifier)
+                try await ProviderRequestGate.shared.waitTurn(for: quotaIdentifier)
                 points = try await provider.fetchDailyPrices(
                     for: setup.0,
                     from: range.start,
                     through: range.end
                 )
             } catch let error as MarketDataProviderError {
-                await ProviderRequestGate.shared.record(error, for: providerIdentifier)
+                await ProviderRequestGate.shared.record(error, for: quotaIdentifier, dailyQuotaResetDate: provider.dailyQuotaResetDate(after: Date()))
                 throw error
             }
             downloadedPoints.append(contentsOf: points)
