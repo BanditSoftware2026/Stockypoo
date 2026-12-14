@@ -57,9 +57,11 @@ struct ContentView: View {
                     }
                     .accessibilityHint("View the combined tax position across all portfolios")
                 }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    EditButton()
-                        .accessibilityLabel("Reorder portfolios")
+                if activePortfolios.count > 1 || archivedPortfolios.count > 1 {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        EditButton()
+                            .accessibilityLabel("Reorder portfolios")
+                    }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
