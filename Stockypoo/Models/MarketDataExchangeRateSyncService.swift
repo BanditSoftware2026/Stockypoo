@@ -152,18 +152,19 @@ struct MarketDataExchangeRateSyncService {
 
                 for point in points {
                     let rateDate = Self.utcStartOfDay(for: point.rateDate)
-                    if cleanedDates.insert(rateDate).inserted,
-                       let matches = grouped[rateDate] {
-                        for duplicate in matches.dropFirst() {
-                            context.delete(duplicate)
-                        }
-                    }
                     guard point.baseCurrencyCode.uppercased() == "USD",
                           point.quoteCurrencyCode.uppercased() == "GBP",
                           point.rate > .zero,
                           rateDate >= chunkStart,
                           rateDate <= chunkEnd else {
                         continue
+                    }
+
+                    if cleanedDates.insert(rateDate).inserted,
+                       let matches = grouped[rateDate] {
+                        for duplicate in matches.dropFirst() {
+                            context.delete(duplicate)
+                        }
                     }
 
                     let rate: ExchangeRate
