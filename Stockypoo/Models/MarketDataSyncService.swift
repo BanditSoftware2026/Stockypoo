@@ -290,7 +290,7 @@ enum MarketDataSyncCoveragePlanner {
         coveredThroughDate: Date?,
         lastSyncedAt: Date?,
         asOf: Date,
-        cacheDuration: TimeInterval = 24 * 60 * 60
+        cacheDuration: TimeInterval = 7 * 24 * 60 * 60
     ) -> Bool {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
