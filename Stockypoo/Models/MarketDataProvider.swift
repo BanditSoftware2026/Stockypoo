@@ -140,6 +140,7 @@ actor ProviderRequestGate {
     }
 
     func clearCooldown(for providerIdentifier: String) {
+        nextRequestDate.removeValue(forKey: providerIdentifier)
         defaults.removeObject(forKey: cooldownKey(for: providerIdentifier))
         defaults.removeObject(forKey: reasonKey(for: providerIdentifier))
         defaults.removeObject(forKey: messageKey(for: providerIdentifier))
