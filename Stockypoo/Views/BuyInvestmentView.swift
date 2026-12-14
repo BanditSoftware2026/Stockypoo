@@ -134,6 +134,14 @@ struct BuyInvestmentView: View {
             errorMessage = nil
             loadMarketPrice()
         }
+        .onChange(of: purchaseDate) { _ in
+            marketPrice = nil
+            marketPriceText = ""
+            marketPriceDate = nil
+            exchangeRateText = ""
+            errorMessage = nil
+            loadMarketPrice(forceRefresh: true)
+        }
         .confirmationDialog(
             "Confirm simulated purchase?",
             isPresented: $showingConfirmation,
@@ -193,7 +201,7 @@ struct BuyInvestmentView: View {
             DatePicker(
                 "Purchase date",
                 selection: $purchaseDate,
-                in: ...Date(),
+                in: (portfolio.startDate ?? .distantPast)...Date(),
                 displayedComponents: .date
             )
         } header: {
@@ -313,7 +321,7 @@ struct BuyInvestmentView: View {
 
         Task {
             do {
-                if forceRefresh || latestStoredPrice(for: stock) == nil {
+                if forceRefresh || latestStoredPrice(for: stock, onOrBefore: purchaseDate) == nil {
                     let provider: MarketDataProvider
                     if Int64(stock.providerInstrumentID ?? "") != nil {
                         guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
@@ -415,10 +423,15 @@ struct BuyInvestmentView: View {
         request.sortDescriptors = [
             NSSortDescriptor(key: "tradingDate", ascending: false)
         ]
+        let dayAfterSelection = Calendar.current.date(
+            byAdding: .day,
+            value: 1,
+            to: date
+        ) ?? date
         request.predicate = NSPredicate(
-            format: "stock == %@ AND tradingDate <= %@",
+            format: "stock == %@ AND tradingDate < %@",
             stock,
-            date as NSDate
+            dayAfterSelection as NSDate
         )
         return try? context.fetch(request).first
     }
