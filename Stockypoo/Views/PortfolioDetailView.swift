@@ -328,21 +328,6 @@ struct PortfolioDetailView: View {
                 }
             }
             ToolbarItem(placement: .navigationBarTrailing) {
-                if !portfolio.isArchived && !portfolio.isActive {
-                    Button("Make Active") {
-                        makeActive()
-                    }
-                } else if portfolio.isActive {
-                    Label("Active", systemImage: "checkmark.circle.fill")
-                        .font(.caption)
-                        .foregroundColor(.green)
-                } else {
-                    Label("Archived", systemImage: "archivebox")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-            }
-            ToolbarItem(placement: .navigationBarTrailing) {
                 Menu {
                     if portfolio.isArchived {
                         Button {
@@ -431,16 +416,6 @@ struct PortfolioDetailView: View {
                         .padding(.vertical, 5)
                         .background(Color.secondary.opacity(0.12))
                         .clipShape(Capsule())
-                } else if portfolio.isActive {
-                    Text("ACTIVE")
-                        .font(.caption2)
-                        .fontWeight(.bold)
-                        .foregroundColor(.green)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
-                        .background(Color.green.opacity(0.12))
-                        .clipShape(Capsule())
-                }
             }
 
             HStack(spacing: 6) {
@@ -1058,20 +1033,9 @@ struct PortfolioDetailView: View {
         .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 
-    private func makeActive() {
-        do {
-            try portfolio.makeActive(in: context)
-            try context.save()
-        } catch {
-            context.rollback()
-            errorMessage = error.localizedDescription
-            showingError = true
-        }
-    }
-
     private func archivePortfolio() {
         do {
-            try portfolio.archive(in: context)
+            portfolio.archive()
             try context.save()
         } catch {
             context.rollback()
@@ -1082,7 +1046,7 @@ struct PortfolioDetailView: View {
 
     private func restorePortfolio() {
         do {
-            try portfolio.restoreFromArchive(in: context)
+            portfolio.restoreFromArchive()
             try context.save()
         } catch {
             context.rollback()
