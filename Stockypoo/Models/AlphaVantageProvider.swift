@@ -232,6 +232,8 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
         return lowercased.contains("call frequency") ||
             lowercased.contains("rate limit") ||
             lowercased.contains("requests per minute") ||
+            lowercased.contains("request per second") ||
+            lowercased.contains("requests per second") ||
             lowercased.contains("requests per day") ||
             lowercased.contains("standard api call frequency")
     }
