@@ -260,6 +260,11 @@ struct ContentView: View {
                     .font(.headline)
             }
 
+            NavigationLink(destination: DividendIncomeView()) {
+                Label("Dividend income", systemImage: "sterlingsign.circle")
+                    .font(.headline)
+            }
+
             if !activePortfolios.isEmpty {
                 Section("Active portfolios") {
                     ForEach(activePortfolios, id: \.objectID) { portfolio in
@@ -1305,3 +1310,294 @@ private struct PerformanceHistoryGeneratorView: View {
     }
 }
 #endif
+
+
+private enum DividendIncomePeriod: String, CaseIterable, Identifiable {
+    case month = "1M"
+    case threeMonths = "3M"
+    case sixMonths = "6M"
+    case year = "1Y"
+    case threeYears = "3Y"
+    case fiveYears = "5Y"
+    case all = "All"
+
+    var id: String { rawValue }
+
+    func startDate(from date: Date, calendar: Calendar) -> Date? {
+        switch self {
+        case .month: return calendar.date(byAdding: .month, value: -1, to: date)
+        case .threeMonths: return calendar.date(byAdding: .month, value: -3, to: date)
+        case .sixMonths: return calendar.date(byAdding: .month, value: -6, to: date)
+        case .year: return calendar.date(byAdding: .year, value: -1, to: date)
+        case .threeYears: return calendar.date(byAdding: .year, value: -3, to: date)
+        case .fiveYears: return calendar.date(byAdding: .year, value: -5, to: date)
+        case .all: return nil
+        }
+    }
+}
+
+private struct DividendIncomeMonth: Identifiable {
+    let date: Date
+    let gross: Decimal
+    var id: Date { date }
+}
+
+private struct DividendIncomeView: View {
+    @FetchRequest(
+        sortDescriptors: [NSSortDescriptor(key: "paymentDate", ascending: false)]
+    )
+    private var dividendRecords: FetchedResults<DividendRecord>
+
+    @FetchRequest(
+        sortDescriptors: [NSSortDescriptor(key: "createdAt", ascending: true)]
+    )
+    private var portfolios: FetchedResults<Portfolio>
+
+    @State private var selectedPortfolioID = "all"
+    @State private var selectedPeriod: DividendIncomePeriod = .year
+    @State private var annualBasis = "Tax year"
+
+    private var calendar: Calendar {
+        var value = Calendar(identifier: .gregorian)
+        value.timeZone = TimeZone(identifier: "Europe/London") ?? .current
+        return value
+    }
+
+    private var selectedRecords: [DividendRecord] {
+        let start = selectedPeriod.startDate(from: Date(), calendar: calendar)
+        return dividendRecords.filter { record in
+            guard let paymentDate = record.paymentDate else { return false }
+            let matchesPortfolio = selectedPortfolioID == "all"
+                || record.portfolio?.id?.uuidString == selectedPortfolioID
+            return matchesPortfolio && (start == nil || paymentDate >= start!)
+        }
+    }
+
+    private var grossIncome: Decimal {
+        selectedRecords.reduce(.zero) {
+            $0 + (($1.grossAmountGBP ?? .zero).decimalValue)
+        }
+    }
+
+    private var withholdingTax: Decimal {
+        selectedRecords.reduce(.zero) {
+            $0 + (($1.withholdingTaxGBP ?? .zero).decimalValue)
+        }
+    }
+
+    private var estimatedTax: Decimal {
+        selectedRecords.reduce(.zero) {
+            $0 + (($1.estimatedDividendTaxGBP ?? .zero).decimalValue)
+        }
+    }
+
+    private var netIncome: Decimal {
+        selectedRecords.reduce(.zero) {
+            $0 + (($1.netAmountGBP ?? .zero).decimalValue)
+        }
+    }
+
+    private var monthlyIncome: [DividendIncomeMonth] {
+        let grouped = Dictionary(grouping: selectedRecords) { record in
+            calendar.dateInterval(of: .month, for: record.paymentDate ?? Date())?.start
+                ?? calendar.startOfDay(for: record.paymentDate ?? Date())
+        }
+        return grouped.keys.sorted().map { date in
+            let gross = grouped[date, default: []].reduce(Decimal.zero) {
+                $0 + (($1.grossAmountGBP ?? .zero).decimalValue)
+            }
+            return DividendIncomeMonth(date: date, gross: gross)
+        }
+    }
+
+    private var investmentBreakdown: [(symbol: String, gross: Decimal, count: Int)] {
+        let grouped = Dictionary(grouping: selectedRecords) {
+            $0.stock?.symbol ?? "Unknown"
+        }
+        return grouped.map { symbol, records in
+            (symbol, records.reduce(Decimal.zero) {
+                $0 + (($1.grossAmountGBP ?? .zero).decimalValue)
+            }, records.count)
+        }
+        .sorted { $0.gross > $1.gross }
+    }
+
+    private var annualBreakdown: [(label: String, gross: Decimal, net: Decimal)] {
+        let grouped = Dictionary(grouping: selectedRecords) { record -> String in
+            guard let date = record.paymentDate else { return "Unknown" }
+            if annualBasis == "Calendar year" {
+                return String(calendar.component(.year, from: date))
+            }
+            let year = calendar.component(.year, from: date)
+            let start = calendar.date(from: DateComponents(year: year, month: 4, day: 6))!
+            let startYear = date >= start ? year : year - 1
+            return String(format: "%d/%02d", startYear, (startYear + 1) % 100)
+        }
+        return grouped.map { label, records in
+            (
+                label,
+                records.reduce(Decimal.zero) { $0 + (($1.grossAmountGBP ?? .zero).decimalValue) },
+                records.reduce(Decimal.zero) { $0 + (($1.netAmountGBP ?? .zero).decimalValue) }
+            )
+        }
+        .sorted { $0.label > $1.label }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                Picker("Portfolio", selection: $selectedPortfolioID) {
+                    Text("All Portfolios").tag("all")
+                    ForEach(portfolios, id: \.objectID) { portfolio in
+                        Text(portfolio.name ?? "Untitled Portfolio")
+                            .tag(portfolio.id?.uuidString ?? "")
+                    }
+                }
+                Picker("Period", selection: $selectedPeriod) {
+                    ForEach(DividendIncomePeriod.allCases) { period in
+                        Text(period.rawValue).tag(period)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+
+            Section {
+                dividendMetric("Gross dividends", amount: grossIncome, prominent: true)
+                dividendMetric("Withholding tax", amount: withholdingTax)
+                dividendMetric("Estimated dividend tax", amount: estimatedTax)
+                dividendMetric("Net income received", amount: netIncome, prominent: true)
+            } header: {
+                Text("Income summary")
+            } footer: {
+                Text("Amounts are recorded in GBP. Net income is the amount credited to the portfolio after withholding and estimated dividend tax.")
+            }
+
+            Section {
+                if monthlyIncome.isEmpty {
+                    Text("No dividend payments in this period.")
+                        .foregroundColor(.secondary)
+                } else {
+                    Chart(monthlyIncome) { month in
+                        BarMark(
+                            x: .value("Month", month.date, unit: .month),
+                            y: .value("Gross dividends", NSDecimalNumber(decimal: month.gross).doubleValue)
+                        )
+                        .foregroundStyle(Color.green.gradient)
+                    }
+                    .frame(height: 220)
+                    .chartYAxis {
+                        AxisMarks(position: .leading)
+                    }
+                }
+            } header: {
+                Text("Monthly dividend income")
+            }
+
+            Section {
+                if investmentBreakdown.isEmpty {
+                    Text("No investment dividend income to show.")
+                        .foregroundColor(.secondary)
+                } else {
+                    ForEach(investmentBreakdown, id: \.symbol) { item in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(item.symbol).fontWeight(.semibold)
+                                Text("\(item.count) payment\(item.count == 1 ? "" : "s")")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Text(item.gross, format: .currency(code: "GBP"))
+                                .monospacedDigit()
+                        }
+                    }
+                }
+            } header: {
+                Text("Income by investment")
+            }
+
+            Section {
+                Picker("Year basis", selection: $annualBasis) {
+                    Text("UK tax year").tag("Tax year")
+                    Text("Calendar year").tag("Calendar year")
+                }
+                ForEach(annualBreakdown, id: \.label) { item in
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(item.label).fontWeight(.semibold)
+                        HStack {
+                            Text("Gross")
+                            Spacer()
+                            Text(item.gross, format: .currency(code: "GBP"))
+                        }
+                        HStack {
+                            Text("Net")
+                            Spacer()
+                            Text(item.net, format: .currency(code: "GBP"))
+                        }
+                        .foregroundColor(.secondary)
+                    }
+                    .font(.subheadline)
+                }
+            } header: {
+                Text("Annual breakdown")
+            }
+
+            Section {
+                if selectedRecords.isEmpty {
+                    Text("No dividend payments recorded.")
+                        .foregroundColor(.secondary)
+                } else {
+                    ForEach(selectedRecords, id: \.objectID) { record in
+                        dividendPaymentRow(record)
+                    }
+                }
+            } header: {
+                Text("Payment history")
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("Dividend Income")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func dividendMetric(
+        _ title: String,
+        amount: Decimal,
+        prominent: Bool = false
+    ) -> some View {
+        HStack {
+            Text(title)
+                .fontWeight(prominent ? .semibold : .regular)
+            Spacer()
+            Text(amount, format: .currency(code: "GBP"))
+                .fontWeight(prominent ? .semibold : .regular)
+                .monospacedDigit()
+        }
+        .font(prominent ? .body : .subheadline)
+    }
+
+    private func dividendPaymentRow(_ record: DividendRecord) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(record.stock?.symbol ?? "Dividend")
+                    .fontWeight(.semibold)
+                Spacer()
+                Text((record.netAmountGBP ?? .zero).decimalValue, format: .currency(code: "GBP"))
+                    .fontWeight(.semibold)
+                    .foregroundColor(.green)
+                    .monospacedDigit()
+            }
+            HStack {
+                Text((record.paymentDate ?? Date()).formatted(date: .abbreviated, time: .omitted))
+                Spacer()
+                Text("Gross \(((record.grossAmountGBP ?? .zero).decimalValue).formatted(.currency(code: "GBP")))")
+            }
+            .font(.caption)
+            .foregroundColor(.secondary)
+            Text("Withholding \(((record.withholdingTaxGBP ?? .zero).decimalValue).formatted(.currency(code: "GBP"))) · Estimated tax \(((record.estimatedDividendTaxGBP ?? .zero).decimalValue).formatted(.currency(code: "GBP")))")
+                .font(.caption2)
+                .foregroundColor(.secondary)
+        }
+        .padding(.vertical, 5)
+    }
+}
