@@ -7,6 +7,7 @@ enum LondonStrategicEdgeError: LocalizedError {
     case accessDenied(String)
     case rateLimitExceeded
     case noPriceData
+    case noExchangeRateData
     case unsupportedEndpoint(String)
     case httpStatus(Int, String)
 
@@ -18,6 +19,7 @@ enum LondonStrategicEdgeError: LocalizedError {
         case .accessDenied(let message): return message
         case .rateLimitExceeded: return "The London Strategic Edge API limit has been reached. Please try again later."
         case .noPriceData: return "London Strategic Edge returned no daily prices for this instrument and date range."
+        case .noExchangeRateData: return "London Strategic Edge returned no daily FX rates for this date range."
         case .unsupportedEndpoint(let endpoint): return "London Strategic Edge \(endpoint) data has not yet been integrated."
         case .httpStatus(let status, let message): return "London Strategic Edge returned HTTP \(status): \(message)"
         }
@@ -40,7 +42,7 @@ struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
 
 /// London Strategic Edge adapter for UK shares and daily candles.
 /// London prices are quoted in pence and are represented internally as GBX.
-struct LondonStrategicEdgeProvider: MarketDataProvider {
+struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRateProvider {
     let identifier = "london-strategic-edge"
 
     private let apiKey: String
@@ -164,6 +166,92 @@ struct LondonStrategicEdgeProvider: MarketDataProvider {
         return points.sorted { $0.tradingDate < $1.tradingDate }
     }
 
+    /// Downloads daily GBP/USD candles and stores their reciprocal as USD/GBP.
+    /// LSE publishes GBP_USD as USD per GBP; Stockypoo stores one USD in GBP.
+    func fetchDailyExchangeRates(
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataExchangeRatePoint] {
+        guard startDate <= endDate else { return [] }
+
+        let data = try await requestData(
+            path: "/v3/export",
+            queryItems: [
+                URLQueryItem(name: "market", value: "forex"),
+                URLQueryItem(name: "symbol", value: "GBP_USD"),
+                URLQueryItem(name: "timeframe", value: "1d"),
+                URLQueryItem(name: "from", value: Self.utcDateFormatter.string(from: startDate)),
+                URLQueryItem(name: "to", value: Self.utcDateFormatter.string(from: endDate)),
+                URLQueryItem(name: "format", value: "csv")
+            ]
+        )
+
+        guard let csv = String(data: data, encoding: .utf8) else {
+            throw LondonStrategicEdgeError.invalidResponse
+        }
+
+        let points = Self.parseForexCSV(csv).filter { point in
+            point.rateDate >= Self.utcStartOfDay(for: startDate)
+                && point.rateDate <= Self.utcStartOfDay(for: endDate)
+        }
+        guard !points.isEmpty else {
+            throw LondonStrategicEdgeError.noExchangeRateData
+        }
+        return points
+    }
+
+    /// LSE's daily Forex export timestamps each candle at the start of its
+    /// New York trading day (the UTC evening before the session date). When
+    /// the CSV has no explicit date column, the session date is the next UTC day.
+    static func parseForexCSV(_ text: String) -> [MarketDataExchangeRatePoint] {
+        let rows = Self.parseCSV(text)
+        guard let header = rows.first else { return [] }
+        let columns = Dictionary(uniqueKeysWithValues: header.enumerated().map {
+            ($0.element.trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "\"", with: "")
+                .lowercased(), $0.offset)
+        })
+
+        guard let closeIndex = columns["close"] else { return [] }
+        let dateIndex = columns["date"]
+        let timeIndex = columns["time"]
+        var points: [MarketDataExchangeRatePoint] = []
+
+        for row in rows.dropFirst() {
+            guard row.indices.contains(closeIndex),
+                  let gbpUSD = Decimal(
+                    string: row[closeIndex],
+                    locale: Locale(identifier: "en_US_POSIX")
+                  ),
+                  gbpUSD > .zero else {
+                continue
+            }
+
+            let rateDate: Date?
+            if let dateIndex, row.indices.contains(dateIndex) {
+                rateDate = Self.utcDateFormatter.date(from: row[dateIndex])
+            } else if let timeIndex, row.indices.contains(timeIndex),
+                      let timestamp = Self.forexTimestampFormatter.date(from: row[timeIndex]) {
+                var calendar = Calendar(identifier: .gregorian)
+                calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+                rateDate = calendar.date(byAdding: .day, value: 1, to: timestamp)
+                    .map { calendar.startOfDay(for: $0) }
+            } else {
+                rateDate = nil
+            }
+
+            guard let rateDate else { continue }
+            points.append(MarketDataExchangeRatePoint(
+                rateDate: Self.utcStartOfDay(for: rateDate),
+                baseCurrencyCode: "USD",
+                quoteCurrencyCode: "GBP",
+                rate: Decimal(1) / gbpUSD
+            ))
+        }
+
+        return points.sorted { $0.rateDate < $1.rateDate }
+    }
+
     func fetchDividendEvents(
         for instrument: MarketDataInstrument,
         from startDate: Date,
@@ -263,6 +351,21 @@ struct LondonStrategicEdgeProvider: MarketDataProvider {
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.timeZone = TimeZone(identifier: "Europe/London")
         formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    private static func utcStartOfDay(for date: Date) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar.startOfDay(for: date)
+    }
+
+    private static let forexTimestampFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
         return formatter
     }()
 
