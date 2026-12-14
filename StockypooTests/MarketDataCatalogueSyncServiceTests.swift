@@ -115,12 +115,12 @@ final class MarketDataCatalogueSyncServiceTests: XCTestCase {
         )
 
         XCTAssertLessThan(
-            try XCTUnwrap(aaplState.lastAttemptedAt),
-            try XCTUnwrap(msftState.lastAttemptedAt)
-        )
-        XCTAssertLessThan(
             try XCTUnwrap(msftState.lastAttemptedAt),
             try XCTUnwrap(vodState.lastAttemptedAt)
+        )
+        XCTAssertLessThan(
+            try XCTUnwrap(vodState.lastAttemptedAt),
+            try XCTUnwrap(aaplState.lastAttemptedAt)
         )
     }
 
