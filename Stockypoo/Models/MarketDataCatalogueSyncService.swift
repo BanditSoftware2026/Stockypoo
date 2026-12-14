@@ -1,142 +1,208 @@
 import Foundation
 import CoreData
 
-struct MarketDataCatalogueSyncItemResult {
+struct MarketDataCatalogueRunItem<Summary> {
     let stockID: UUID
     let symbol: String
     let companyName: String
-    let syncSummary: MarketDataSyncSummary?
+    let syncSummary: Summary?
     let failureMessage: String?
+    let isDeferred: Bool
 
-    var succeeded: Bool {
-        syncSummary != nil
-    }
+    var succeeded: Bool { syncSummary != nil }
 }
 
-struct MarketDataCatalogueSyncSummary {
-    let results: [MarketDataCatalogueSyncItemResult]
+struct MarketDataCatalogueRunSummary<Summary> {
+    let results: [MarketDataCatalogueRunItem<Summary>]
+    let pendingCount: Int
 
-    var totalCount: Int { results.count }
     var succeededCount: Int { results.filter { $0.succeeded }.count }
-    var failedCount: Int { results.filter { !$0.succeeded }.count }
-    var importedCount: Int {
-        results.reduce(0) { $0 + (($1.syncSummary?.imported.insertedCount ?? 0) + ($1.syncSummary?.imported.updatedCount ?? 0)) }
-    }
-    var updatedCount: Int {
-        results.reduce(0) { $0 + ($1.syncSummary?.imported.updatedCount ?? 0) }
+    var failedCount: Int {
+        results.filter { !$0.succeeded && !$0.isDeferred }.count
     }
 }
 
-/// Synchronises every active catalogue stock using the existing per-stock service.
+/// Shared sequential runner for price, dividend and split catalogue syncs.
 ///
-/// Requests are deliberately processed one stock at a time. This keeps provider
-/// usage predictable, avoids uncontrolled network concurrency and lets one
-/// instrument fail without preventing the remaining catalogue from syncing.
-/// The caller remains responsible for saving the managed object context.
-struct MarketDataCatalogueSyncService {
-    private let stockSyncService: MarketDataSyncService
-
-    init(stockSyncService: MarketDataSyncService = MarketDataSyncService()) {
-        self.stockSyncService = stockSyncService
-    }
-
-    func synchroniseActiveStocks(
+/// Pass a dedicated background context. Each stock is processed in a child
+/// context; successful changes and retry timestamps are checkpointed by saving
+/// the parent context after each stock.
+struct MarketDataCatalogueSyncRunner {
+    func synchronise<Summary>(
         from startDate: Date,
         through endDate: Date,
-        using provider: MarketDataProvider,
+        providerIdentifier: String,
+        dataType: String,
         in context: NSManagedObjectContext,
         fetchedAt: Date = Date(),
-        progress: ((Int, Int, String) -> Void)? = nil
-    ) async throws -> MarketDataCatalogueSyncSummary {
-
+        progress: ((Int, Int, String) -> Void)? = nil,
+        sync: (Stock, NSManagedObjectContext) async throws -> Summary
+    ) async throws -> MarketDataCatalogueRunSummary<Summary> {
         guard startDate <= endDate else {
             throw MarketDataSyncError.invalidDateRange
         }
 
+        let coverageIdentifier = providerIdentifier + ":" + dataType
         let stocks = try await context.perform {
-
             let request: NSFetchRequest<Stock> = Stock.fetchRequest()
+            request.predicate = NSPredicate(format: "%K == YES", #keyPath(Stock.isActive))
+            let catalogueStocks = try context.fetch(request)
+            try context.obtainPermanentIDs(for: catalogueStocks)
 
-            request.predicate = NSPredicate(
-                format: "%K == YES",
-                #keyPath(Stock.isActive)
-            )
-
-            request.sortDescriptors = [
-                NSSortDescriptor(
-                    keyPath: \Stock.symbol,
-                    ascending: true
-                )
-            ]
-
-            return try context.fetch(request).compactMap { stock -> StockSnapshot? in
+            let snapshots = try catalogueStocks.compactMap { stock -> CatalogueStockSnapshot? in
                 guard let id = stock.id else { return nil }
-
-                return StockSnapshot(
+                let state = try context.marketDataSyncState(
+                    for: stock,
+                    providerIdentifier: coverageIdentifier
+                )
+                return CatalogueStockSnapshot(
                     objectID: stock.objectID,
                     id: id,
                     symbol: stock.symbol ?? "",
-                    companyName: stock.companyName ?? stock.symbol ?? "Unknown stock"
+                    companyName: stock.companyName ?? stock.symbol ?? "Unknown stock",
+                    lastAttemptedAt: state?.lastAttemptedAt
                 )
+            }
+
+            return snapshots.sorted {
+                switch ($0.lastAttemptedAt, $1.lastAttemptedAt) {
+                case (nil, nil): return $0.symbol < $1.symbol
+                case (nil, _): return true
+                case (_, nil): return false
+                case let (left?, right?):
+                    return left == right ? $0.symbol < $1.symbol : left < right
+                }
             }
         }
 
-        var results: [MarketDataCatalogueSyncItemResult] = []
+        var results: [MarketDataCatalogueRunItem<Summary>] = []
+        var processedCount = 0
 
-        for (index, snapshot) in stocks.enumerated() {
+        for snapshot in stocks {
             try Task.checkCancellation()
 
-            do {
-                let stock = try await context.perform {
-                    try context.existingObject(with: snapshot.objectID) as? Stock
-                }
+            let stockContext = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+            stockContext.parent = context
+            stockContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
 
-                guard let stock = stock else {
+            let summary: Summary
+            do {
+                let stock = try await stockContext.perform {
+                    try stockContext.existingObject(with: snapshot.objectID) as? Stock
+                }
+                guard let stock else {
                     throw MarketDataSyncError.missingStockIdentity
                 }
-
-                let summary = try await stockSyncService.synchronise(
-                    stock: stock,
-                    from: startDate,
-                    through: endDate,
-                    using: provider,
-                    in: context,
-                    fetchedAt: fetchedAt
-                )
-
-                results.append(
-                    MarketDataCatalogueSyncItemResult(
-                        stockID: snapshot.id,
-                        symbol: snapshot.symbol,
-                        companyName: snapshot.companyName,
-                        syncSummary: summary,
-                        failureMessage: nil
-                    )
-                )
-            } catch is CancellationError {
-                throw CancellationError()
+                summary = try await sync(stock, stockContext)
             } catch {
-                results.append(
-                    MarketDataCatalogueSyncItemResult(
-                        stockID: snapshot.id,
-                        symbol: snapshot.symbol,
-                        companyName: snapshot.companyName,
-                        syncSummary: nil,
-                        failureMessage: error.localizedDescription
-                    )
+                await stockContext.perform { stockContext.rollback() }
+
+                let nsError = error as NSError
+                if error is CancellationError
+                    || Task.isCancelled
+                    || (nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled) {
+                    throw CancellationError()
+                }
+
+                let shouldPause = (error as? MarketDataProviderError)?.pausesCatalogueQueue == true
+                try await recordAttempt(
+                    for: snapshot,
+                    providerIdentifier: coverageIdentifier,
+                    at: fetchedAt,
+                    in: context
                 )
+
+                results.append(MarketDataCatalogueRunItem(
+                    stockID: snapshot.id,
+                    symbol: snapshot.symbol,
+                    companyName: snapshot.companyName,
+                    syncSummary: nil,
+                    failureMessage: error.localizedDescription,
+                    isDeferred: shouldPause
+                ))
+
+                if shouldPause { break }
+                processedCount += 1
+                progress?(processedCount, stocks.count, snapshot.symbol)
+                continue
             }
 
-            progress?(index + 1, stocks.count, snapshot.symbol)
+            try await stockContext.perform {
+                let stock = try stockContext.existingObject(with: snapshot.objectID) as? Stock
+                guard let stock else { throw MarketDataSyncError.missingStockIdentity }
+                let state = try stockContext.marketDataSyncState(
+                    for: stock,
+                    providerIdentifier: coverageIdentifier
+                )
+                if let state {
+                    state.lastAttemptedAt = fetchedAt
+                } else {
+                    let newState = MarketDataSyncState(context: stockContext)
+                    newState.id = UUID()
+                    newState.stock = stock
+                    newState.providerIdentifier = coverageIdentifier
+                    newState.lastAttemptedAt = fetchedAt
+                }
+                if stockContext.hasChanges { try stockContext.save() }
+            }
+
+            // The supplied context must be dedicated to this sync operation:
+            // saving it makes this stock's checkpoint durable immediately.
+            try await context.perform {
+                if context.hasChanges { try context.save() }
+            }
+
+            results.append(MarketDataCatalogueRunItem(
+                stockID: snapshot.id,
+                symbol: snapshot.symbol,
+                companyName: snapshot.companyName,
+                syncSummary: summary,
+                failureMessage: nil,
+                isDeferred: false
+            ))
+            processedCount += 1
+            progress?(processedCount, stocks.count, snapshot.symbol)
         }
 
-        return MarketDataCatalogueSyncSummary(results: results)
+        let deferredCount = results.filter { $0.isDeferred }.count
+        return MarketDataCatalogueRunSummary(
+            results: results,
+            pendingCount: deferredCount + max(0, stocks.count - results.count)
+        )
+    }
+
+    private func recordAttempt(
+        for snapshot: CatalogueStockSnapshot,
+        providerIdentifier: String,
+        at date: Date,
+        in context: NSManagedObjectContext
+    ) async throws {
+        try await context.perform {
+            guard let stock = try context.existingObject(with: snapshot.objectID) as? Stock else {
+                throw MarketDataSyncError.missingStockIdentity
+            }
+            let state = try context.marketDataSyncState(
+                for: stock,
+                providerIdentifier: providerIdentifier
+            )
+            if let state {
+                state.lastAttemptedAt = date
+            } else {
+                let newState = MarketDataSyncState(context: context)
+                newState.id = UUID()
+                newState.stock = stock
+                newState.providerIdentifier = providerIdentifier
+                newState.lastAttemptedAt = date
+            }
+            if context.hasChanges { try context.save() }
+        }
     }
 }
 
-private struct StockSnapshot {
+private struct CatalogueStockSnapshot {
     let objectID: NSManagedObjectID
     let id: UUID
     let symbol: String
     let companyName: String
+    let lastAttemptedAt: Date?
 }
