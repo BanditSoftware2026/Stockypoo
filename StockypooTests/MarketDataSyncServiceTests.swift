@@ -199,6 +199,80 @@ final class MarketDataSyncServiceTests: XCTestCase {
         }
     }
 
+    func testProviderRequestGatePreservesDailyLimitReasonAndCanClearCooldown() async throws {
+        let suiteName = "ProviderRequestGateDailyTests.\\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let gate = ProviderRequestGate(minimumInterval: 0, defaults: defaults)
+        let resetDate = Date().addingTimeInterval(3_600)
+
+        await gate.record(
+            .dailyRequestLimitReached(message: "Daily allowance exhausted."),
+            for: "test-provider",
+            dailyQuotaResetDate: resetDate
+        )
+        await gate.record(
+            .rateLimited(message: "Short throttle.", retryAfter: Date().addingTimeInterval(60)),
+            for: "test-provider"
+        )
+
+        do {
+            try await gate.waitTurn(for: "test-provider")
+            XCTFail("The active daily quota cooldown should reject the request.")
+        } catch let error as MarketDataProviderError {
+            guard case .dailyRequestLimitReached(let message) = error else {
+                return XCTFail("Expected the daily quota error to remain distinguishable.")
+            }
+            XCTAssertEqual(message, "Daily allowance exhausted.")
+        }
+
+        await gate.clearCooldown(for: "test-provider")
+        try await gate.waitTurn(for: "test-provider")
+    }
+
+    func testProviderRequestGateClampsUnboundedAndExpiredRetryDates() async throws {
+        let suiteName = "ProviderRequestGateBoundsTests.\\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let gate = ProviderRequestGate(minimumInterval: 0, defaults: defaults)
+        let now = Date()
+
+        await gate.record(
+            .rateLimited(
+                message: "Unbounded.",
+                retryAfter: Date().addingTimeInterval(10 * 24 * 60 * 60)
+            ),
+            for: "long-provider"
+        )
+        do {
+            try await gate.waitTurn(for: "long-provider")
+            XCTFail("The long cooldown should remain active.")
+        } catch let error as MarketDataProviderError {
+            guard case .rateLimited(_, let retryAfter) = error,
+                  let retryAfter else {
+                return XCTFail("Expected a bounded rate-limit error.")
+            }
+            XCTAssertLessThanOrEqual(retryAfter.timeIntervalSince(now), 24 * 60 * 60 + 2)
+        }
+
+        await gate.record(
+            .rateLimited(message: "Expired.", retryAfter: now.addingTimeInterval(-60)),
+            for: "expired-provider"
+        )
+        do {
+            try await gate.waitTurn(for: "expired-provider")
+            XCTFail("An expired Retry-After must receive the minimum cooldown.")
+        } catch let error as MarketDataProviderError {
+            guard case .rateLimited(_, let retryAfter) = error,
+                  let retryAfter else {
+                return XCTFail("Expected the minimum rate-limit cooldown.")
+            }
+            XCTAssertGreaterThanOrEqual(retryAfter.timeIntervalSince(now), 4)
+        }
+    }
+
     private func makeStock(in context: NSManagedObjectContext) -> Stock {
         Stock(
             context: context,
