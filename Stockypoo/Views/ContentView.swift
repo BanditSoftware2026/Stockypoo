@@ -123,17 +123,28 @@ struct ContentView: View {
     }
 
     private func recordDailySnapshots() {
-        do {
-            _ = try PortfolioPerformanceSnapshotService().recordSnapshots(
-                for: Array(portfolios),
-                asOf: Date(),
+        let currentPortfolios = Array(portfolios)
+        let snapshotDate = Date()
+
+        Task { @MainActor in
+            await ExchangeRatePreparationService().prepareRates(
+                for: currentPortfolios,
+                asOf: snapshotDate,
                 in: context
             )
-            if context.hasChanges {
-                try context.save()
+
+            do {
+                _ = try PortfolioPerformanceSnapshotService().recordSnapshots(
+                    for: currentPortfolios,
+                    asOf: snapshotDate,
+                    in: context
+                )
+                if context.hasChanges {
+                    try context.save()
+                }
+            } catch {
+                print("ContentView recordDailySnapshots", error)
             }
-        } catch {
-            print("ContentView recordDailySnapshots", error)
         }
     }
 
