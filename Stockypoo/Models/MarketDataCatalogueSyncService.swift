@@ -175,7 +175,7 @@ struct MarketDataCatalogueSyncRunner {
             let summary: Summary
             let now = Date()
             let attemptDate = latestAttemptDate.map {
-                max(now, $0.addingTimeInterval(0.001))
+                max(now, $0.addingTimeInterval(1.0))
             } ?? now
             latestAttemptDate = attemptDate
             do {
