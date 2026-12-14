@@ -857,10 +857,25 @@ struct PortfolioDetailView: View {
             } else {
                 VStack(spacing: 0) {
                     ForEach(holdings, id: \.objectID) { holding in
-                        HoldingDetailRow(
-                            holding: holding,
-                            currencyCode: currencyCode
-                        )
+                        NavigationLink {
+                            InvestmentDetailView(
+                                portfolio: portfolio,
+                                holding: holding,
+                                valuation: marketValuation?.holdings.first {
+                                    $0.holdingID == holding.id
+                                }
+                            )
+                            .environment(\.managedObjectContext, context)
+                        } label: {
+                            HoldingDetailRow(
+                                holding: holding,
+                                currencyCode: currencyCode,
+                                valuation: marketValuation?.holdings.first {
+                                    $0.holdingID == holding.id
+                                }
+                            )
+                        }
+                        .buttonStyle(.plain)
 
                         if holding.objectID != holdings.last?.objectID {
                             Divider()
@@ -1101,17 +1116,25 @@ private struct HoldingDetailRow: View {
 
     let holding: Holding
     let currencyCode: String
+    let valuation: HoldingMarketValuation?
 
     private var quantity: Decimal {
-        (holding.quantity ?? .zero).decimalValue
+        valuation?.quantity ?? (holding.quantity ?? .zero).decimalValue
     }
 
     private var costBasis: Decimal {
-        (holding.totalCostBasisGBP ?? .zero).decimalValue
+        valuation?.costBasisGBP ?? (holding.totalCostBasisGBP ?? .zero).decimalValue
     }
 
     private var averageCost: Decimal {
         (holding.averageCostPerShareGBP ?? .zero).decimalValue
+    }
+
+    private var gainLossPercentage: Decimal? {
+        guard costBasis > .zero, let gainLoss = valuation?.unrealisedGainLossGBP else {
+            return nil
+        }
+        return gainLoss / costBasis * 100
     }
 
     var body: some View {
@@ -1135,16 +1158,47 @@ private struct HoldingDetailRow: View {
                 Text("\(quantity.formatted(.number.precision(.fractionLength(0...4)))) shares · Avg. cost \(averageCost.formatted(.currency(code: currencyCode)))")
                     .font(.caption)
                     .foregroundColor(.secondary)
+
+                if let gainLoss = valuation?.unrealisedGainLossGBP {
+                    HStack(spacing: 4) {
+                        Text(gainLoss >= .zero ? "Gain" : "Loss")
+                        Text(gainLoss, format: .currency(code: "GBP"))
+                        if let gainLossPercentage {
+                            Text("· \(gainLossPercentage.formatted(.number.precision(.fractionLength(2))))%")
+                        }
+                    }
+                    .font(.caption)
+                    .fontWeight(.medium)
+                    .foregroundColor(gainLoss >= .zero ? .green : .red)
+                }
             }
 
             Spacer(minLength: 8)
 
-            Text(costBasis, format: .currency(code: currencyCode))
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(
+                    valuation?.marketValueGBP ?? costBasis,
+                    format: .currency(code: currencyCode)
+                )
                 .font(.subheadline)
                 .fontWeight(.semibold)
                 .monospacedDigit()
+
+                if valuation?.marketValueGBP == nil {
+                    Text("Cost basis")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundColor(.tertiary)
         }
         .padding(.vertical, 12)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Shows investment value history, performance, transactions and dividends.")
     }
 }
 
