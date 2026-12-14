@@ -79,12 +79,18 @@ struct MarketDataStockSplitCatalogueSyncService {
         }
 
         var results: [MarketDataStockSplitCatalogueSyncItemResult] = []
-        for (index, snapshot) in stocks.enumerated() {
+        for snapshot in stocks {
             try Task.checkCancellation()
+
+            let stockContext = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+            stockContext.parent = context
+            stockContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
+
             do {
-                let stock = try await context.perform {
-                    try context.existingObject(with: snapshot.objectID) as? Stock
+                let stock = try await stockContext.perform {
+                    try stockContext.existingObject(with: snapshot.objectID) as? Stock
                 }
+
                 guard let stock else {
                     throw MarketDataSyncError.missingStockIdentity
                 }
@@ -94,20 +100,35 @@ struct MarketDataStockSplitCatalogueSyncService {
                     from: startDate,
                     through: endDate,
                     using: provider,
-                    in: context,
+                    in: stockContext,
                     fetchedAt: fetchedAt
                 )
-                results.append(MarketDataStockSplitCatalogueSyncItemResult(
-                    stockID: snapshot.id,
-                    symbol: snapshot.symbol,
-                    companyName: snapshot.companyName,
-                    syncSummary: summary,
-                    failureMessage: nil,
-                    isDeferred: false
-                ))
-            } catch is CancellationError {
-                throw CancellationError()
+
+                try await stockContext.perform {
+                    if stockContext.hasChanges {
+                        try stockContext.save()
+                    }
+                }
+
+                results.append(
+                    MarketDataStockSplitCatalogueSyncItemResult(
+                        stockID: snapshot.id,
+                        symbol: snapshot.symbol,
+                        companyName: snapshot.companyName,
+                        syncSummary: summary,
+                        failureMessage: nil,
+                        isDeferred: false
+                    )
+                )
             } catch {
+                await stockContext.perform {
+                    stockContext.rollback()
+                }
+
+                if error is CancellationError {
+                    throw CancellationError()
+                }
+
                 let nsError = error as NSError
                 if Task.isCancelled
                     || (nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled) {
@@ -115,18 +136,21 @@ struct MarketDataStockSplitCatalogueSyncService {
                 }
 
                 let shouldPause = Self.shouldPauseQueue(for: error)
-                results.append(MarketDataStockSplitCatalogueSyncItemResult(
-                    stockID: snapshot.id,
-                    symbol: snapshot.symbol,
-                    companyName: snapshot.companyName,
-                    syncSummary: nil,
-                    failureMessage: error.localizedDescription,
-                    isDeferred: shouldPause
-                ))
+                results.append(
+                    MarketDataStockSplitCatalogueSyncItemResult(
+                        stockID: snapshot.id,
+                        symbol: snapshot.symbol,
+                        companyName: snapshot.companyName,
+                        syncSummary: nil,
+                        failureMessage: error.localizedDescription,
+                        isDeferred: shouldPause
+                    )
+                )
                 if shouldPause { break }
                 progress?(results.filter { !$0.isDeferred }.count, stocks.count, snapshot.symbol)
                 continue
             }
+
             progress?(results.filter { !$0.isDeferred }.count, stocks.count, snapshot.symbol)
         }
 
