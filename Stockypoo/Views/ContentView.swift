@@ -713,10 +713,26 @@ private struct PortfolioPerformanceView: View {
         let grouped = Dictionary(grouping: relevantSnapshots) {
             $0.snapshotDate ?? $0.createdAt ?? .distantPast
         }
+        let firstSnapshotDateByPortfolio = Dictionary(
+            grouping: relevantSnapshots.compactMap { snapshot -> (NSManagedObjectID, Date)? in
+                guard let portfolioID = snapshot.portfolio?.objectID,
+                      let date = snapshot.snapshotDate ?? snapshot.createdAt else {
+                    return nil
+                }
+                return (portfolioID, date)
+            },
+            by: { $0.0 }
+        ).mapValues { entries in
+            entries.map { $0.1 }.min() ?? .distantPast
+        }
 
         return grouped.keys.sorted().compactMap { date in
-            let eligiblePortfolios = selectedPortfolios.filter {
-                ($0.startDate ?? $0.createdAt ?? .distantPast) <= date
+            let eligiblePortfolios = selectedPortfolios.filter { portfolio in
+                // The first available snapshot defines the visible history start.
+                // This also permits deliberately backdated synthetic debug history.
+                let historyStart = firstSnapshotDateByPortfolio[portfolio.objectID]
+                    ?? (portfolio.startDate ?? portfolio.createdAt ?? .distantPast)
+                return historyStart <= date
             }
             guard !eligiblePortfolios.isEmpty else { return nil }
 
