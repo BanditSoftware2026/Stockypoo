@@ -243,6 +243,9 @@ struct MarketDataStockSplitEvent {
 /// Implementations are responsible for translating the supplier's response
 /// into Stockypoo's normalized types. All requested date ranges are inclusive.
 protocol MarketDataRequestQuotaProvider {
+    /// Stable identifier for the provider.
+    var identifier: String { get }
+
     /// Providers sharing one API-key quota should return the same identifier.
     var requestQuotaIdentifier: String { get }
 
@@ -252,9 +255,6 @@ protocol MarketDataRequestQuotaProvider {
 }
 
 protocol MarketDataProvider: MarketDataRequestQuotaProvider {
-    /// Stable identifier for the provider, stored with imported market data.
-    var identifier: String { get }
-
     /// Fetch daily prices for one instrument over an inclusive date range.
     func fetchDailyPrices(
         for instrument: MarketDataInstrument,
@@ -276,8 +276,6 @@ protocol MarketDataProvider: MarketDataRequestQuotaProvider {
 }
 
 protocol MarketDataStockSplitProvider: MarketDataRequestQuotaProvider {
-    var identifier: String { get }
-
     func fetchStockSplits(
         for instrument: MarketDataInstrument,
         from startDate: Date,
@@ -290,7 +288,7 @@ protocol MarketDataStockSplitProvider: MarketDataRequestQuotaProvider {
 /// should be called once for a combined range, not once per uncovered segment.
 protocol MarketDataFullHistoryCorporateActionsProvider { }
 
-extension MarketDataProvider {
+extension MarketDataRequestQuotaProvider {
     var requestQuotaIdentifier: String { identifier }
 
     func dailyQuotaResetDate(after date: Date) -> Date {
