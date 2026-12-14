@@ -1,7 +1,7 @@
 import Foundation
 
 enum MarketDataProviderError: LocalizedError {
-    case rateLimited(message: String)
+    case rateLimited(message: String, retryAfter: Date? = nil)
     case dailyRequestLimitReached(message: String)
 
     var pausesCatalogueQueue: Bool {
@@ -13,9 +13,95 @@ enum MarketDataProviderError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .rateLimited(let message), .dailyRequestLimitReached(let message):
+        case .rateLimited(let message, _), .dailyRequestLimitReached(let message):
             return message
         }
+    }
+
+    static func retryDate(from response: HTTPURLResponse, now: Date = Date()) -> Date? {
+        guard let value = response.value(forHTTPHeaderField: "Retry-After")?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.isEmpty else {
+            return nil
+        }
+
+        if let seconds = TimeInterval(value), seconds >= 0 {
+            return now.addingTimeInterval(seconds)
+        }
+
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "EEE',' dd MMM yyyy HH':'mm':'ss z"
+        return formatter.date(from: value)
+    }
+}
+
+/// Coordinates request starts and provider-wide cooldowns across every
+/// synchronisation service. Cooldowns survive app launches; short spacing
+/// prevents bursts when separate stocks refresh at the same time.
+actor ProviderRequestGate {
+    static let shared = ProviderRequestGate()
+
+    private let minimumInterval: TimeInterval
+    private let defaults: UserDefaults
+    private var nextRequestDate: [String: Date] = [:]
+
+    init(
+        minimumInterval: TimeInterval = 0.5,
+        defaults: UserDefaults = .standard
+    ) {
+        self.minimumInterval = max(0, minimumInterval)
+        self.defaults = defaults
+    }
+
+    func waitTurn(for providerIdentifier: String) async throws {
+        let key = cooldownKey(for: providerIdentifier)
+
+        while true {
+            try Task.checkCancellation()
+
+            let now = Date()
+            if let cooldown = defaults.object(forKey: key) as? Date,
+               cooldown > now {
+                throw MarketDataProviderError.rateLimited(
+                    message: "The \(providerIdentifier) data provider is cooling down. Try again after \(cooldown.formatted(date: .omitted, time: .shortened)).",
+                    retryAfter: cooldown
+                )
+            }
+
+            let scheduledDate = nextRequestDate[providerIdentifier] ?? now
+            if scheduledDate <= now {
+                nextRequestDate[providerIdentifier] = now.addingTimeInterval(minimumInterval)
+                return
+            }
+
+            let delay = scheduledDate.timeIntervalSince(now)
+            try await Task.sleep(
+                nanoseconds: UInt64(min(delay, 60) * 1_000_000_000)
+            )
+        }
+    }
+
+    func record(_ error: MarketDataProviderError, for providerIdentifier: String) {
+        let until: Date
+        switch error {
+        case .rateLimited(_, let retryAfter):
+            until = retryAfter ?? Date().addingTimeInterval(60)
+        case .dailyRequestLimitReached:
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+            let tomorrow = calendar.date(byAdding: .day, value: 1, to: Date())!
+            until = calendar.startOfDay(for: tomorrow)
+        }
+
+        let key = cooldownKey(for: providerIdentifier)
+        let existing = defaults.object(forKey: key) as? Date ?? .distantPast
+        defaults.set(max(existing, until), forKey: key)
+    }
+
+    private func cooldownKey(for providerIdentifier: String) -> String {
+        "providerRequestGate.cooldown.\(providerIdentifier)"
     }
 }
 
