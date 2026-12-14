@@ -1254,7 +1254,7 @@ private struct TransactionDetailRow: View {
     }
 }
 
-private struct EmptyPortfolioSection: View {
+struct EmptyPortfolioSection: View {
 
     let image: String
     let title: String
