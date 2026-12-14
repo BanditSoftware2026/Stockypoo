@@ -153,7 +153,7 @@ struct StockCatalogueView: View {
 }
 
 private struct StockCatalogueRow: View {
-    let stock: Stock
+    @ObservedObject var stock: Stock
 
     var body: some View {
         HStack(spacing: 12) {
