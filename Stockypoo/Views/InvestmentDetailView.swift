@@ -116,7 +116,7 @@ private struct InvestmentHistoryService {
                 guard
                     canUseOpeningBalance,
                     let openingDate,
-                    tradingDate >= openingDate
+                    tradingDate >= ExchangeRateLookupService.calendar.startOfDay(for: openingDate)
                 else {
                     continue
                 }
