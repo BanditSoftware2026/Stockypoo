@@ -364,11 +364,6 @@ private struct PortfolioRow: View {
                         .font(.caption2)
                         .fontWeight(.bold)
                         .foregroundColor(.secondary)
-                } else if portfolio.isActive {
-                    Text("ACTIVE")
-                        .font(.caption2)
-                        .fontWeight(.bold)
-                        .foregroundColor(.green)
                 }
             }
 
