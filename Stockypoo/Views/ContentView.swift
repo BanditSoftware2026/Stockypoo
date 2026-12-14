@@ -32,6 +32,7 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("Portfolios")
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button {
