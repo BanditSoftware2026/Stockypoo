@@ -69,6 +69,7 @@ struct MarketDataCatalogueSyncService {
         through endDate: Date,
         using provider: MarketDataProvider,
         in context: NSManagedObjectContext,
+        fetchedAt: Date = Date(),
         progress: ((Int, Int, String) -> Void)? = nil
     ) async throws -> MarketDataCatalogueSyncSummary {
         let run = try await runner.synchronise(
