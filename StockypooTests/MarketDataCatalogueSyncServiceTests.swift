@@ -82,6 +82,13 @@ final class MarketDataCatalogueSyncServiceTests: XCTestCase {
         XCTAssertEqual(first.succeededCount, 1)
         XCTAssertEqual(first.failedCount, 0)
         XCTAssertEqual(first.pendingCount, 2)
+        XCTAssertNil(
+            try context.marketDataSyncState(
+                for: msft,
+                providerIdentifier: provider.identifier
+            )?.lastAttemptedAt,
+            "A rate-limited stock must retain its retry position."
+        )
 
         provider.requestedSymbols.removeAll()
         provider.rateLimitedSymbols = []
@@ -95,7 +102,7 @@ final class MarketDataCatalogueSyncServiceTests: XCTestCase {
             )
 
         XCTAssertEqual(second.succeededCount, 3)
-        XCTAssertEqual(provider.requestedSymbols, ["VOD", "MSFT"])
+        XCTAssertEqual(provider.requestedSymbols, ["MSFT", "VOD"])
 
         let aaplState = try XCTUnwrap(
             context.marketDataSyncState(for: aapl, providerIdentifier: provider.identifier)
@@ -108,12 +115,12 @@ final class MarketDataCatalogueSyncServiceTests: XCTestCase {
         )
 
         XCTAssertLessThan(
-            try XCTUnwrap(vodState.lastAttemptedAt),
-            try XCTUnwrap(aaplState.lastAttemptedAt)
-        )
-        XCTAssertLessThan(
             try XCTUnwrap(aaplState.lastAttemptedAt),
             try XCTUnwrap(msftState.lastAttemptedAt)
+        )
+        XCTAssertLessThan(
+            try XCTUnwrap(msftState.lastAttemptedAt),
+            try XCTUnwrap(vodState.lastAttemptedAt)
         )
     }
 
