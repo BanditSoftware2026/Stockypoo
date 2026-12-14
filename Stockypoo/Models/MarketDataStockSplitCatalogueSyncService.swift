@@ -13,8 +13,9 @@ struct MarketDataStockSplitCatalogueSyncItemResult {
 
 struct MarketDataStockSplitCatalogueSyncSummary {
     let results: [MarketDataStockSplitCatalogueSyncItemResult]
+    let pendingCount: Int
 
-    var totalCount: Int { results.count }
+    var totalCount: Int { results.count + pendingCount }
     var succeededCount: Int { results.filter { $0.succeeded }.count }
     var failedCount: Int { results.filter { !$0.succeeded }.count }
     var importedCount: Int {
@@ -112,7 +113,10 @@ struct MarketDataStockSplitCatalogueSyncService {
             progress?(index + 1, stocks.count, snapshot.symbol)
         }
 
-        return MarketDataStockSplitCatalogueSyncSummary(results: results)
+        return MarketDataStockSplitCatalogueSyncSummary(
+            results: results,
+            pendingCount: max(0, stocks.count - results.count)
+        )
     }
     private static func shouldPauseQueue(for error: Error) -> Bool {
         guard let alphaVantageError = error as? AlphaVantageError else {
