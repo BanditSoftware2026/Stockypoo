@@ -1177,13 +1177,23 @@ private struct PerformanceHistoryGeneratorView: View {
             // Replace previous synthetic data so changing the period or portfolio
             // produces a clean, consistent test series. Genuine snapshots are untouched.
             let previousIDs = generatedSnapshotIDs.compactMap(UUID.init(uuidString:))
+            let targetPortfolioIDs = Set(targetPortfolios.map(\.objectID))
+            var retainedGeneratedIDs: [String] = []
             if !previousIDs.isEmpty {
                 let previousRequest = NSFetchRequest<PortfolioPerformanceSnapshot>(entityName: "PortfolioPerformanceSnapshot")
                 previousRequest.predicate = NSPredicate(format: "id IN %@", previousIDs)
-                try context.fetch(previousRequest).forEach(context.delete)
+                let previousSnapshots = try context.fetch(previousRequest)
+                for snapshot in previousSnapshots {
+                    if let portfolioID = snapshot.portfolio?.objectID,
+                       targetPortfolioIDs.contains(portfolioID) {
+                        context.delete(snapshot)
+                    } else if let id = snapshot.id {
+                        retainedGeneratedIDs.append(id.uuidString)
+                    }
+                }
             }
 
-            var generatedIDs: [String] = []
+            var generatedIDs = retainedGeneratedIDs
             var createdCount = 0
             var skippedCount = 0
 
