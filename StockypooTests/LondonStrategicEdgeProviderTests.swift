@@ -21,8 +21,8 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
     }
 
     func testForexCSVInvertsGBPUSDAndUsesSessionDateFromTime() {
-        let csv = "\"time\",\"open\",\"high\",\"low\",\"close\",\"volume\",\"trades\"\\n"
-            + "\"2026-12-13 22:00:00\",1.30,1.31,1.29,1.25,0,100\\n"
+        let csv = "\"time\",\"open\",\"high\",\"low\",\"close\",\"volume\",\"trades\"\n"
+            + "\"2026-12-13 22:00:00\",1.30,1.31,1.29,1.25,0,100\n"
         let points = LondonStrategicEdgeProvider.parseForexCSV(csv)
 
         XCTAssertEqual(points.count, 1)
@@ -36,8 +36,8 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
     }
 
     func testForexCSVUsesExplicitDateColumnWhenAvailable() {
-        let csv = "time,open,high,low,close,volume,trades,date\\n"
-            + "2026-12-13 22:00:00,1.30,1.31,1.29,1.25,0,100,2026-12-15\\n"
+        let csv = "time,open,high,low,close,volume,trades,date\n"
+            + "2026-12-13 22:00:00,1.30,1.31,1.29,1.25,0,100,2026-12-15\n"
         let points = LondonStrategicEdgeProvider.parseForexCSV(csv)
 
         XCTAssertEqual(
