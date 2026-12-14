@@ -411,7 +411,10 @@ struct TwelveDataProvider: MarketDataProvider {
         }
 
         if httpResponse.statusCode == 429 {
-            throw MarketDataProviderError.rateLimited(message: TwelveDataError.rateLimitExceeded.localizedDescription)
+            throw MarketDataProviderError.rateLimited(
+                message: TwelveDataError.rateLimitExceeded.localizedDescription,
+                retryAfter: MarketDataProviderError.retryDate(from: httpResponse)
+            )
         }
 
         guard (200...299).contains(httpResponse.statusCode) else {
