@@ -1,4 +1,5 @@
 import SwiftUI
+import Charts
 import CoreData
 
 struct ContentView: View {
