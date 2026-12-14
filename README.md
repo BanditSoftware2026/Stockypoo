@@ -60,7 +60,7 @@ The intended experience includes:
 - Viewing investment information and historical price charts.
 - Tracking holdings, portfolio cash and overall portfolio performance.
 - Simulating investment transactions.
-- Recording simulated dividends and dividend income.
+- Recording simulated dividends and exploring dividend income through monthly, annual and investment-level reporting.
 - Converting market values into a portfolio's base currency.
 - Estimating and recording simplified tax events and reserves.
 - Tracking the central Bandit Bank's fee income.
