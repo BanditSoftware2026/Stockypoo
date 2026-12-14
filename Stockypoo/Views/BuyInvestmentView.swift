@@ -201,7 +201,7 @@ struct BuyInvestmentView: View {
             DatePicker(
                 "Purchase date",
                 selection: $purchaseDate,
-                in: (portfolio.startDate ?? .distantPast)...Date(),
+                in: Calendar.current.startOfDay(for: portfolio.startDate ?? .distantPast)...Calendar.current.startOfDay(for: Date()),
                 displayedComponents: .date
             )
         } header: {
