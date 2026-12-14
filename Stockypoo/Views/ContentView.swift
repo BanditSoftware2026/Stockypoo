@@ -592,7 +592,6 @@ private struct NewPortfolioView: View {
         )
 
         do {
-            try portfolio.makeActive(in: context)
             try context.save()
             dismiss()
         } catch {
