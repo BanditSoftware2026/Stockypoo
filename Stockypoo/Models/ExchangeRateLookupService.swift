@@ -154,3 +154,195 @@ struct ExchangeRateLookupService {
         }
     }
 }
+
+
+/// Fetches only the FX rates needed by the supplied portfolios and stores
+/// them locally before the synchronous valuation service runs.
+struct ExchangeRatePreparationService {
+
+    private struct RequiredRate: Hashable {
+        let currencyCode: String
+    }
+
+    func prepareRates(
+        for portfolios: [Portfolio],
+        asOf date: Date,
+        in context: NSManagedObjectContext
+    ) async {
+        guard !portfolios.isEmpty else { return }
+
+        let requiredRates: [RequiredRate]
+        do {
+            requiredRates = try await context.perform {
+                var currencies = Set<String>()
+
+                for portfolio in portfolios {
+                    let holdingsRequest = NSFetchRequest<Holding>(entityName: "Holding")
+                    holdingsRequest.predicate = NSPredicate(
+                        format: "portfolio == %@ AND quantity > 0",
+                        portfolio
+                    )
+
+                    for holding in try context.fetch(holdingsRequest) {
+                        guard let stock = holding.stock else { continue }
+
+                        let priceRequest = NSFetchRequest<DailyPriceBar>(
+                            entityName: "DailyPriceBar"
+                        )
+                        priceRequest.predicate = NSPredicate(
+                            format: "stock == %@ AND tradingDate < %@ AND closePrice > 0",
+                            stock,
+                            UTCDateBoundary.endExclusive(for: date) as NSDate
+                        )
+                        priceRequest.sortDescriptors = [
+                            NSSortDescriptor(key: "tradingDate", ascending: false)
+                        ]
+                        priceRequest.fetchLimit = 1
+
+                        guard let priceBar = try context.fetch(priceRequest).first else {
+                            continue
+                        }
+
+                        let rawCurrency = priceBar.currencyCode
+                            ?? stock.currencyCode
+                            ?? "GBP"
+                        let currency = MarketDataCurrencyCode.isPence(rawCurrency)
+                            ? "GBP"
+                            : MarketDataCurrencyCode.normalized(rawCurrency)
+
+                        if currency != "GBP" {
+                            currencies.insert(currency)
+                        }
+                    }
+                }
+
+                return currencies.sorted().map { RequiredRate(currencyCode: $0) }
+            }
+        } catch {
+            print("ExchangeRatePreparationService find required rates", error)
+            return
+        }
+
+        for requiredRate in requiredRates {
+            let currency = requiredRate.currencyCode
+
+            do {
+                let alreadyStored = try await context.perform {
+                    do {
+                        _ = try ExchangeRateLookupService().rate(
+                            from: currency,
+                            to: "GBP",
+                            on: date,
+                            in: context
+                        )
+                        return true
+                    } catch is ExchangeRateLookupError {
+                        return false
+                    }
+                }
+                guard !alreadyStored else { continue }
+
+                let fetched = try await fetchRate(
+                    from: currency,
+                    on: date
+                )
+
+                try await context.perform {
+                    let rateDay = ExchangeRateLookupService.calendar.startOfDay(
+                        for: fetched.rateDate
+                    )
+                    let nextDay = ExchangeRateLookupService.calendar.date(
+                        byAdding: .day,
+                        value: 1,
+                        to: rateDay
+                    ) ?? rateDay
+
+                    let request = NSFetchRequest<ExchangeRate>(
+                        entityName: "ExchangeRate"
+                    )
+                    request.predicate = NSPredicate(
+                        format: "baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@ AND rateDate >= %@ AND rateDate < %@",
+                        currency,
+                        "GBP",
+                        rateDay as NSDate,
+                        nextDay as NSDate
+                    )
+                    request.fetchLimit = 1
+
+                    let storedRate = try context.fetch(request).first
+                        ?? ExchangeRate(
+                            context: context,
+                            rateDate: rateDay,
+                            baseCurrencyCode: currency,
+                            quoteCurrencyCode: "GBP",
+                            rate: fetched.rate,
+                            sourceIdentifier: fetched.sourceIdentifier,
+                            fetchedAt: Date()
+                        )
+
+                    storedRate.rateDate = rateDay
+                    storedRate.baseCurrencyCode = currency
+                    storedRate.quoteCurrencyCode = "GBP"
+                    storedRate.rate = NSDecimalNumber(decimal: fetched.rate)
+                    storedRate.sourceIdentifier = fetched.sourceIdentifier
+                    storedRate.fetchedAt = Date()
+
+                    if context.hasChanges {
+                        try context.save()
+                    }
+                }
+            } catch {
+                // Keep valuation available. It will report this holding as
+                // missing FX rather than failing the entire portfolio screen.
+                print("ExchangeRatePreparationService fetch \(currency)/GBP", error)
+            }
+        }
+    }
+
+    private func fetchRate(
+        from currency: String,
+        on date: Date
+    ) async throws -> (rate: Decimal, rateDate: Date, sourceIdentifier: String) {
+        if let key = try MarketDataCredentialStore.credential(for: .twelveData),
+           !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            do {
+                let provider = TwelveDataProvider(apiKey: key)
+                let rate = try await provider.fetchExchangeRate(
+                    from: currency,
+                    to: "GBP",
+                    on: date
+                )
+                return (rate, ExchangeRateLookupService.calendar.startOfDay(for: date), provider.identifier)
+            } catch {
+                // The LSE feed is a useful fallback for USD/GBP.
+                guard currency == "USD" else { throw error }
+            }
+        }
+
+        guard currency == "USD",
+              let key = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
+              !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw ExchangeRateLookupError.rateNotFound(
+                baseCurrency: currency,
+                quoteCurrency: "GBP",
+                onOrBefore: date
+            )
+        }
+
+        let provider = LondonStrategicEdgeProvider(apiKey: key)
+        let points = try await provider.fetchDailyExchangeRates(
+            from: date,
+            through: date
+        )
+        guard let point = points.max(by: { $0.rateDate < $1.rateDate }),
+              point.rate > .zero else {
+            throw ExchangeRateLookupError.rateNotFound(
+                baseCurrency: currency,
+                quoteCurrency: "GBP",
+                onOrBefore: date
+            )
+        }
+
+        return (point.rate, point.rateDate, provider.identifier)
+    }
+}
