@@ -94,9 +94,6 @@ struct MarketDataStockSplitCatalogueSyncService {
                     failureMessage: nil,
                     isDeferred: false
                 ))
-                try await context.perform {
-                    if context.hasChanges { try context.save() }
-                }
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
