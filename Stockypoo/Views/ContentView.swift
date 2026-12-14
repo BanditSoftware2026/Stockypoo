@@ -212,7 +212,38 @@ struct ContentView: View {
     }
 
     private var archivedPortfolios: [Portfolio] {
-        portfolios.filter { $0.isArchived }
+        let archived = portfolios.filter { $0.isArchived }
+        let orderLookup = Dictionary(
+            uniqueKeysWithValues: portfolioOrder.enumerated().map { ($1, $0) }
+        )
+        return archived.sorted { first, second in
+            let firstID = first.id
+            let secondID = second.id
+
+            guard let firstID, let secondID else {
+                return (first.createdAt ?? .distantPast) > (second.createdAt ?? .distantPast)
+            }
+
+            let firstOrder = orderLookup[firstID] ?? Int.max
+            let secondOrder = orderLookup[secondID] ?? Int.max
+            if firstOrder != secondOrder {
+                return firstOrder < secondOrder
+            }
+            return (first.createdAt ?? .distantPast) > (second.createdAt ?? .distantPast)
+        }
+    }
+
+    private func moveArchivedPortfolios(from source: IndexSet, to destination: Int) {
+        var reordered = archivedPortfolios
+        reordered.move(fromOffsets: source, toOffset: destination)
+
+        let activeIDs = activePortfolios.compactMap(\.id)
+        let archivedIDs = reordered.compactMap(\.id)
+        portfolioOrder = activeIDs + archivedIDs
+        UserDefaults.standard.set(
+            portfolioOrder.map(\.uuidString),
+            forKey: portfolioOrderKey
+        )
     }
 
     private var portfolioList: some View {
@@ -239,6 +270,7 @@ struct ContentView: View {
                             PortfolioRow(portfolio: portfolio)
                         }
                     }
+                    .onMove(perform: moveArchivedPortfolios)
                 } header: {
                     Text("Archived")
                 } footer: {
