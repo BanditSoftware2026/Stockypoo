@@ -692,6 +692,7 @@ private struct PortfolioPerformanceView: View {
     @State private var selectedPortfolioKey = "all"
     @State private var selectedPeriod: PortfolioPerformancePeriod = .year
     @State private var selectedMetric: PortfolioPerformanceMetric = .value
+    @State private var showingHistoryGenerator = false
 
     private var selectedPortfolios: [Portfolio] {
         guard selectedPortfolioKey != "all",
@@ -804,6 +805,24 @@ private struct PortfolioPerformanceView: View {
         .background(Color(.systemGroupedBackground))
         .navigationTitle("Performance")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            #if DEBUG
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button {
+                    showingHistoryGenerator = true
+                } label: {
+                    Image(systemName: "wrench.and.screwdriver")
+                }
+                .accessibilityLabel("Generate test performance history")
+            }
+            #endif
+        }
+        .sheet(isPresented: $showingHistoryGenerator) {
+            NavigationView {
+                PerformanceHistoryGeneratorView()
+            }
+            .navigationViewStyle(.stack)
+        }
     }
 
     private var selectionSection: some View {
@@ -1007,3 +1026,247 @@ private struct PortfolioPerformanceView: View {
         .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 }
+
+
+#if DEBUG
+private struct PerformanceHistoryGeneratorView: View {
+    @Environment(\.managedObjectContext) private var context
+    @Environment(\.dismiss) private var dismiss
+
+    @FetchRequest(
+        sortDescriptors: [NSSortDescriptor(key: "createdAt", ascending: true)]
+    )
+    private var portfolios: FetchedResults<Portfolio>
+
+    @State private var selectedPortfolioKey = "all"
+    @State private var selectedPeriod = "1Y"
+    @State private var isWorking = false
+    @State private var message: String?
+    @State private var showingClearConfirmation = false
+
+    private let generatedIDsKey = "Stockypoo.Debug.GeneratedPerformanceSnapshotIDs"
+
+    private var dayCount: Int {
+        switch selectedPeriod {
+        case "1M": return 30
+        case "3M": return 90
+        case "6M": return 182
+        case "1Y": return 365
+        case "3Y": return 1095
+        default: return 1825
+        }
+    }
+
+    private var targetPortfolios: [Portfolio] {
+        guard selectedPortfolioKey != "all",
+              let id = UUID(uuidString: selectedPortfolioKey) else {
+            return Array(portfolios)
+        }
+        return portfolios.filter { $0.id == id }
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Portfolio", selection: $selectedPortfolioKey) {
+                    Text("All Portfolios").tag("all")
+                    ForEach(portfolios, id: \.objectID) { portfolio in
+                        Text(portfolio.name ?? "Untitled Portfolio")
+                            .tag(portfolio.id?.uuidString ?? "")
+                    }
+                }
+                Picker("History", selection: $selectedPeriod) {
+                    ForEach(["1M", "3M", "6M", "1Y", "3Y", "5Y"], id: \.self) {
+                        Text($0).tag($0)
+                    }
+                }
+            } header: {
+                Text("Test data")
+            } footer: {
+                Text("Creates synthetic daily portfolio valuations ending at today's calculated portfolio value. No trades, holdings, cash balances or tax records are changed.")
+            }
+
+            Section {
+                Button {
+                    generateHistory()
+                } label: {
+                    HStack {
+                        Spacer()
+                        if isWorking {
+                            ProgressView()
+                        } else {
+                            Label("Generate test history", systemImage: "chart.xyaxis.line")
+                        }
+                        Spacer()
+                    }
+                }
+                .disabled(isWorking || targetPortfolios.isEmpty)
+
+                Button(role: .destructive) {
+                    showingClearConfirmation = true
+                } label: {
+                    Label("Delete generated test history", systemImage: "trash")
+                }
+                .disabled(isWorking || generatedSnapshotIDs.isEmpty)
+            }
+
+            if let message {
+                Section("Result") {
+                    Text(message)
+                        .font(.footnote)
+                }
+            }
+
+            Section {
+                Text("Generated snapshots are tagged by their IDs in this app's local settings, so the clear action only deletes snapshots created by this tool. Existing performance history is preserved.")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+            }
+        }
+        .navigationTitle("Performance Debug")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { dismiss() }
+            }
+        }
+        .confirmationDialog(
+            "Delete generated performance history?",
+            isPresented: $showingClearConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Delete Test History", role: .destructive) {
+                clearHistory()
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("Only snapshots generated by this debug tool will be deleted.")
+        }
+    }
+
+    private var generatedSnapshotIDs: [String] {
+        UserDefaults.standard.stringArray(forKey: generatedIDsKey) ?? []
+    }
+
+    private func generateHistory() {
+        guard !targetPortfolios.isEmpty else { return }
+        isWorking = true
+        message = nil
+
+        do {
+            let calendar = utcCalendar()
+            let today = calendar.startOfDay(for: Date())
+            let firstDay = calendar.date(byAdding: .day, value: -(dayCount - 1), to: today) ?? today
+            let service = PortfolioMarketValuationService()
+            var generatedIDs = generatedSnapshotIDs
+            var createdCount = 0
+            var skippedCount = 0
+
+            for portfolio in targetPortfolios {
+                guard portfolio.id != nil else { continue }
+                let valuation = try service.calculate(for: portfolio, asOf: Date(), in: context)
+                guard !valuation.hasIncompleteValuation else {
+                    skippedCount += 1
+                    continue
+                }
+
+                let cash = (portfolio.cashBalanceGBP ?? .zero).decimalValue
+                let currentValue = cash + valuation.totalMarketValueGBP
+                guard currentValue > .zero else {
+                    skippedCount += 1
+                    continue
+                }
+
+                let startDate = max(
+                    firstDay,
+                    calendar.startOfDay(for: portfolio.startDate ?? portfolio.createdAt ?? firstDay)
+                )
+                let daySpan = max(1, calendar.dateComponents([.day], from: startDate, to: today).day ?? 1)
+                let seed = Double((portfolio.id?.uuidString.unicodeScalars.map { Int($0.value) }.reduce(0, +) ?? 1) % 997) / 997.0
+                let targetReturn = -0.12 + seed * 0.42
+                let startValue = currentValue / Decimal(1.0 + targetReturn)
+                let costBasis = valuation.valuedCostBasisGBP
+                let existingRequest = NSFetchRequest<PortfolioPerformanceSnapshot>(entityName: "PortfolioPerformanceSnapshot")
+                existingRequest.predicate = NSPredicate(format: "portfolio == %@ AND snapshotDate >= %@ AND snapshotDate <= %@", portfolio, startDate as NSDate, today as NSDate)
+                let existing = try context.fetch(existingRequest)
+                let existingDates = Set(existing.compactMap { $0.snapshotDate })
+
+                for offset in 0...daySpan {
+                    guard let date = calendar.date(byAdding: .day, value: offset, to: startDate) else { continue }
+                    if existingDates.contains(date) {
+                        skippedCount += 1
+                        continue
+                    }
+
+                    let progress = Double(offset) / Double(daySpan)
+                    let trend = pow(1.0 + targetReturn, progress)
+                    let wave = 1.0 + 0.025 * sin(progress * 12.0 + seed * 8.0)
+                    let noise = 1.0 + 0.008 * sin(Double(offset) * 1.71 + seed * 19.0)
+                    let taper = sin(progress * Double.pi)
+                    let factor = trend * (1.0 + (wave * noise - 1.0) * taper)
+                    let value = offset == daySpan
+                        ? currentValue
+                        : startValue * Decimal(factor)
+
+                    let snapshot = PortfolioPerformanceSnapshot(context: context)
+                    snapshot.id = UUID()
+                    snapshot.portfolio = portfolio
+                    snapshot.snapshotDate = date
+                    snapshot.createdAt = date
+                    snapshot.cashBalanceGBP = NSDecimalNumber(decimal: cash * (value / currentValue))
+                    snapshot.holdingsMarketValueGBP = NSDecimalNumber(decimal: max(.zero, value - cash * (value / currentValue)))
+                    snapshot.holdingsCostBasisGBP = NSDecimalNumber(decimal: costBasis)
+                    snapshot.unrealisedGainLossGBP = NSDecimalNumber(decimal: value - cash - costBasis)
+                    let startingCapital = (portfolio.startingCapitalGBP ?? .zero).decimalValue
+                    snapshot.startingCapitalGBP = NSDecimalNumber(decimal: startingCapital)
+                    snapshot.totalPortfolioValueGBP = NSDecimalNumber(decimal: value)
+                    snapshot.totalReturnGBP = NSDecimalNumber(decimal: value - startingCapital)
+                    snapshot.totalReturnPercentage = startingCapital > .zero
+                        ? NSDecimalNumber(decimal: (value - startingCapital) / startingCapital * 100)
+                        : nil
+                    snapshot.valuedHoldingCount = Int32(valuation.valuedHoldingCount)
+                    snapshot.stalePriceCount = 0
+                    snapshot.missingPriceCount = 0
+                    snapshot.missingExchangeRateCount = 0
+                    snapshot.isValuationComplete = true
+                    generatedIDs.append(snapshot.id!.uuidString)
+                    createdCount += 1
+                }
+            }
+
+            try context.save()
+            UserDefaults.standard.set(Array(Set(generatedIDs)), forKey: generatedIDsKey)
+            message = "Created \(createdCount) daily snapshots. Skipped \(skippedCount) existing dates or portfolios with incomplete valuations."
+        } catch {
+            context.rollback()
+            message = "Unable to generate history: \(error.localizedDescription)"
+        }
+
+        isWorking = false
+    }
+
+    private func clearHistory() {
+        isWorking = true
+        let ids = generatedSnapshotIDs.compactMap(UUID.init(uuidString:))
+        let request = NSFetchRequest<PortfolioPerformanceSnapshot>(entityName: "PortfolioPerformanceSnapshot")
+        request.predicate = NSPredicate(format: "id IN %@", ids)
+        do {
+            let snapshots = try context.fetch(request)
+            snapshots.forEach(context.delete)
+            try context.save()
+            UserDefaults.standard.removeObject(forKey: generatedIDsKey)
+            message = "Deleted \(snapshots.count) generated snapshots. Genuine performance history was preserved."
+        } catch {
+            context.rollback()
+            message = "Unable to delete generated history: \(error.localizedDescription)"
+        }
+        isWorking = false
+    }
+
+    private func utcCalendar() -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar
+    }
+}
+#endif
