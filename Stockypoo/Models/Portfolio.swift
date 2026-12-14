@@ -67,9 +67,11 @@ extension Portfolio {
         }
     }
 
-    /// Restores an archived portfolio but does not automatically make it active.
-    func restoreFromArchive() {
+    /// Restores an archived portfolio and makes it the active portfolio.
+    func restoreFromArchive(in context: NSManagedObjectContext) throws {
+        guard isArchived else { return }
+
         isArchived = false
-        isActive = false
+        try makeActive(in: context)
     }
 }
