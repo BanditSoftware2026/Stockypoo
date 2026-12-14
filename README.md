@@ -131,6 +131,14 @@ The intended transaction record includes the investment, portfolio, transaction 
 
 Portfolio performance is based on the combination of cash and the market value of holdings. Historical daily price records and portfolio performance snapshots provide the foundation for charts and performance history.
 
+The performance screen can show either portfolio value or period return, for all portfolios combined or for an individual portfolio. Available periods include one month, three months, six months, one year, three years, five years and all available history. Combined returns are calculated from the combined starting and ending values, rather than averaging individual portfolio percentages.
+
+### Dividend income reporting
+
+The Dividend Income screen reports recorded dividend payments across all portfolios or for an individual portfolio. It includes gross income, withholding tax, estimated dividend tax and net income, with monthly charts, breakdowns by investment, annual summaries and payment history. Annual summaries can use UK tax years or calendar years.
+
+This screen reports recorded payments. Announced or expected future dividend events are separate market data and should not be confused with income already received by a simulated portfolio.
+
 ### Dividends
 
 Dividend events are kept separately from simulated dividend payments to portfolios. This distinction allows the app to represent a market-announced dividend and then calculate the simulated income due to a portfolio based on its eligible holding.
@@ -177,8 +185,12 @@ Market-data synchronisation is designed to:
 - Update local records without creating duplicate daily bars.
 - Record successful coverage and sync state.
 - Report errors and support cancellation.
+- Resume catalogue work fairly by prioritising instruments least recently attempted.
+- Pause a catalogue queue when a provider reports a rate limit or exhausted daily request allowance.
+- Persist progress as individual instruments are processed, so completed work is not needlessly repeated after interruption.
+- Run supported corporate-action catalogue synchronisation through iOS background processing when the operating system grants time.
 
-Provider limits, such as maximum records per request and API credit limits, must be respected by each adapter.
+Provider limits, such as maximum records per request and API credit limits, must be respected by each adapter. Background execution is best-effort: iOS controls when tasks run, and force-quitting the app prevents the system from relaunching it for background work.
 
 ### Dividends and foreign exchange
 
@@ -218,9 +230,9 @@ For example, Twelve Data uses MIC exchange identifiers such as `XLON` and `XNAS`
 
 **London Strategic Edge** is integrated for the UK share catalogue and daily historical prices. It uses the provider's `uk_stocks` market, searches `/v3/pairs`, checks account access through `/v3/usage`, and downloads daily CSV history through `/v3/export`. Its London prices are quoted in pence and stored as `GBX`; the buy/sell workflow converts pence to pounds using the existing 0.01 factor.
 
-**Twelve Data** remains available for the existing US-market and foreign-exchange workflows. **Alpha Vantage** remains the separate corporate-actions provider.
+**Twelve Data** remains available for the existing US-market and foreign-exchange workflows. **Alpha Vantage** is integrated separately for corporate-action history, including dividend and stock-split events. Corporate-action catalogue synchronisation is provider-neutral at the service layer, with provider-specific request and rate-limit handling kept inside each adapter.
 
-London Strategic Edge dividend-event retrieval is not yet enabled in Stockypoo; continue using the existing corporate-actions workflow for dividend and split history. Provider support is capability-specific rather than assumed from the existence of an API key.
+Dividend income reporting uses locally recorded `DividendRecord` payments. The availability and completeness of underlying dividend events still depend on the corporate-actions provider and its coverage. Provider support is capability-specific rather than assumed from the existence of an API key.
 
 Before using any provider, users must check that their account plan covers the instruments they want and permits the intended use of data in Stockypoo.
 
@@ -439,7 +451,9 @@ The project is under active development. In particular:
 
 - The initial supported exchange list is limited to selected UK and US markets.
 - Instrument availability depends on the provider's coverage and the user's subscription.
-- Twelve Data daily price retrieval is implemented, but dividend retrieval is not yet enabled in the adapter.
+- Market-data coverage and corporate-action availability vary by provider, market, instrument and subscription.
+- Dividend reporting summarises recorded simulated payments; it does not imply that every market dividend event is available or that future announced dividends are included.
+- Background synchronisation is scheduled on a best-effort basis by iOS and is not guaranteed to run at a particular time.
 - Provider capabilities are not interchangeable unless each provider implements the relevant protocol operations.
 - Historical data depth, corrections, request limits and API usage depend on provider rules.
 - Market data from different providers may differ in coverage, timestamps, adjustments and values.
@@ -454,7 +468,7 @@ The roadmap is indicative and will evolve as the project develops.
 
 ### Market data
 
-- Complete and verify dividend-event retrieval.
+- Continue improving corporate-action coverage and verification across providers.
 - Extend provider capability support for additional market-data sources.
 - Improve historical data handling for provider request limits and large date ranges.
 - Expand supported exchanges and countries.
@@ -472,7 +486,7 @@ The roadmap is indicative and will evolve as the project develops.
 
 - Continue refining portfolio performance and historical reporting.
 - Improve investment research and catalogue information.
-- Expand dividend income and portfolio breakdown views.
+- Explore reporting for announced and expected dividend income, clearly separated from payments already recorded.
 - Improve accessibility and iPhone/iPad layouts.
 
 ### Quality and release
