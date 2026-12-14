@@ -94,12 +94,16 @@ struct MarketDataDividendCatalogueSyncService {
 
         var results: [MarketDataDividendCatalogueSyncItemResult] = []
 
-        for (index, snapshot) in stocks.enumerated() {
+        for snapshot in stocks {
             try Task.checkCancellation()
 
+            let stockContext = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+            stockContext.parent = context
+            stockContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
+
             do {
-                let stock = try await context.perform {
-                    try context.existingObject(with: snapshot.objectID) as? Stock
+                let stock = try await stockContext.perform {
+                    try stockContext.existingObject(with: snapshot.objectID) as? Stock
                 }
 
                 guard let stock else {
@@ -111,9 +115,15 @@ struct MarketDataDividendCatalogueSyncService {
                     from: startDate,
                     through: endDate,
                     using: provider,
-                    in: context,
+                    in: stockContext,
                     fetchedAt: fetchedAt
                 )
+
+                try await stockContext.perform {
+                    if stockContext.hasChanges {
+                        try stockContext.save()
+                    }
+                }
 
                 results.append(
                     MarketDataDividendCatalogueSyncItemResult(
@@ -125,9 +135,15 @@ struct MarketDataDividendCatalogueSyncService {
                         isDeferred: false
                     )
                 )
-            } catch is CancellationError {
-                throw CancellationError()
             } catch {
+                await stockContext.perform {
+                    stockContext.rollback()
+                }
+
+                if error is CancellationError {
+                    throw CancellationError()
+                }
+
                 let nsError = error as NSError
                 if Task.isCancelled
                     || (nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled) {
