@@ -18,7 +18,7 @@ struct MarketDataDividendCatalogueSyncSummary {
     let results: [MarketDataDividendCatalogueSyncItemResult]
     let pendingCount: Int
 
-    var totalCount: Int { results.count + pendingCount }
+    var totalCount: Int { results.filter { !$0.isDeferred }.count + pendingCount }
     var succeededCount: Int { results.filter { $0.succeeded }.count }
     var failedCount: Int { results.filter { !$0.succeeded && !$0.isDeferred }.count }
     var importedCount: Int {
@@ -66,18 +66,29 @@ struct MarketDataDividendCatalogueSyncService {
                 format: "%K == YES",
                 #keyPath(Stock.isActive)
             )
-            request.sortDescriptors = [
-                NSSortDescriptor(keyPath: \Stock.symbol, ascending: true)
-            ]
-
-            return try context.fetch(request).compactMap { stock -> DividendStockSnapshot? in
+            let catalogueStocks = try context.fetch(request)
+            let snapshots = try catalogueStocks.compactMap { stock -> DividendStockSnapshot? in
                 guard let id = stock.id else { return nil }
+                let syncState = try context.marketDataSyncState(
+                    for: stock,
+                    providerIdentifier: provider.identifier + ":dividends"
+                )
                 return DividendStockSnapshot(
                     objectID: stock.objectID,
                     id: id,
                     symbol: stock.symbol ?? "",
-                    companyName: stock.companyName ?? stock.symbol ?? "Unknown stock"
+                    companyName: stock.companyName ?? stock.symbol ?? "Unknown stock",
+                    lastSyncedAt: syncState?.lastSyncedAt
                 )
+            }
+            return snapshots.sorted {
+                switch ($0.lastSyncedAt, $1.lastSyncedAt) {
+                case (nil, nil): return $0.symbol < $1.symbol
+                case (nil, _): return true
+                case (_, nil): return false
+                case let (left?, right?):
+                    return left == right ? $0.symbol < $1.symbol : left < right
+                }
             }
         }
 
@@ -128,7 +139,7 @@ struct MarketDataDividendCatalogueSyncService {
                         isDeferred: shouldPause
                     )
                 )
-                progress?(index + 1, stocks.count, snapshot.symbol)
+                progress?(results.filter { !$0.isDeferred }.count, stocks.count, snapshot.symbol)
                 if shouldPause { break }
                 continue
             }
@@ -159,4 +170,5 @@ private struct DividendStockSnapshot {
     let id: UUID
     let symbol: String
     let companyName: String
+    let lastSyncedAt: Date?
 }
