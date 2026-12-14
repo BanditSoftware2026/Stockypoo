@@ -133,11 +133,11 @@ final class MarketDataDividendSyncServiceTests: XCTestCase {
         ))
     }
 
-    func testFullHistoryCorporateActionCacheExpiresAfter24Hours() {
+    func testFullHistoryCorporateActionCacheExpiresAfterSevenDays() {
         let start = utcDate(year: 2026, month: 1, day: 1)
         let end = utcDate(year: 2026, month: 12, day: 10)
         let syncedAt = utcDate(year: 2026, month: 12, day: 9)
-        let asOf = syncedAt.addingTimeInterval(24 * 60 * 60)
+        let asOf = syncedAt.addingTimeInterval(8 * 24 * 60 * 60)
 
         XCTAssertFalse(MarketDataSyncCoveragePlanner.isFreshlyCovered(
             requestedStartDate: start,
