@@ -55,9 +55,14 @@ struct MarketDataExchangeRateSyncService {
             )
         }
 
+        let earliestExpectedRateDate = Self.calendar.date(
+            byAdding: .day,
+            value: 7,
+            to: startDate
+        ) ?? startDate
         let effectiveStartDate: Date
         if let earliest = storedBounds.0,
-           Self.calendar.date(byAdding: .day, value: 7, to: startDate)! >= earliest,
+           earliestExpectedRateDate >= earliest,
            let latest = storedBounds.1 {
             let requestedRangeIsHistorical = latest > endDate
                 && Self.calendar.date(
