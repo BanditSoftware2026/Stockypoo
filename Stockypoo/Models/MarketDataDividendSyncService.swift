@@ -100,7 +100,6 @@ struct MarketDataDividendSyncService {
             try Task.checkCancellation()
             let events: [MarketDataDividendEvent]
             do {
-                try await ProviderRequestGate.shared.waitTurn(for: provider.requestQuotaIdentifier)
                 events = try await provider.fetchDividendEvents(
                     for: setup.0,
                     from: range.start,
