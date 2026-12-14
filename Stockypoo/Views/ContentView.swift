@@ -583,7 +583,7 @@ private struct NewPortfolioView: View {
             return
         }
 
-        let portfolio = Portfolio(
+        Portfolio(
             context: context,
             name: trimmedName,
             notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
