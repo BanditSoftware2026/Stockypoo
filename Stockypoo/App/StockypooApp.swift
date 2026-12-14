@@ -106,15 +106,7 @@ private enum CorporateActionsBackgroundSync {
                 let defaultFXStartDate = utcCalendar.date(
                     from: DateComponents(year: 2009, month: 9, day: 25)
                 ) ?? endDate
-                let savedStartTimestamp = UserDefaults.standard.double(
-                    forKey: "Stockypoo.corporateActions.historyStartDate"
-                )
-                let configuredStartDate = savedStartTimestamp > 0
-                    ? Date(timeIntervalSince1970: savedStartTimestamp)
-                    : defaultFXStartDate
-                let fxStartDate = utcCalendar.startOfDay(
-                    for: max(defaultFXStartDate, configuredStartDate)
-                )
+                let fxStartDate = utcCalendar.startOfDay(for: defaultFXStartDate)
                 let provider = LondonStrategicEdgeProvider(apiKey: lseKey)
 
                 _ = try await MarketDataExchangeRateSyncService().synchronise(
