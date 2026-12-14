@@ -1,6 +1,27 @@
 import Foundation
 import CoreData
 
+struct MarketDataCatalogueRunItem<Summary> {
+    let stockID: UUID
+    let symbol: String
+    let companyName: String
+    let syncSummary: Summary?
+    let failureMessage: String?
+    let isDeferred: Bool
+
+    var succeeded: Bool { syncSummary != nil }
+}
+
+struct MarketDataCatalogueRunSummary<Summary> {
+    let results: [MarketDataCatalogueRunItem<Summary>]
+    let pendingCount: Int
+
+    var succeededCount: Int { results.filter { $0.succeeded }.count }
+    var failedCount: Int {
+        results.filter { !$0.succeeded && !$0.isDeferred }.count
+    }
+}
+
 struct MarketDataCatalogueSyncItemResult {
     let stockID: UUID
     let symbol: String
