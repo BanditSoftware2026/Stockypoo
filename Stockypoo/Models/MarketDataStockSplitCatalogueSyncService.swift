@@ -55,7 +55,6 @@ struct MarketDataStockSplitCatalogueSyncService {
             providerIdentifier: provider.identifier,
             dataType: "splits",
             in: context,
-            fetchedAt: fetchedAt,
             progress: progress
         ) { stock, stockContext in
             try await stockSyncService.synchronise(
