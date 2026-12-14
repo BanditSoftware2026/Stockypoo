@@ -76,6 +76,7 @@ struct PortfolioMarketValuation {
 /// Values each current holding using its latest recorded close on or before
 /// the valuation date. Foreign-currency prices use the latest recorded FX
 /// rate no more than seven days old on or before that same valuation date.
+/// Callers should use ExchangeRatePreparationService first to fetch missing rates.
 /// Trade and split history is also limited to the valuation date. No future data is used.
 /// The supplied context must be accessed on its own queue; current app callers
 /// use the main-queue viewContext from SwiftUI.
