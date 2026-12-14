@@ -37,9 +37,9 @@ struct MarketDataDividendCatalogueSyncSummary {
 
 /// Synchronises dividend history for every active stock in the catalogue.
 ///
-/// Stocks are processed sequentially. A failure for one stock is recorded
-/// and does not prevent the remaining catalogue from being processed.
-/// The caller remains responsible for saving the managed object context.
+/// Stocks are processed sequentially and checkpointed after each success.
+/// Ordinary failures are recorded; provider rate limits defer the current and
+/// remaining stocks so a later run can resume without repeating completed work.
 struct MarketDataDividendCatalogueSyncService {
     private let stockSyncService: MarketDataDividendSyncService
 
@@ -111,7 +111,7 @@ struct MarketDataDividendCatalogueSyncService {
                         companyName: snapshot.companyName,
                         syncSummary: summary,
                         failureMessage: nil,
-                    isDeferred: false
+                        isDeferred: false
                     )
                 )
                 try await context.perform {
@@ -149,7 +149,7 @@ struct MarketDataDividendCatalogueSyncService {
             return false
         }
         switch alphaVantageError {
-        case .rateLimitExceeded, .dailyRequestLimitReached:
+        case .rateLimitExceeded(_), .dailyRequestLimitReached:
             return true
         default:
             return false
