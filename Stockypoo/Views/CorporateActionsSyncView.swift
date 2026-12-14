@@ -105,7 +105,7 @@ struct CorporateActionsSyncView: View {
                 Text("Each operation runs independently. A failure during dividend synchronisation does not prevent you from running stock-split synchronisation, and vice versa.")
                     .font(.footnote)
                     .foregroundColor(.secondary)
-                Text("Stockypoo also schedules daily FX and corporate-action synchronisation in the background. FX history is saved in date chunks; successful stock syncs are saved individually, and unfinished work resumes in a later run.")
+                Text("Stockypoo also schedules corporate-action synchronisation in the background. Successful stock syncs are saved individually, and unfinished work resumes in a later run.")
                     .font(.footnote)
                     .foregroundColor(.secondary)
             }
