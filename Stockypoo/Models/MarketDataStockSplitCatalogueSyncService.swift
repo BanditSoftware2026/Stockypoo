@@ -94,6 +94,7 @@ struct MarketDataStockSplitCatalogueSyncService {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
+                let shouldPause = Self.shouldPauseQueue(for: error)
                 results.append(MarketDataStockSplitCatalogueSyncItemResult(
                     stockID: snapshot.id,
                     symbol: snapshot.symbol,
@@ -101,11 +102,25 @@ struct MarketDataStockSplitCatalogueSyncService {
                     syncSummary: nil,
                     failureMessage: error.localizedDescription
                 ))
+                progress?(index + 1, stocks.count, snapshot.symbol)
+                if shouldPause { break }
+                continue
             }
             progress?(index + 1, stocks.count, snapshot.symbol)
         }
 
         return MarketDataStockSplitCatalogueSyncSummary(results: results)
+    }
+    private static func shouldPauseQueue(for error: Error) -> Bool {
+        guard let alphaVantageError = error as? AlphaVantageError else {
+            return false
+        }
+        switch alphaVantageError {
+        case .rateLimitExceeded, .dailyRequestLimitReached:
+            return true
+        default:
+            return false
+        }
     }
 }
 
