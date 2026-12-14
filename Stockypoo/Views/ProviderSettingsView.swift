@@ -33,7 +33,7 @@ enum MarketDataProviderOption: String, CaseIterable, Identifiable {
     var summary: String {
         switch self {
         case .londonStrategicEdge:
-            return "UK-listed shares and historical daily prices quoted in pence."
+            return "UK-listed shares, historical daily prices quoted in pence, and an on-demand USD-to-GBP fallback."
         case .twelveData:
             return "Daily and historical market prices, plus exchange rates."
         case .alphaVantage:
