@@ -8,6 +8,7 @@ enum InvestmentPurchaseError: Error, LocalizedError {
     case invalidExchangeRate
     case insufficientCash(required: Decimal, available: Decimal)
     case missingIdentity
+    case beforePortfolioStartDate
 
     var errorDescription: String? {
         switch self {
@@ -23,6 +24,8 @@ enum InvestmentPurchaseError: Error, LocalizedError {
             return "This purchase requires £\(required.formatted()) but the portfolio has only £\(available.formatted()) available."
         case .missingIdentity:
             return "The portfolio or investment is missing required information."
+        case .beforePortfolioStartDate:
+            return "A purchase cannot be dated before the portfolio started."
         }
     }
 }
@@ -50,6 +53,7 @@ struct InvestmentPurchaseService {
         pricePerShare: Decimal,
         exchangeRateToGBP: Decimal,
         marketPriceAsOf: Date,
+        executedAt: Date = Date(),
         in context: NSManagedObjectContext
     ) throws -> InvestmentPurchaseResult {
 
@@ -65,17 +69,15 @@ struct InvestmentPurchaseService {
         guard exchangeRateToGBP > .zero else {
             throw InvestmentPurchaseError.invalidExchangeRate
         }
-        guard let stockID = stock.id,
-              let portfolioID = portfolio.id else {
+        if let startDate = portfolio.startDate, executedAt < startDate {
+            throw InvestmentPurchaseError.beforePortfolioStartDate
+        }
+        guard stock.id != nil, portfolio.id != nil else {
             throw InvestmentPurchaseError.missingIdentity
         }
 
-        let feeRate: Decimal
-        if let banditFeeRate {
-            feeRate = banditFeeRate
-        } else {
-            feeRate = try SimulationSettings.commissionRate(for: .buy, in: context)
-        }
+        let feeRate = try banditFeeRate
+            ?? SimulationSettings.commissionRate(for: .buy, in: context)
         let grossValueGBP = quantity * pricePerShare * exchangeRateToGBP
         let feeGBP = grossValueGBP * feeRate
         let totalCostGBP = grossValueGBP + feeGBP
@@ -95,13 +97,12 @@ struct InvestmentPurchaseService {
             portfolio,
             stock
         )
-
         let holding = try context.fetch(holdingRequest).first
             ?? Holding(
                 context: context,
                 portfolio: portfolio,
                 stock: stock,
-                openingBalanceAsOf: marketPriceAsOf
+                openingBalanceAsOf: executedAt
             )
 
         let tradeCountRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
@@ -113,23 +114,10 @@ struct InvestmentPurchaseService {
         )
         let hasTradeHistory = try context.count(for: tradeCountRequest) > 0
 
-        let existingHistory = try RealisedGainLossService().calculate(
-            for: portfolio,
-            stock: stock,
-            in: context
-        )
-
-        // A manually/opening holding may have no trade ledger yet. Preserve that
-        // stored balance instead of replacing it with zero on the first purchase.
-        let oldQuantity = hasTradeHistory
-            ? existingHistory.endingQuantity
-            : (holding.quantity ?? .zero).decimalValue
-        let oldCostBasis = hasTradeHistory
-            ? existingHistory.endingCostBasisGBP
-            : (holding.totalCostBasisGBP ?? .zero).decimalValue
-
-        let newQuantity = oldQuantity + quantity
-        let newCostBasis = oldCostBasis + totalCostGBP
+        // Preserve manually-entered opening positions when the first ledger
+        // transaction is created. Once a ledger exists, its replay is authoritative.
+        let openingQuantity = (holding.quantity ?? .zero).decimalValue
+        let openingCostBasis = (holding.totalCostBasisGBP ?? .zero).decimalValue
 
         let transaction = TradeTransaction(
             context: context,
@@ -141,39 +129,54 @@ struct InvestmentPurchaseService {
             tradeCurrencyCode: stock.currencyCode ?? "GBP",
             exchangeRateToGBP: exchangeRateToGBP,
             banditFeeGBP: feeGBP,
+            executedAt: executedAt,
             marketPriceAsOf: marketPriceAsOf
         )
 
-        _ = BanditBankEntry(
-            context: context,
-            transactionID: transaction.id ?? UUID(),
-            portfolio: portfolio,
-            transactionValueGBP: grossValueGBP,
-            feeRate: feeRate,
-            feeAmountGBP: feeGBP,
-            transaction: transaction
-        )
-
-        holding.quantity = NSDecimalNumber(decimal: newQuantity)
-        holding.totalCostBasisGBP = NSDecimalNumber(decimal: newCostBasis)
-        holding.averageCostPerShareGBP = NSDecimalNumber(
-            decimal: newCostBasis / newQuantity
-        )
-        holding.updatedAt = Date()
-
-        portfolio.cashBalanceGBP = NSDecimalNumber(
-            decimal: (portfolio.cashBalanceGBP ?? .zero).decimalValue - totalCostGBP
-        )
-
         do {
+            // Replaying after inserting the dated transaction correctly applies
+            // it before or after existing sales and stock splits as appropriate.
+            let updatedHistory = try RealisedGainLossService().calculate(
+                for: portfolio,
+                stock: stock,
+                in: context
+            )
+
+            let newQuantity = hasTradeHistory
+                ? updatedHistory.endingQuantity
+                : openingQuantity + quantity
+            let newCostBasis = hasTradeHistory
+                ? updatedHistory.endingCostBasisGBP
+                : openingCostBasis + totalCostGBP
+
+            _ = BanditBankEntry(
+                context: context,
+                transactionID: transaction.id ?? UUID(),
+                portfolio: portfolio,
+                transactionValueGBP: grossValueGBP,
+                feeRate: feeRate,
+                feeAmountGBP: feeGBP,
+                transaction: transaction
+            )
+
+            holding.quantity = NSDecimalNumber(decimal: newQuantity)
+            holding.totalCostBasisGBP = NSDecimalNumber(decimal: newCostBasis)
+            holding.averageCostPerShareGBP = NSDecimalNumber(
+                decimal: newQuantity > .zero ? newCostBasis / newQuantity : .zero
+            )
+            holding.updatedAt = Date()
+
+            // cashBalanceGBP is the current cash projection. The dated trade is
+            // deducted now so today's available cash remains correct.
+            portfolio.cashBalanceGBP = NSDecimalNumber(
+                decimal: (portfolio.cashBalanceGBP ?? .zero).decimalValue - totalCostGBP
+            )
+
             try context.save()
         } catch {
             context.rollback()
             throw error
         }
-
-        _ = stockID
-        _ = portfolioID
 
         return InvestmentPurchaseResult(
             transaction: transaction,
