@@ -174,6 +174,31 @@ final class MarketDataSyncServiceTests: XCTestCase {
         XCTAssertEqual(provider.requestedRanges[0].end, laterEnd)
     }
 
+    func testProviderRequestGatePersistsRateLimitCooldown() async throws {
+        let suiteName = "ProviderRequestGateTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let gate = ProviderRequestGate(minimumInterval: 0, defaults: defaults)
+        let retryDate = Date().addingTimeInterval(120)
+
+        try await gate.waitTurn(for: "test-provider")
+        await gate.record(
+            .rateLimited(message: "Rate limited.", retryAfter: retryDate),
+            for: "test-provider"
+        )
+
+        do {
+            try await gate.waitTurn(for: "test-provider")
+            XCTFail("A request should be rejected while the provider cooldown is active.")
+        } catch let error as MarketDataProviderError {
+            guard case .rateLimited(_, let actualRetryDate) = error else {
+                return XCTFail("Expected a rate-limit error.")
+            }
+            XCTAssertEqual(actualRetryDate, retryDate)
+        }
+    }
+
     private func makeStock(in context: NSManagedObjectContext) -> Stock {
         Stock(
             context: context,
