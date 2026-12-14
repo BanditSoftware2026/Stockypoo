@@ -80,6 +80,53 @@ final class MarketDataExchangeRateSyncServiceTests: XCTestCase {
         XCTAssertEqual(values.first, Decimal(string: "0.79"))
     }
 
+    func testSynchroniseHonoursHistoricalRangeWhenNewerRatesAreAlreadyStored() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.newBackgroundContext()
+        let oldStart = utcDate(year: 2009, month: 9, day: 25)
+        let historicalDate = utcDate(year: 2010, month: 3, day: 10)
+        let latestDate = utcDate(year: 2026, month: 12, day: 10)
+
+        try await context.perform {
+            _ = ExchangeRate(
+                context: context,
+                rateDate: oldStart,
+                baseCurrencyCode: "USD",
+                quoteCurrencyCode: "GBP",
+                rate: Decimal(string: "0.60")!,
+                sourceIdentifier: "london-strategic-edge"
+            )
+            _ = ExchangeRate(
+                context: context,
+                rateDate: latestDate,
+                baseCurrencyCode: "USD",
+                quoteCurrencyCode: "GBP",
+                rate: Decimal(string: "0.80")!,
+                sourceIdentifier: "london-strategic-edge"
+            )
+            try context.save()
+        }
+
+        let provider = StubExchangeRateProvider(points: [
+            MarketDataExchangeRatePoint(
+                rateDate: historicalDate,
+                baseCurrencyCode: "USD",
+                quoteCurrencyCode: "GBP",
+                rate: Decimal(string: "0.70")!
+            )
+        ])
+
+        let summary = try await MarketDataExchangeRateSyncService().synchronise(
+            from: historicalDate,
+            through: historicalDate,
+            using: provider,
+            in: context
+        )
+
+        XCTAssertEqual(summary.importedCount, 1)
+        XCTAssertEqual(summary.requestedRangeCount, 1)
+    }
+
     func testRejectsInvalidDateRange() async throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.newBackgroundContext()
