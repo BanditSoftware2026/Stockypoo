@@ -135,11 +135,13 @@ struct InvestmentDetailView: View {
         self.holding = holding
         self.valuation = valuation
 
-        let portfolioAndStock = NSPredicate(
-            format: "portfolio == %@ AND stock == %@",
-            portfolio,
-            holding.stock!
-        )
+        let stockPredicate = holding.stock.map {
+            NSPredicate(format: "stock == %@", $0)
+        } ?? NSPredicate(format: "stock == nil")
+        let portfolioAndStock = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            NSPredicate(format: "portfolio == %@", portfolio),
+            stockPredicate
+        ])
 
         _transactions = FetchRequest(
             sortDescriptors: [NSSortDescriptor(key: "executedAt", ascending: false)],
