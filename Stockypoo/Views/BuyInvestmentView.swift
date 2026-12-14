@@ -217,11 +217,11 @@ struct BuyInvestmentView: View {
             if isLoadingPrice {
                 HStack {
                     ProgressView()
-                    Text("Loading latest market price…")
+                    Text("Loading historical closing price…")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 }
-            } else if marketPrice != nil, let stock = selectedStock {
+            } else if marketPriceDate != nil, let stock = selectedStock {
                 TextField(
                     MarketDataCurrencyCode.isPence(stock.currencyCode ?? "")
                         ? "Purchase price per share (pence)"
