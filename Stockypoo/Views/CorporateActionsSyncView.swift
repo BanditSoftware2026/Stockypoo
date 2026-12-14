@@ -13,6 +13,9 @@ struct CorporateActionsSyncView: View {
             ? Date(timeIntervalSince1970: savedTimestamp)
             : defaultDate)
     }
+    @State private var isSyncingExchangeRates = false
+    @State private var exchangeRateResult: String?
+    @State private var exchangeRateFailureDetails: String?
     @State private var isSyncingDividends = false
     @State private var isSyncingSplits = false
     @State private var dividendProgress = "Not started"
@@ -26,7 +29,7 @@ struct CorporateActionsSyncView: View {
     @State private var errorMessage: String?
     @State private var showingError = false
 
-    private var isSyncing: Bool { isSyncingDividends || isSyncingSplits }
+    private var isSyncing: Bool { isSyncingExchangeRates || isSyncingDividends || isSyncingSplits }
 
     var body: some View {
         Form {
@@ -37,6 +40,39 @@ struct CorporateActionsSyncView: View {
                     .foregroundColor(.secondary)
             } header: {
                 Text("History range")
+            }
+
+            Section {
+                Button(action: synchroniseExchangeRates) {
+                    HStack {
+                        if isSyncingExchangeRates { ProgressView() }
+                        Label(
+                            isSyncingExchangeRates ? "Syncing exchange rates…" : "Sync Exchange Rates",
+                            systemImage: "arrow.left.arrow.right.circle"
+                        )
+                    }
+                }
+                .disabled(isSyncing)
+
+                if isSyncingExchangeRates {
+                    Text("Downloading daily USD/GBP history from London Strategic Edge…")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                } else {
+                    Text(exchangeRateResult ?? "Not started")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                    if let exchangeRateFailureDetails {
+                        Text(exchangeRateFailureDetails)
+                            .font(.footnote)
+                            .foregroundColor(.red)
+                            .textSelection(.enabled)
+                    }
+                }
+            } header: {
+                Text("Foreign exchange history")
+            } footer: {
+                Text("Uses London Strategic Edge GBP/USD daily bid closes, inverted and stored as USD to GBP. History begins in September 2009; recent rates are refreshed with a seven-day correction lookback.")
             }
 
             Section {
@@ -105,12 +141,12 @@ struct CorporateActionsSyncView: View {
                 Text("Each operation runs independently. A failure during dividend synchronisation does not prevent you from running stock-split synchronisation, and vice versa.")
                     .font(.footnote)
                     .foregroundColor(.secondary)
-                Text("Stockypoo also schedules corporate-action synchronisation in the background. Successful stocks are saved individually, and unfinished work resumes in a later run within Alpha Vantage's daily request allowance.")
+                Text("Stockypoo also schedules daily FX and corporate-action synchronisation in the background. FX history is saved in date chunks; successful stock syncs are saved individually, and unfinished work resumes in a later run.")
                     .font(.footnote)
                     .foregroundColor(.secondary)
             }
         }
-        .navigationTitle("Corporate Actions")
+        .navigationTitle("Market Data Sync")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: startDate) { newValue in
             UserDefaults.standard.set(
@@ -157,6 +193,48 @@ struct CorporateActionsSyncView: View {
         let start = utcCalendar.date(from: startComponents) ?? startDate
         let end = utcCalendar.date(from: endComponents) ?? Date()
         return (start, end)
+    }
+
+    private func synchroniseExchangeRates() {
+        guard !isSyncing else { return }
+        isSyncingExchangeRates = true
+        exchangeRateResult = nil
+        exchangeRateFailureDetails = nil
+
+        Task {
+            defer { isSyncingExchangeRates = false }
+            let syncContext = PersistenceController.shared.container.newBackgroundContext()
+            syncContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
+            do {
+                guard let key = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
+                      !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    throw CorporateActionsSyncError.missingLondonStrategicEdgeAPIKey
+                }
+
+                var utcCalendar = Calendar(identifier: .gregorian)
+                utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
+                let earliestAvailableDate = utcCalendar.date(
+                    from: DateComponents(year: 2009, month: 9, day: 25)
+                ) ?? Date()
+                let (requestedStart, end) = dateRange()
+                let start = max(earliestAvailableDate, requestedStart)
+                let provider = LondonStrategicEdgeProvider(apiKey: key)
+                let summary = try await MarketDataExchangeRateSyncService().synchronise(
+                    from: start,
+                    through: end,
+                    using: provider,
+                    in: syncContext
+                )
+
+                exchangeRateResult = "Completed: \(summary.importedCount) new rates, \(summary.updatedCount) refreshed across \(summary.requestedRangeCount) date ranges."
+            } catch {
+                await syncContext.perform { syncContext.rollback() }
+                exchangeRateFailureDetails = error.localizedDescription
+                exchangeRateResult = "Failed"
+                errorMessage = error.localizedDescription
+                showingError = true
+            }
+        }
     }
 
     private func provider() throws -> AlphaVantageProvider {
@@ -260,11 +338,14 @@ struct CorporateActionsSyncView: View {
 
 private enum CorporateActionsSyncError: LocalizedError {
     case missingAPIKey
+    case missingLondonStrategicEdgeAPIKey
 
     var errorDescription: String? {
         switch self {
         case .missingAPIKey:
             return "Save and test your Alpha Vantage API key in Provider Settings before synchronising corporate actions."
+        case .missingLondonStrategicEdgeAPIKey:
+            return "Save your London Strategic Edge API key in Provider Settings before synchronising exchange rates."
         }
     }
 }
