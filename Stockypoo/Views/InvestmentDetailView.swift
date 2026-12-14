@@ -37,6 +37,7 @@ private struct InvestmentHistoryService {
     func history(
         for portfolio: Portfolio,
         stock: Stock,
+        holding: Holding,
         range: InvestmentHistoryRange,
         asOf date: Date,
         in context: NSManagedObjectContext
@@ -64,6 +65,30 @@ private struct InvestmentHistoryService {
 
         let fxLookup = ExchangeRateLookupService()
         let gainLossService = RealisedGainLossService()
+        let tradeRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        tradeRequest.predicate = NSPredicate(
+            format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
+            portfolio,
+            stock,
+            TransactionStatus.completed.rawValue
+        )
+        let hasTradeHistory = try context.count(for: tradeRequest) > 0
+
+        let openingDate = holding.openingBalanceDate
+        let canUseOpeningBalance = !hasTradeHistory
+            && !holding.needsOpeningBalanceDateReview
+            && openingDate != nil
+            && (holding.quantity ?? .zero).decimalValue > .zero
+
+        let splitRequest = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
+        splitRequest.predicate = NSPredicate(format: "stock == %@", stock)
+        splitRequest.sortDescriptors = [
+            NSSortDescriptor(key: "effectiveDate", ascending: true)
+        ]
+        let splitEvents = canUseOpeningBalance
+            ? try context.fetch(splitRequest)
+            : []
+
         var points: [InvestmentHistoryPoint] = []
 
         for bar in barsInRange {
@@ -75,13 +100,54 @@ private struct InvestmentHistoryService {
                 continue
             }
 
-            let position = try gainLossService.calculate(
-                for: portfolio,
-                stock: stock,
-                asOf: tradingDate,
-                in: context
-            )
-            guard position.endingQuantity > .zero else { continue }
+            let quantity: Decimal
+            let costBasisGBP: Decimal
+
+            if hasTradeHistory {
+                let position = try gainLossService.calculate(
+                    for: portfolio,
+                    stock: stock,
+                    asOf: tradingDate,
+                    in: context
+                )
+                quantity = position.endingQuantity
+                costBasisGBP = position.endingCostBasisGBP
+            } else {
+                guard
+                    canUseOpeningBalance,
+                    let openingDate,
+                    tradingDate >= openingDate
+                else {
+                    continue
+                }
+
+                let openingQuantity = (holding.quantity ?? .zero).decimalValue
+                let openingCostBasis = (holding.totalCostBasisGBP ?? .zero).decimalValue
+                let valuationEnd = UTCDateBoundary.endExclusive(for: tradingDate)
+                var splitAdjustedQuantity = openingQuantity
+
+                for split in splitEvents {
+                    guard
+                        let effectiveDate = split.effectiveDate,
+                        effectiveDate >= UTCDateBoundary.endExclusive(for: openingDate),
+                        effectiveDate < valuationEnd
+                    else {
+                        continue
+                    }
+
+                    let numerator = (split.numerator ?? .zero).decimalValue
+                    let denominator = (split.denominator ?? .zero).decimalValue
+                    guard numerator > .zero, denominator > .zero else {
+                        continue
+                    }
+                    splitAdjustedQuantity *= numerator / denominator
+                }
+
+                quantity = splitAdjustedQuantity
+                costBasisGBP = openingCostBasis
+            }
+
+            guard quantity > .zero else { continue }
 
             let rawCurrency = bar.currencyCode ?? stock.currencyCode ?? "GBP"
             let isPence = MarketDataCurrencyCode.isPence(rawCurrency)
@@ -100,8 +166,8 @@ private struct InvestmentHistoryService {
             points.append(
                 InvestmentHistoryPoint(
                     date: tradingDate,
-                    marketValueGBP: position.endingQuantity * price * exchangeRate,
-                    investedCapitalGBP: position.endingCostBasisGBP
+                    marketValueGBP: quantity * price * exchangeRate,
+                    investedCapitalGBP: costBasisGBP
                 )
             )
         }
@@ -462,6 +528,7 @@ struct InvestmentDetailView: View {
             history = try InvestmentHistoryService().history(
                 for: portfolio,
                 stock: stock,
+                holding: holding,
                 range: selectedRange,
                 asOf: Date(),
                 in: context
