@@ -1062,17 +1062,6 @@ private struct PerformanceHistoryGeneratorView: View {
 
     private let generatedIDsKey = "Stockypoo.Debug.GeneratedPerformanceSnapshotIDs"
 
-    private var dayCount: Int {
-        switch selectedPeriod {
-        case "1M": return 30
-        case "3M": return 90
-        case "6M": return 182
-        case "1Y": return 365
-        case "3Y": return 1095
-        default: return 1825
-        }
-    }
-
     private var targetPortfolios: [Portfolio] {
         guard selectedPortfolioKey != "all",
               let id = UUID(uuidString: selectedPortfolioKey) else {
@@ -1172,7 +1161,16 @@ private struct PerformanceHistoryGeneratorView: View {
         do {
             let calendar = utcCalendar()
             let today = calendar.startOfDay(for: Date())
-            let firstDay = calendar.date(byAdding: .day, value: -(dayCount - 1), to: today) ?? today
+            let periodOffset: DateComponents
+            switch selectedPeriod {
+            case "1M": periodOffset = DateComponents(month: -1)
+            case "3M": periodOffset = DateComponents(month: -3)
+            case "6M": periodOffset = DateComponents(month: -6)
+            case "1Y": periodOffset = DateComponents(year: -1)
+            case "3Y": periodOffset = DateComponents(year: -3)
+            default: periodOffset = DateComponents(year: -5)
+            }
+            let firstDay = calendar.date(byAdding: periodOffset, to: today) ?? today
             let service = PortfolioMarketValuationService()
             // Replace previous synthetic data so changing the period or portfolio
             // produces a clean, consistent test series. Genuine snapshots are untouched.
