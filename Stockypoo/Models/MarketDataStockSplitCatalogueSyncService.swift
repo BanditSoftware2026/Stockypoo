@@ -16,7 +16,7 @@ struct MarketDataStockSplitCatalogueSyncSummary {
     let results: [MarketDataStockSplitCatalogueSyncItemResult]
     let pendingCount: Int
 
-    var totalCount: Int { results.count + pendingCount }
+    var totalCount: Int { results.filter { !$0.isDeferred }.count + pendingCount }
     var succeededCount: Int { results.filter { $0.succeeded }.count }
     var failedCount: Int { results.filter { !$0.succeeded && !$0.isDeferred }.count }
     var importedCount: Int {
@@ -52,18 +52,29 @@ struct MarketDataStockSplitCatalogueSyncService {
         let stocks = try await context.perform {
             let request: NSFetchRequest<Stock> = Stock.fetchRequest()
             request.predicate = NSPredicate(format: "%K == YES", #keyPath(Stock.isActive))
-            request.sortDescriptors = [
-                NSSortDescriptor(keyPath: \Stock.symbol, ascending: true)
-            ]
-
-            return try context.fetch(request).compactMap { stock -> SplitStockSnapshot? in
+            let catalogueStocks = try context.fetch(request)
+            let snapshots = try catalogueStocks.compactMap { stock -> SplitStockSnapshot? in
                 guard let id = stock.id else { return nil }
+                let syncState = try context.marketDataSyncState(
+                    for: stock,
+                    providerIdentifier: provider.identifier + ":splits"
+                )
                 return SplitStockSnapshot(
                     objectID: stock.objectID,
                     id: id,
                     symbol: stock.symbol ?? "",
-                    companyName: stock.companyName ?? stock.symbol ?? "Unknown stock"
+                    companyName: stock.companyName ?? stock.symbol ?? "Unknown stock",
+                    lastSyncedAt: syncState?.lastSyncedAt
                 )
+            }
+            return snapshots.sorted {
+                switch ($0.lastSyncedAt, $1.lastSyncedAt) {
+                case (nil, nil): return $0.symbol < $1.symbol
+                case (nil, _): return true
+                case (_, nil): return false
+                case let (left?, right?):
+                    return left == right ? $0.symbol < $1.symbol : left < right
+                }
             }
         }
 
@@ -106,7 +117,7 @@ struct MarketDataStockSplitCatalogueSyncService {
                     failureMessage: error.localizedDescription,
                     isDeferred: shouldPause
                 ))
-                progress?(index + 1, stocks.count, snapshot.symbol)
+                progress?(results.filter { !$0.isDeferred }.count, stocks.count, snapshot.symbol)
                 if shouldPause { break }
                 continue
             }
@@ -136,4 +147,5 @@ private struct SplitStockSnapshot {
     let id: UUID
     let symbol: String
     let companyName: String
+    let lastSyncedAt: Date?
 }
