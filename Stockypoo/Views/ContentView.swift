@@ -1158,7 +1158,16 @@ private struct PerformanceHistoryGeneratorView: View {
             let today = calendar.startOfDay(for: Date())
             let firstDay = calendar.date(byAdding: .day, value: -(dayCount - 1), to: today) ?? today
             let service = PortfolioMarketValuationService()
-            var generatedIDs = generatedSnapshotIDs
+            // Replace previous synthetic data so changing the period or portfolio
+            // produces a clean, consistent test series. Genuine snapshots are untouched.
+            let previousIDs = generatedSnapshotIDs.compactMap(UUID.init(uuidString:))
+            if !previousIDs.isEmpty {
+                let previousRequest = NSFetchRequest<PortfolioPerformanceSnapshot>(entityName: "PortfolioPerformanceSnapshot")
+                previousRequest.predicate = NSPredicate(format: "id IN %@", previousIDs)
+                try context.fetch(previousRequest).forEach(context.delete)
+            }
+
+            var generatedIDs: [String] = []
             var createdCount = 0
             var skippedCount = 0
 
@@ -1177,17 +1186,12 @@ private struct PerformanceHistoryGeneratorView: View {
                     continue
                 }
 
-                let portfolioStartDate = calendar.startOfDay(
-                    for: portfolio.startDate ?? portfolio.createdAt ?? firstDay
-                )
-                guard portfolioStartDate <= today else {
-                    skippedCount += 1
-                    continue
-                }
-                let startDate = max(firstDay, portfolioStartDate)
+                // Synthetic history deliberately starts before the portfolio's real creation date.
+                // This is test-only data and does not alter the portfolio itself.
+                let startDate = firstDay
                 let daySpan = max(1, calendar.dateComponents([.day], from: startDate, to: today).day ?? 1)
                 let seed = Double((portfolio.id?.uuidString.unicodeScalars.map { Int($0.value) }.reduce(0, +) ?? 1) % 997) / 997.0
-                let targetReturn = -0.12 + seed * 0.42
+                let targetReturn = -0.15 + seed * 0.50
                 let startValue = currentValue / Decimal(1.0 + targetReturn)
                 let costBasis = valuation.valuedCostBasisGBP
                 let existingRequest = NSFetchRequest<PortfolioPerformanceSnapshot>(entityName: "PortfolioPerformanceSnapshot")
@@ -1204,10 +1208,12 @@ private struct PerformanceHistoryGeneratorView: View {
 
                     let progress = Double(offset) / Double(daySpan)
                     let trend = pow(1.0 + targetReturn, progress)
-                    let wave = 1.0 + 0.025 * sin(progress * 12.0 + seed * 8.0)
-                    let noise = 1.0 + 0.008 * sin(Double(offset) * 1.71 + seed * 19.0)
+                    let phase = seed * Double.pi * 2.0
+                    let broadCycle = 0.15 * sin(progress * Double.pi * 6.0 + phase)
+                    let shortCycle = 0.065 * sin(progress * Double.pi * 18.0 + phase * 1.7)
+                    let dailyMovement = 0.012 * sin(Double(offset) * 1.37 + phase * 2.3)
                     let taper = sin(progress * Double.pi)
-                    let factor = trend * (1.0 + (wave * noise - 1.0) * taper)
+                    let factor = trend * max(0.55, 1.0 + (broadCycle + shortCycle + dailyMovement) * taper)
                     let value = offset == daySpan
                         ? currentValue
                         : startValue * Decimal(factor)
