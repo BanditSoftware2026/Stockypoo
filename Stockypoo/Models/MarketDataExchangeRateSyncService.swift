@@ -59,14 +59,22 @@ struct MarketDataExchangeRateSyncService {
         if let earliest = storedBounds.0,
            Self.calendar.date(byAdding: .day, value: 7, to: startDate)! >= earliest,
            let latest = storedBounds.1 {
-            effectiveStartDate = max(
-                startDate,
-                Self.calendar.date(
+            let requestedRangeIsHistorical = latest > endDate
+                && Self.calendar.date(
                     byAdding: .day,
-                    value: -correctionLookbackDays,
-                    to: latest
-                ) ?? startDate
-            )
+                    value: correctionLookbackDays,
+                    to: endDate
+                ).map { latest > $0 } == true
+            effectiveStartDate = requestedRangeIsHistorical
+                ? startDate
+                : max(
+                    startDate,
+                    Self.calendar.date(
+                        byAdding: .day,
+                        value: -correctionLookbackDays,
+                        to: latest
+                    ) ?? startDate
+                )
         } else {
             // No completed historical catalogue exists yet, or its first
             // stored rate is too far after the requested beginning.
