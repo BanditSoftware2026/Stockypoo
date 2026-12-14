@@ -66,7 +66,7 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
         from startDate: Date,
         through endDate: Date
     ) async throws -> [MarketDataDividendEvent] {
-        let response: DividendResponse = try await request(
+        let response: DividendResponse = try await requestCorporateAction(
             function: "DIVIDENDS",
             parameters: [URLQueryItem(name: "symbol", value: Self.alphaVantageSymbol(for: instrument))]
         )
@@ -113,7 +113,7 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
         from startDate: Date,
         through endDate: Date
     ) async throws -> [MarketDataStockSplitEvent] {
-        let response: SplitResponse = try await request(
+        let response: SplitResponse = try await requestCorporateAction(
             function: "SPLITS",
             parameters: [URLQueryItem(name: "symbol", value: Self.alphaVantageSymbol(for: instrument))]
         )
@@ -140,6 +140,24 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
                 numerator: numerator,
                 denominator: denominator
             )
+        }
+    }
+
+    private func requestCorporateAction<Response: Decodable>(
+        function: String,
+        parameters: [URLQueryItem]
+    ) async throws -> Response {
+        do {
+            return try await request(function: function, parameters: parameters)
+        } catch let error as AlphaVantageError {
+            switch error {
+            case .rateLimitExceeded, .dailyRequestLimitReached:
+                throw MarketDataProviderError.rateLimited(
+                    message: error.localizedDescription
+                )
+            default:
+                throw error
+            }
         }
     }
 
