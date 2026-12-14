@@ -281,6 +281,35 @@ struct MarketDataDateRange: Equatable {
 /// as permanently covered because providers can announce events later.
 enum MarketDataSyncCoveragePlanner {
 
+    /// Full-history corporate-action endpoints are cached for 24 hours once
+    /// the requested historical range is fully covered.
+    static func isFreshlyCovered(
+        requestedStartDate: Date,
+        requestedEndDate: Date,
+        coveredFromDate: Date?,
+        coveredThroughDate: Date?,
+        lastSyncedAt: Date?,
+        asOf: Date,
+        cacheDuration: TimeInterval = 24 * 60 * 60
+    ) -> Bool {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let today = calendar.startOfDay(for: asOf)
+        let historicalEnd = min(requestedEndDate, today)
+
+        guard requestedEndDate <= today,
+              let coveredFromDate,
+              let coveredThroughDate,
+              let lastSyncedAt,
+              coveredFromDate <= requestedStartDate,
+              coveredThroughDate >= historicalEnd else {
+            return false
+        }
+
+        let age = asOf.timeIntervalSince(lastSyncedAt)
+        return age >= 0 && age < cacheDuration
+    }
+
     static func ranges(
         requestedStartDate: Date,
         requestedEndDate: Date,
