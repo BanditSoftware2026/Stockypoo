@@ -218,6 +218,14 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
         guard let httpResponse = response as? HTTPURLResponse else {
             throw AlphaVantageError.invalidResponseDetails("The server response was not an HTTP response.")
         }
+        if httpResponse.statusCode == 429 {
+            let providerError = MarketDataProviderError.rateLimited(
+                message: "Alpha Vantage has temporarily rate limited requests.",
+                retryAfter: MarketDataProviderError.retryDate(from: httpResponse)
+            )
+            await ProviderRequestGate.shared.record(providerError, for: requestQuotaIdentifier)
+            throw providerError
+        }
         guard (200...299).contains(httpResponse.statusCode) else {
             let body = Self.responsePreview(data)
             throw AlphaVantageError.invalidResponseDetails(
@@ -240,6 +248,8 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
             }
             if let message = apiError.note, !message.isEmpty {
                 if Self.isRateLimitMessage(message) {
+                    let providerError = MarketDataProviderError.rateLimited(message: message)
+                    await ProviderRequestGate.shared.record(providerError, for: requestQuotaIdentifier)
                     throw AlphaVantageError.rateLimitExceeded(message: message)
                 }
                 // A Note is not automatically a rate-limit response. Preserve
