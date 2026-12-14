@@ -23,7 +23,9 @@ struct BuyInvestmentView: View {
     @State private var quantityText = "1"
     @State private var exchangeRateText = ""
     @State private var marketPrice: Decimal?
+    @State private var marketPriceText = ""
     @State private var marketPriceDate: Date?
+    @State private var purchaseDate = Date()
     @State private var isLoadingPrice = false
     @State private var isPurchasing = false
     @State private var errorMessage: String?
@@ -82,6 +84,7 @@ struct BuyInvestmentView: View {
             && selectedStock != nil
             && marketPrice != nil
             && marketPriceDate != nil
+            && purchaseDate <= Date()
             && (quantity ?? .zero) > .zero
             && (exchangeRate ?? .zero) > .zero
             && totalCostGBP <= portfolio.availableCashGBP
@@ -91,6 +94,7 @@ struct BuyInvestmentView: View {
         Form {
             portfolioSection
             investmentSection
+            purchaseDateSection
             priceSection
             quantitySection
             costSection
@@ -124,6 +128,7 @@ struct BuyInvestmentView: View {
         }
         .onChange(of: selectedStockID) { _ in
             marketPrice = nil
+            marketPriceText = ""
             marketPriceDate = nil
             exchangeRateText = ""
             errorMessage = nil
@@ -183,6 +188,21 @@ struct BuyInvestmentView: View {
         }
     }
 
+    private var purchaseDateSection: some View {
+        Section {
+            DatePicker(
+                "Purchase date",
+                selection: $purchaseDate,
+                in: ...Date(),
+                displayedComponents: .date
+            )
+        } header: {
+            Text("Execution date")
+        } footer: {
+            Text("Choose a date on or after the portfolio start date. Stockypoo will use the latest available closing price on or before that date.")
+        }
+    }
+
     private var priceSection: some View {
         Section {
 
@@ -193,16 +213,23 @@ struct BuyInvestmentView: View {
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 }
-            } else if let marketPrice, let stock = selectedStock {
-                LabeledContent(
-                    "Latest closing price",
-                    value: MarketDataCurrencyCode.isPence(stock.currencyCode ?? "")
-                        ? "\(marketPrice.formatted())p"
-                        : marketPrice.formatted(.currency(code: stock.currencyCode ?? "GBP"))
+            } else if marketPrice != nil, let stock = selectedStock {
+                TextField(
+                    MarketDataCurrencyCode.isPence(stock.currencyCode ?? "")
+                        ? "Purchase price per share (pence)"
+                        : "Purchase price per share (\(stock.currencyCode ?? "GBP"))",
+                    text: $marketPriceText
                 )
+                .keyboardType(.decimalPad)
+                .onChange(of: marketPriceText) { newValue in
+                    marketPrice = Decimal(
+                        string: newValue.trimmingCharacters(in: .whitespacesAndNewlines),
+                        locale: Locale(identifier: "en_GB")
+                    )
+                }
                 if let marketPriceDate {
                     LabeledContent(
-                        "Price date",
+                        "Historical closing price date",
                         value: marketPriceDate.formatted(date: .abbreviated, time: .omitted)
                     )
                 }
@@ -236,7 +263,7 @@ struct BuyInvestmentView: View {
         } header: {
             Text("Market price")
         } footer: {
-            Text("Stockypoo uses the latest available daily closing price, not a live intraday quote.")
+            Text("The price is prefilled from the latest available daily close on or before the selected purchase date. You can adjust it manually.")
         }
     }
 
@@ -301,7 +328,7 @@ struct BuyInvestmentView: View {
                         }
                         provider = TwelveDataProvider(apiKey: apiKey)
                     }
-                    let endDate = Date()
+                    let endDate = purchaseDate
                     let startDate = Calendar.current.date(
                         byAdding: .day,
                         value: -30,
@@ -317,12 +344,15 @@ struct BuyInvestmentView: View {
                     )
                 }
 
-                guard let price = latestStoredPrice(for: stock) else {
+                guard let price = latestStoredPrice(for: stock, onOrBefore: purchaseDate),
+                      let close = price.closePrice?.decimalValue,
+                      let tradingDate = price.tradingDate else {
                     throw MarketPriceLoadError.noPrice
                 }
 
-                marketPrice = price.closePrice?.decimalValue
-                marketPriceDate = price.tradingDate
+                marketPrice = close
+                marketPriceText = NSDecimalNumber(decimal: close).stringValue
+                marketPriceDate = tradingDate
 
                 if MarketDataCurrencyCode.isPence(stock.currencyCode ?? "") {
                     exchangeRateText = "0.01"
@@ -379,13 +409,17 @@ struct BuyInvestmentView: View {
         }
     }
 
-    private func latestStoredPrice(for stock: Stock) -> DailyPriceBar? {
+    private func latestStoredPrice(for stock: Stock, onOrBefore date: Date) -> DailyPriceBar? {
         let request = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
         request.fetchLimit = 1
         request.sortDescriptors = [
             NSSortDescriptor(key: "tradingDate", ascending: false)
         ]
-        request.predicate = NSPredicate(format: "stock == %@", stock)
+        request.predicate = NSPredicate(
+            format: "stock == %@ AND tradingDate <= %@",
+            stock,
+            date as NSDate
+        )
         return try? context.fetch(request).first
     }
 
@@ -395,7 +429,7 @@ struct BuyInvestmentView: View {
               let marketPrice,
               let exchangeRate,
               let marketPriceDate else {
-            errorMessage = "Check the investment, quantity, market price and currency conversion."
+            errorMessage = "Check the investment, quantity, purchase price and currency conversion."
             return
         }
 
@@ -408,6 +442,7 @@ struct BuyInvestmentView: View {
                 pricePerShare: marketPrice,
                 exchangeRateToGBP: exchangeRate,
                 marketPriceAsOf: marketPriceDate,
+                executedAt: purchaseDate,
                 in: context
             )
 
@@ -433,7 +468,7 @@ struct BuyInvestmentView: View {
                 }
             }
 
-            purchaseSummary = "Bought \(quantityText) \(stock.symbol ?? "units"). Total cost \(result.totalCostGBP.formatted(.currency(code: "GBP"))), including a Bandit Bank fee of \(result.banditFeeGBP.formatted(.currency(code: "GBP")))."
+            purchaseSummary = "Bought \(quantityText) \(stock.symbol ?? "units") dated \(purchaseDate.formatted(date: .abbreviated, time: .omitted)). Total cost \(result.totalCostGBP.formatted(.currency(code: "GBP"))), including a Bandit Bank fee of \(result.banditFeeGBP.formatted(.currency(code: "GBP")))."
             showingPurchaseComplete = true
         } catch {
             context.rollback()
