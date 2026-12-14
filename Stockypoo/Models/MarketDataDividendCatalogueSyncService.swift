@@ -159,15 +159,7 @@ struct MarketDataDividendCatalogueSyncService {
         )
     }
     private static func shouldPauseQueue(for error: Error) -> Bool {
-        guard let alphaVantageError = error as? AlphaVantageError else {
-            return false
-        }
-        switch alphaVantageError {
-        case .rateLimitExceeded(_), .dailyRequestLimitReached:
-            return true
-        default:
-            return false
-        }
+        error is MarketDataProviderError
     }
 }
 
