@@ -186,6 +186,16 @@ struct MarketDataCatalogueSyncRunner {
                     throw MarketDataSyncError.missingStockIdentity
                 }
                 summary = try await sync(stock, stockContext)
+
+                try await stockContext.perform {
+                    try markAttempt(
+                        objectID: snapshot.objectID,
+                        providerIdentifier: coverageIdentifier,
+                        at: attemptDate,
+                        in: stockContext
+                    )
+                    try stockContext.save()
+                }
             } catch {
                 await stockContext.perform { stockContext.rollback() }
 
@@ -197,12 +207,17 @@ struct MarketDataCatalogueSyncRunner {
                 }
 
                 let shouldPause = (error as? MarketDataProviderError)?.pausesCatalogueQueue == true
-                try await recordAttempt(
-                    for: snapshot,
-                    providerIdentifier: coverageIdentifier,
-                    at: attemptDate,
-                    in: context
-                )
+                if !shouldPause {
+                    try await context.perform {
+                        try markAttempt(
+                            objectID: snapshot.objectID,
+                            providerIdentifier: coverageIdentifier,
+                            at: attemptDate,
+                            in: context
+                        )
+                        if context.hasChanges { try context.save() }
+                    }
+                }
 
                 results.append(MarketDataCatalogueRunItem(
                     stockID: snapshot.id,
@@ -219,27 +234,13 @@ struct MarketDataCatalogueSyncRunner {
                 continue
             }
 
-            try await stockContext.perform {
-                let stock = try stockContext.existingObject(with: snapshot.objectID) as? Stock
-                guard let stock else { throw MarketDataSyncError.missingStockIdentity }
-                let state = try stockContext.marketDataSyncState(
-                    for: stock,
-                    providerIdentifier: coverageIdentifier
-                )
-                if let state {
-                    state.lastAttemptedAt = attemptDate
-                } else {
-                    let newState = MarketDataSyncState(context: stockContext)
-                    newState.id = UUID()
-                    newState.stock = stock
-                    newState.providerIdentifier = coverageIdentifier
-                    newState.lastAttemptedAt = attemptDate
+            do {
+                try await context.perform {
+                    if context.hasChanges { try context.save() }
                 }
-                if stockContext.hasChanges { try stockContext.save() }
-            }
-
-            try await context.perform {
-                if context.hasChanges { try context.save() }
+            } catch {
+                await context.perform { context.rollback() }
+                throw error
             }
 
             results.append(MarketDataCatalogueRunItem(
@@ -261,30 +262,27 @@ struct MarketDataCatalogueSyncRunner {
         )
     }
 
-    private func recordAttempt(
-        for snapshot: CatalogueStockSnapshot,
+    private func markAttempt(
+        objectID: NSManagedObjectID,
         providerIdentifier: String,
         at date: Date,
         in context: NSManagedObjectContext
-    ) async throws {
-        try await context.perform {
-            guard let stock = try context.existingObject(with: snapshot.objectID) as? Stock else {
-                throw MarketDataSyncError.missingStockIdentity
-            }
-            let state = try context.marketDataSyncState(
-                for: stock,
-                providerIdentifier: providerIdentifier
-            )
-            if let state {
-                state.lastAttemptedAt = date
-            } else {
-                let newState = MarketDataSyncState(context: context)
-                newState.id = UUID()
-                newState.stock = stock
-                newState.providerIdentifier = providerIdentifier
-                newState.lastAttemptedAt = date
-            }
-            if context.hasChanges { try context.save() }
+    ) throws {
+        let object = try? context.existingObject(with: objectID)
+        guard let stock = object as? Stock else { return }
+
+        let state = try context.marketDataSyncState(
+            for: stock,
+            providerIdentifier: providerIdentifier
+        )
+        if let state {
+            state.lastAttemptedAt = date
+        } else {
+            let newState = MarketDataSyncState(context: context)
+            newState.id = UUID()
+            newState.stock = stock
+            newState.providerIdentifier = providerIdentifier
+            newState.lastAttemptedAt = date
         }
     }
 }
