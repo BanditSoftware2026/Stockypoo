@@ -72,12 +72,13 @@ actor ProviderRequestGate {
                 let message = defaults.string(forKey: messageKey(for: providerIdentifier))
                     ?? "The \(providerIdentifier) data provider is temporarily unavailable."
                 let retryError: MarketDataProviderError
-                switch CooldownReason(
+                let reason = CooldownReason(
                     rawValue: defaults.string(forKey: reasonKey(for: providerIdentifier)) ?? ""
-                ) {
-                case .dailyRequestLimitReached:
+                )
+                switch reason {
+                case .some(.dailyRequestLimitReached):
                     retryError = .dailyRequestLimitReached(message: message)
-                case .rateLimited, .none:
+                case .some(.rateLimited), .none:
                     retryError = .rateLimited(message: message, retryAfter: cooldown)
                 }
                 throw retryError
@@ -120,7 +121,10 @@ actor ProviderRequestGate {
             message = errorMessage
 
         case .dailyRequestLimitReached(let errorMessage):
-            requestedUntil = dailyQuotaResetDate ?? Self.nextUTCMidnight(after: now)
+            let proposedReset = dailyQuotaResetDate.flatMap { date in
+                date.timeIntervalSince1970.isFinite && date > now ? date : nil
+            }
+            requestedUntil = proposedReset ?? Self.nextUTCMidnight(after: now)
             reason = .dailyRequestLimitReached
             message = errorMessage
         }
