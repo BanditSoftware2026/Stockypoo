@@ -1,5 +1,16 @@
 import Foundation
 
+enum MarketDataProviderError: LocalizedError {
+    case rateLimited(message: String)
+
+    var errorDescription: String? {
+        switch self {
+        case .rateLimited(let message):
+            return message
+        }
+    }
+}
+
 /// Keeps quoted-currency units distinct. London prices may be quoted in pence
 /// (GBp/GBX), which must not be treated as pounds (GBP).
 enum MarketDataCurrencyCode {
