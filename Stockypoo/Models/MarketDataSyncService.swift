@@ -114,11 +114,18 @@ struct MarketDataSyncService {
         var downloadedPoints: [MarketDataPricePoint] = []
 
         for range in ranges {
-            let points = try await provider.fetchDailyPrices(
-                for: setup.0,
-                from: range.start,
-                through: range.end
-            )
+            let points: [MarketDataPricePoint]
+            do {
+                try await ProviderRequestGate.shared.waitTurn(for: providerIdentifier)
+                points = try await provider.fetchDailyPrices(
+                    for: setup.0,
+                    from: range.start,
+                    through: range.end
+                )
+            } catch let error as MarketDataProviderError {
+                await ProviderRequestGate.shared.record(error, for: providerIdentifier)
+                throw error
+            }
             downloadedPoints.append(contentsOf: points)
         }
 
