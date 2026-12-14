@@ -2,7 +2,7 @@ import SwiftUI
 import Charts
 import CoreData
 
-private enum InvestmentHistoryRange: String, CaseIterable, Identifiable {
+private enum InvestmentHistoryRange: String, CaseIterable, Identifiable, Equatable {
     case week = "1W"
     case month = "1M"
     case threeMonths = "3M"
