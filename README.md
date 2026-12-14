@@ -204,11 +204,13 @@ A provider may support daily prices while not supporting every other capability 
 
 Market-data providers are accessed through a common `MarketDataProvider` protocol.
 
-The protocol returns Stockypoo-defined types such as:
+The price and corporate-action protocol returns Stockypoo-defined types such as:
 
 - `MarketDataInstrument`
 - `MarketDataPricePoint`
 - `MarketDataDividendEvent`
+
+Daily FX is exposed through the focused `MarketDataExchangeRateProvider` capability and normalized `MarketDataExchangeRatePoint` type, so providers do not need to implement exchange-rate support unless they offer it.
 
 Provider-specific response formats are translated inside the provider adapter. The rest of the app should work with normalized Stockypoo data, not raw provider JSON or provider-specific exchange codes.
 
