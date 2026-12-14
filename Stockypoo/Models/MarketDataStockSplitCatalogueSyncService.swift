@@ -161,7 +161,7 @@ struct MarketDataStockSplitCatalogueSyncService {
         )
     }
     private static func shouldPauseQueue(for error: Error) -> Bool {
-        error is MarketDataProviderError
+        (error as? MarketDataProviderError)?.pausesCatalogueQueue == true
     }
 }
 
