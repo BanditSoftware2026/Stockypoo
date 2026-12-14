@@ -188,13 +188,13 @@ Market-data synchronisation is designed to:
 - Resume catalogue work fairly by prioritising instruments least recently attempted.
 - Pause a catalogue queue when a provider reports a rate limit or exhausted daily request allowance.
 - Persist progress as individual instruments are processed, so completed work is not needlessly repeated after interruption.
-- Run daily foreign-exchange and supported corporate-action synchronisation through iOS background processing when the operating system grants time.
+- Run supported corporate-action synchronisation through iOS background processing when the operating system grants time.
 
 Provider limits, such as maximum records per request and API credit limits, must be respected by each adapter. Background execution is best-effort: iOS controls when tasks run, and force-quitting the app prevents the system from relaunching it for background work.
 
 ### Dividends and foreign exchange
 
-Dividend events and exchange rates have their own normalized models and import paths. London Strategic Edge supplies the daily GBP/USD Forex candles used for the USD-to-GBP history. Its GBP/USD daily bid close is inverted and stored using Stockypoo's convention of one unit of base currency (USD) equalling the recorded number of quote-currency units (GBP). The FX catalogue is backfilled from the provider's available history beginning in September 2009, saved in resumable date chunks, and refreshed with a seven-day correction lookback. Weekend and market-holiday valuations use the most recent stored rate within the existing seven-day lookup window.
+Dividend events and exchange rates have their own normalized models and import paths. Portfolio valuation first checks locally stored exchange rates. If a required rate is missing, Stockypoo requests the historical rate on demand from Twelve Data, with London Strategic Edge as a USD-to-GBP fallback, then saves the result locally. Subsequent valuations reuse the stored rate and the existing seven-day lookback. This avoids downloading and maintaining a large FX archive when only a small number of currency/date combinations are needed.
 
 A provider may support daily prices while not supporting every other capability in Stockypoo. Unsupported capabilities should be reported honestly rather than silently treated as available.
 
@@ -210,7 +210,7 @@ The price and corporate-action protocol returns Stockypoo-defined types such as:
 - `MarketDataPricePoint`
 - `MarketDataDividendEvent`
 
-Daily FX is exposed through the focused `MarketDataExchangeRateProvider` capability and normalized `MarketDataExchangeRatePoint` type, so providers do not need to implement exchange-rate support unless they offer it.
+Foreign-exchange retrieval is handled by the focused provider adapters and normalized exchange-rate records. It is requested only when portfolio valuation needs a rate that is not already stored.
 
 Provider-specific response formats are translated inside the provider adapter. The rest of the app should work with normalized Stockypoo data, not raw provider JSON or provider-specific exchange codes.
 
@@ -230,7 +230,7 @@ For example, Twelve Data uses MIC exchange identifiers such as `XLON` and `XNAS`
 
 ### Current provider integration
 
-**London Strategic Edge** is integrated for the UK share catalogue, daily historical UK prices and daily Forex history. It uses the provider's `uk_stocks` market for UK instruments and `forex` market for currency pairs. UK prices are quoted in pence and stored as `GBX`; the buy/sell workflow converts pence to pounds using the existing 0.01 factor. Daily `GBP_USD` candles are inverted and stored as `USD` to `GBP` rates for portfolio valuation.
+**London Strategic Edge** is integrated for the UK share catalogue and daily historical UK prices. It uses the provider's `uk_stocks` market for UK instruments. UK prices are quoted in pence and stored as `GBX`; the buy/sell workflow converts pence to pounds using the existing 0.01 factor. It also provides an on-demand USD-to-GBP fallback when Twelve Data is unavailable.
 
 **Twelve Data** remains available for the existing US-market workflow and as the purchase/sale workflow's historical FX fallback when a rate is not already stored. **Alpha Vantage** is integrated separately for corporate-action history, including dividend and stock-split events. Corporate-action catalogue synchronisation is provider-neutral at the service layer, with provider-specific request and rate-limit handling kept inside each adapter.
 
@@ -386,7 +386,7 @@ To build the project, you need:
 2. Xcode 14.2 with the iOS SDK and simulator runtimes required by the project.
 3. Access to this private GitHub repository.
 4. An Apple development signing identity if you want to install the app on a physical device.
-5. A London Strategic Edge account and API key for UK prices and daily FX history; a Twelve Data account and API key for the current US-market workflow and purchase/sale FX fallback; and an Alpha Vantage key for dividend and split history.
+5. A London Strategic Edge account and API key for UK prices (and optional USD-to-GBP fallback); a Twelve Data account and API key for the current US-market workflow and on-demand FX; and an Alpha Vantage key for dividend and split history.
 
 Do not put API keys into source files or project configuration.
 
@@ -410,7 +410,7 @@ Do not put API keys into source files or project configuration.
 
 6. Build and run.
 
-7. To test market-data connectivity, open Provider Settings and enter the API key for the provider capability you want to use. London Strategic Edge is required for daily FX history.
+7. To test market-data connectivity, open Provider Settings and enter the API key for the provider capability you want to use. FX rates are fetched only when a portfolio valuation needs one and no suitable rate is already stored.
 
 The project uses a manually maintained Xcode project file. When adding a new Swift source file, make sure it is included in the appropriate Xcode group and the app target's Compile Sources build phase.
 
@@ -474,7 +474,6 @@ The roadmap is indicative and will evolve as the project develops.
 - Extend provider capability support for additional market-data sources.
 - Improve historical data handling for provider request limits and large date ranges.
 - Expand supported exchanges and countries.
-- Improve FX sync status and data-quality reporting.
 - Make provider coverage and data freshness clear to users.
 
 ### Investment simulation
