@@ -204,31 +204,40 @@ struct PortfolioDetailView: View {
     }
 
     private func refreshMarketValuation() {
-        do {
-            let valuationDate = Date()
-            let valuation = try PortfolioMarketValuationService().calculate(
-                for: portfolio,
-                asOf: valuationDate,
-                in: context
-            )
-            let realisedGainLoss = try? calculateRealisedGainLossGBP()
+        let valuationDate = Date()
 
-            _ = try PortfolioPerformanceSnapshotService().recordSnapshot(
-                for: portfolio,
+        Task { @MainActor in
+            await ExchangeRatePreparationService().prepareRates(
+                for: [portfolio],
                 asOf: valuationDate,
                 in: context
             )
 
-            if context.hasChanges {
-                try context.save()
+            do {
+                let valuation = try PortfolioMarketValuationService().calculate(
+                    for: portfolio,
+                    asOf: valuationDate,
+                    in: context
+                )
+                let realisedGainLoss = try? calculateRealisedGainLossGBP()
+
+                _ = try PortfolioPerformanceSnapshotService().recordSnapshot(
+                    for: portfolio,
+                    asOf: valuationDate,
+                    in: context
+                )
+
+                if context.hasChanges {
+                    try context.save()
+                }
+
+                marketValuation = valuation
+                realisedGainLossBreakdown = realisedGainLoss
+                marketValuationErrorMessage = nil
+            } catch {
+                marketValuation = nil
+                marketValuationErrorMessage = error.localizedDescription
             }
-
-            marketValuation = valuation
-            realisedGainLossBreakdown = realisedGainLoss
-            marketValuationErrorMessage = nil
-        } catch {
-            marketValuation = nil
-            marketValuationErrorMessage = error.localizedDescription
         }
     }
 
