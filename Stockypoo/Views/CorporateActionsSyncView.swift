@@ -2,7 +2,6 @@ import SwiftUI
 import CoreData
 
 struct CorporateActionsSyncView: View {
-    @Environment(\.managedObjectContext) private var context
     @State private var startDate: Date
 
     init() {
@@ -178,6 +177,8 @@ struct CorporateActionsSyncView: View {
 
         Task {
             defer { isSyncingDividends = false }
+            let syncContext = PersistenceController.shared.container.newBackgroundContext()
+            syncContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
             do {
                 let alphaVantage = try provider()
                 let (start, end) = dateRange()
@@ -185,15 +186,12 @@ struct CorporateActionsSyncView: View {
                     from: start,
                     through: end,
                     using: alphaVantage,
-                    in: context
+                    in: syncContext
                 ) { completed, total, symbol in
                     DispatchQueue.main.async {
                         dividendProgress = "\(completed)/\(total)"
                         currentDividendStock = symbol
                     }
-                }
-                try await context.perform {
-                    if context.hasChanges { try context.save() }
                 }
                 dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.pendingCount) queued for a later run, \(summary.importedCount) events imported or refreshed; \(summary.deletedCount) removed."
                 dividendProgress = "Finished"
@@ -206,7 +204,7 @@ struct CorporateActionsSyncView: View {
                     showingError = true
                 }
             } catch {
-                await context.perform { context.rollback() }
+                await syncContext.perform { syncContext.rollback() }
                 errorMessage = error.localizedDescription
                 showingError = true
                 dividendProgress = "Failed"
@@ -224,6 +222,8 @@ struct CorporateActionsSyncView: View {
 
         Task {
             defer { isSyncingSplits = false }
+            let syncContext = PersistenceController.shared.container.newBackgroundContext()
+            syncContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
             do {
                 let alphaVantage = try provider()
                 let (start, end) = dateRange()
@@ -231,15 +231,12 @@ struct CorporateActionsSyncView: View {
                     from: start,
                     through: end,
                     using: alphaVantage,
-                    in: context
+                    in: syncContext
                 ) { completed, total, symbol in
                     DispatchQueue.main.async {
                         splitProgress = "\(completed)/\(total)"
                         currentSplitStock = symbol
                     }
-                }
-                try await context.perform {
-                    if context.hasChanges { try context.save() }
                 }
                 splitResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.pendingCount) queued for a later run, \(summary.importedCount) split events imported or refreshed; \(summary.deletedCount) removed."
                 splitProgress = "Finished"
@@ -252,7 +249,7 @@ struct CorporateActionsSyncView: View {
                     showingError = true
                 }
             } catch {
-                await context.perform { context.rollback() }
+                await syncContext.perform { syncContext.rollback() }
                 errorMessage = error.localizedDescription
                 showingError = true
                 splitProgress = "Failed"
