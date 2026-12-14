@@ -19,6 +19,10 @@ struct ContentView: View {
     @State private var showingTaxSummary = false
     @State private var showingTaxSettings = false
     @State private var portfolioOrder: [UUID] = []
+    @State private var portfolioToDelete: Portfolio?
+    @State private var showingDeleteConfirmation = false
+    @State private var showingDeleteError = false
+    @State private var deleteErrorMessage = ""
 
     private let portfolioOrderKey = "portfolioDisplayOrder"
 
@@ -271,6 +275,14 @@ struct ContentView: View {
                         ) {
                             PortfolioRow(portfolio: portfolio)
                         }
+                        .swipeActions(edge: .trailing) {
+                            Button(role: .destructive) {
+                                portfolioToDelete = portfolio
+                                showingDeleteConfirmation = true
+                            } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
                     }
                     .onMove(perform: moveArchivedPortfolios)
                 } header: {
@@ -281,6 +293,49 @@ struct ContentView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .confirmationDialog(
+            "Delete \(portfolioToDelete?.name ?? "this portfolio")?",
+            isPresented: $showingDeleteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Delete Portfolio", role: .destructive) {
+                deleteArchivedPortfolio()
+            }
+            Button("Cancel", role: .cancel) {
+                portfolioToDelete = nil
+            }
+        } message: {
+            Text("This permanently deletes the portfolio and its holdings, transactions, dividends, tax records and performance history. This cannot be undone.")
+        }
+        .alert("Unable to delete portfolio", isPresented: $showingDeleteError) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(deleteErrorMessage)
+        }
+    }
+
+    private func deleteArchivedPortfolio() {
+        guard let portfolio = portfolioToDelete, portfolio.isArchived else { return }
+
+        let deletedID = portfolio.id
+        context.delete(portfolio)
+
+        do {
+            try context.save()
+            if let deletedID {
+                portfolioOrder.removeAll { $0 == deletedID }
+                UserDefaults.standard.set(
+                    portfolioOrder.map(\.uuidString),
+                    forKey: portfolioOrderKey
+                )
+            }
+            portfolioToDelete = nil
+        } catch {
+            context.rollback()
+            portfolioToDelete = nil
+            deleteErrorMessage = error.localizedDescription
+            showingDeleteError = true
+        }
     }
 }
 
