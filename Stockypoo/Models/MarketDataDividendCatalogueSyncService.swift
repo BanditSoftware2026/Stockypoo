@@ -60,7 +60,6 @@ struct MarketDataDividendCatalogueSyncService {
             providerIdentifier: provider.identifier,
             dataType: "dividends",
             in: context,
-            fetchedAt: fetchedAt,
             progress: progress
         ) { stock, stockContext in
             try await stockSyncService.synchronise(
