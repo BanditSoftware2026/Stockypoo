@@ -2,10 +2,18 @@ import Foundation
 
 enum MarketDataProviderError: LocalizedError {
     case rateLimited(message: String)
+    case dailyRequestLimitReached(message: String)
+
+    var pausesCatalogueQueue: Bool {
+        switch self {
+        case .rateLimited, .dailyRequestLimitReached:
+            return true
+        }
+    }
 
     var errorDescription: String? {
         switch self {
-        case .rateLimited(let message):
+        case .rateLimited(let message), .dailyRequestLimitReached(let message):
             return message
         }
     }
