@@ -489,40 +489,50 @@ private struct PortfolioRow: View {
     }
 
     private func refreshPortfolioValuation() {
-        do {
-            let valuation = try PortfolioMarketValuationService().calculate(
-                for: portfolio,
-                asOf: Date(),
+        let valuationDate = Date()
+
+        Task { @MainActor in
+            await ExchangeRatePreparationService().prepareRates(
+                for: [portfolio],
+                asOf: valuationDate,
                 in: context
             )
 
-            guard !valuation.hasIncompleteValuation else {
-                let missingPrices = valuation.missingPriceCount
-                let missingRates = valuation.missingExchangeRateCount
-                let skipped = valuation.skippedHoldingCount
-                var issues: [String] = []
-                if missingPrices > 0 {
-                    issues.append("\(missingPrices) missing price\(missingPrices == 1 ? "" : "s")")
-                }
-                if missingRates > 0 {
-                    issues.append("\(missingRates) missing exchange rate\(missingRates == 1 ? "" : "s")")
-                }
-                if skipped > 0 {
-                    issues.append("\(skipped) unvalued holding\(skipped == 1 ? "" : "s")")
-                }
-                valuationMessage = "Incomplete valuation: " + issues.joined(separator: ", ") +
-                    ". The last calculated value is retained where available."
-                return
-            }
+            do {
+                let valuation = try PortfolioMarketValuationService().calculate(
+                    for: portfolio,
+                    asOf: valuationDate,
+                    in: context
+                )
 
-            let cashBalance = (portfolio.cashBalanceGBP ?? .zero).decimalValue
-            portfolioValuationGBP = cashBalance + valuation.totalMarketValueGBP
-            valuationMessage = valuation.staleHoldingCount > 0
-                ? "Includes closing prices older than seven days for \(valuation.staleHoldingCount) holding\(valuation.staleHoldingCount == 1 ? "" : "s")."
-                : nil
-        } catch {
-            print("PortfolioRow refreshPortfolioValuation", error)
-            valuationMessage = "Unable to recalculate the valuation. The last calculated value is retained where available."
+                guard !valuation.hasIncompleteValuation else {
+                    let missingPrices = valuation.missingPriceCount
+                    let missingRates = valuation.missingExchangeRateCount
+                    let skipped = valuation.skippedHoldingCount
+                    var issues: [String] = []
+                    if missingPrices > 0 {
+                        issues.append("\(missingPrices) missing price\(missingPrices == 1 ? "" : "s")")
+                    }
+                    if missingRates > 0 {
+                        issues.append("\(missingRates) missing exchange rate\(missingRates == 1 ? "" : "s")")
+                    }
+                    if skipped > 0 {
+                        issues.append("\(skipped) unvalued holding\(skipped == 1 ? "" : "s")")
+                    }
+                    valuationMessage = "Incomplete valuation: " + issues.joined(separator: ", ") +
+                        ". The last calculated value is retained where available."
+                    return
+                }
+
+                let cashBalance = (portfolio.cashBalanceGBP ?? .zero).decimalValue
+                portfolioValuationGBP = cashBalance + valuation.totalMarketValueGBP
+                valuationMessage = valuation.staleHoldingCount > 0
+                    ? "Includes closing prices older than seven days for \(valuation.staleHoldingCount) holding\(valuation.staleHoldingCount == 1 ? "" : "s")."
+                    : nil
+            } catch {
+                print("PortfolioRow refreshPortfolioValuation", error)
+                valuationMessage = "Unable to recalculate the valuation. The last calculated value is retained where available."
+            }
         }
     }
 }
