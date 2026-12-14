@@ -395,6 +395,7 @@ struct TwelveDataProvider: MarketDataProvider {
         request.setValue("apikey \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
 
+        try await ProviderRequestGate.shared.waitTurn(for: requestQuotaIdentifier)
         let (data, response) = try await session.data(for: request)
 
         guard let httpResponse = response as? HTTPURLResponse else {
@@ -411,10 +412,12 @@ struct TwelveDataProvider: MarketDataProvider {
         }
 
         if httpResponse.statusCode == 429 {
-            throw MarketDataProviderError.rateLimited(
+            let error = MarketDataProviderError.rateLimited(
                 message: TwelveDataError.rateLimitExceeded.localizedDescription,
                 retryAfter: MarketDataProviderError.retryDate(from: httpResponse)
             )
+            await ProviderRequestGate.shared.record(error, for: requestQuotaIdentifier)
+            throw error
         }
 
         guard (200...299).contains(httpResponse.statusCode) else {
@@ -434,10 +437,12 @@ struct TwelveDataProvider: MarketDataProvider {
                 let message = apiError.message ?? "The Twelve Data request was rejected."
                 if message.localizedCaseInsensitiveContains("limit") ||
                     message.localizedCaseInsensitiveContains("credits") {
-                    throw MarketDataProviderError.rateLimited(
+                    let error = MarketDataProviderError.rateLimited(
                         message: TwelveDataError.rateLimitExceeded.localizedDescription,
                         retryAfter: MarketDataProviderError.retryDate(from: httpResponse)
                     )
+                    await ProviderRequestGate.shared.record(error, for: requestQuotaIdentifier)
+                    throw error
                 }
             }
             throw TwelveDataError.provider(
