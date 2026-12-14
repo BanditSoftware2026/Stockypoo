@@ -151,8 +151,12 @@ struct AlphaVantageProvider: MarketDataProvider, MarketDataStockSplitProvider, M
             return try await request(function: function, parameters: parameters)
         } catch let error as AlphaVantageError {
             switch error {
-            case .rateLimitExceeded, .dailyRequestLimitReached:
+            case .rateLimitExceeded:
                 throw MarketDataProviderError.rateLimited(
+                    message: error.localizedDescription
+                )
+            case .dailyRequestLimitReached:
+                throw MarketDataProviderError.dailyRequestLimitReached(
                     message: error.localizedDescription
                 )
             default:
