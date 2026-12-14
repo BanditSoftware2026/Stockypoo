@@ -92,6 +92,9 @@ final class MarketDataCatalogueSyncServiceTests: XCTestCase {
 
         provider.requestedSymbols.removeAll()
         provider.rateLimitedSymbols = []
+        UserDefaults.standard.removeObject(
+            forKey: "providerRequestGate.cooldown.\(provider.identifier)"
+        )
 
         let second = try await MarketDataCatalogueSyncService()
             .synchroniseActiveStocks(
@@ -166,7 +169,7 @@ final class MarketDataCatalogueSyncServiceTests: XCTestCase {
 }
 
 private final class CatalogueStubProvider: MarketDataProvider {
-    let identifier = "catalogue-test-provider"
+    let identifier = "catalogue-test-provider-\(UUID().uuidString)"
     var requestedSymbols: [String] = []
     let failingSymbols: Set<String>
     var rateLimitedSymbols: Set<String>
