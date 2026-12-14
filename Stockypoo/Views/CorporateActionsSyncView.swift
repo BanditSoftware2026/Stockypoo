@@ -3,7 +3,17 @@ import CoreData
 
 struct CorporateActionsSyncView: View {
     @Environment(\.managedObjectContext) private var context
-    @State private var startDate = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2000, month: 1, day: 1)) ?? Date()
+    @State private var startDate: Date
+
+    init() {
+        let savedTimestamp = UserDefaults.standard.double(forKey: "Stockypoo.corporateActions.historyStartDate")
+        let defaultDate = Calendar(identifier: .gregorian).date(
+            from: DateComponents(year: 2000, month: 1, day: 1)
+        ) ?? Date()
+        _startDate = State(initialValue: savedTimestamp > 0
+            ? Date(timeIntervalSince1970: savedTimestamp)
+            : defaultDate)
+    }
     @State private var isSyncingDividends = false
     @State private var isSyncingSplits = false
     @State private var dividendProgress = "Not started"
@@ -96,10 +106,19 @@ struct CorporateActionsSyncView: View {
                 Text("Each operation runs independently. A failure during dividend synchronisation does not prevent you from running stock-split synchronisation, and vice versa.")
                     .font(.footnote)
                     .foregroundColor(.secondary)
+                Text("Stockypoo also schedules corporate-action synchronisation in the background. Successful stocks are saved individually, and unfinished work resumes in a later run within Alpha Vantage's daily request allowance.")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
             }
         }
         .navigationTitle("Corporate Actions")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: startDate) { newValue in
+            UserDefaults.standard.set(
+                newValue.timeIntervalSince1970,
+                forKey: "Stockypoo.corporateActions.historyStartDate"
+            )
+        }
         .alert("Unable to synchronise", isPresented: $showingError) {
             Button("OK", role: .cancel) { }
         } message: {
