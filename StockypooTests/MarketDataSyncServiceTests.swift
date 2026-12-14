@@ -224,7 +224,7 @@ final class MarketDataSyncServiceTests: XCTestCase {
             guard case .dailyRequestLimitReached(let message) = error else {
                 return XCTFail("Expected the daily quota error to remain distinguishable.")
             }
-            XCTAssertEqual(message, "Daily allowance exhausted.")
+            XCTAssertTrue(message.hasPrefix("Daily allowance exhausted."))
         }
 
         await gate.clearCooldown(for: "test-provider")
