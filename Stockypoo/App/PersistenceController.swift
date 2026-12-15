@@ -27,6 +27,7 @@ final class PersistenceController {
             guard let error = error else {
                 if description.type != NSInMemoryStoreType {
                     Self.backfillLegacyOpeningBalanceDates(in: self.container.viewContext, storeURL: description.url)
+                    Self.normaliseLegacyDateOnlyFields(in: self.container.viewContext, storeURL: description.url)
                     Self.backfillLegacyOpeningBalanceQuantities(in: self.container.viewContext, storeURL: description.url)
                 }
                 Self.normaliseStoredExchangeRates(in: self.container.viewContext)
@@ -106,6 +107,44 @@ final class PersistenceController {
                 UserDefaults.standard.set(true, forKey: migrationKey)
             } catch {
                 print("Opening balance date migration failed", error)
+            }
+        }
+    }
+
+    /// Converts date-picker values saved before UTC date-only storage into
+    /// stable UTC-midnight dates. This prevents BST/local-time offsets shifting
+    /// portfolio inception and manual opening dates by one calendar day.
+    private static func normaliseLegacyDateOnlyFields(
+        in context: NSManagedObjectContext,
+        storeURL: URL?
+    ) {
+        let storeIdentity = storeURL?.standardizedFileURL.path ?? "default"
+        let migrationKey = "Stockypoo.utcDateOnlyNormalisation.v1.\(storeIdentity)"
+        guard !UserDefaults.standard.bool(forKey: migrationKey) else { return }
+
+        context.perform {
+            do {
+                let portfolioRequest = NSFetchRequest<Portfolio>(entityName: "Portfolio")
+                for portfolio in try context.fetch(portfolioRequest) {
+                    if let startDate = portfolio.startDate {
+                        portfolio.startDate = UTCDateBoundary.localCalendarDayAsUTC(for: startDate)
+                    }
+                }
+
+                let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+                for holding in try context.fetch(holdingRequest) {
+                    if let openingDate = holding.openingBalanceDate {
+                        holding.openingBalanceDate =
+                            UTCDateBoundary.localCalendarDayAsUTC(for: openingDate)
+                    }
+                }
+
+                if context.hasChanges {
+                    try context.save()
+                }
+                UserDefaults.standard.set(true, forKey: migrationKey)
+            } catch {
+                print("UTC date-only migration failed", error)
             }
         }
     }
