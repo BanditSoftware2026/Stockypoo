@@ -720,7 +720,8 @@ private struct PortfolioPerformanceView: View {
     private var portfolios: FetchedResults<Portfolio>
 
     @FetchRequest(
-        sortDescriptors: [NSSortDescriptor(key: "snapshotDate", ascending: true)]
+        sortDescriptors: [NSSortDescriptor(key: "snapshotDate", ascending: true)],
+        predicate: NSPredicate(format: "portfolio.isArchived == NO")
     )
     private var snapshots: FetchedResults<PortfolioPerformanceSnapshot>
 
