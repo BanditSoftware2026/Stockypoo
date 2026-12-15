@@ -1,6 +1,12 @@
 import SwiftUI
 import CoreData
 import BackgroundTasks
+import OSLog
+
+private let backgroundSyncLogger = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "Stockypoo",
+    category: "BackgroundSync"
+)
 
 @main
 struct StockypooApp: App {
@@ -62,7 +68,7 @@ private enum MarketDataBackgroundSync {
         do {
             try BGTaskScheduler.shared.submit(request)
         } catch {
-            print("Market data background scheduling failed", error)
+            backgroundSyncLogger.error("Market data background scheduling failed: \\(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -76,7 +82,7 @@ private enum MarketDataBackgroundSync {
             } catch is CancellationError {
                 task.setTaskCompleted(success: false)
             } catch {
-                print("Market data background sync failed", error)
+                backgroundSyncLogger.error("Market data background sync failed: \\(error.localizedDescription, privacy: .public)")
                 task.setTaskCompleted(success: false)
             }
         }
@@ -141,7 +147,7 @@ private enum MarketDataBackgroundSync {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                print("Corporate actions background sync failed", error)
+                backgroundSyncLogger.error("Corporate actions background sync failed: \\(error.localizedDescription, privacy: .public)")
                 if firstError == nil { firstError = error }
             }
         }
