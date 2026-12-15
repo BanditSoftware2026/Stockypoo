@@ -9,6 +9,76 @@ enum PortfolioPerformanceSnapshotError: Error, LocalizedError, Equatable {
     }
 }
 
+struct PortfolioPerformancePoint: Identifiable {
+    let date: Date
+    let valueGBP: Decimal
+
+    var id: Date { date }
+}
+
+/// Combines portfolio snapshots without requiring every portfolio to have
+/// a snapshot on exactly the same trading date.
+struct PortfolioPerformanceAggregation {
+
+    func points(
+        for portfolios: [Portfolio],
+        snapshots: [PortfolioPerformanceSnapshot]
+    ) -> [PortfolioPerformancePoint] {
+        let selectedIDs = Set(portfolios.map(\\.objectID))
+        let relevantSnapshots = snapshots.filter {
+            guard let portfolio = $0.portfolio else { return false }
+            return selectedIDs.contains(portfolio.objectID)
+        }
+
+        let entries = relevantSnapshots.compactMap {
+            snapshot -> (NSManagedObjectID, PortfolioPerformanceSnapshot)? in
+            guard let portfolioID = snapshot.portfolio?.objectID else { return nil }
+            return (portfolioID, snapshot)
+        }
+        let snapshotsByPortfolio = Dictionary(
+            grouping: entries,
+            by: { $0.0 }
+        ).mapValues { $0.map { $0.1 } }
+
+        let firstSnapshotDateByPortfolio = snapshotsByPortfolio.mapValues { portfolioSnapshots in
+            portfolioSnapshots.compactMap { $0.snapshotDate ?? $0.createdAt }.min()
+                ?? .distantPast
+        }
+        let dates = Set(relevantSnapshots.compactMap { $0.snapshotDate ?? $0.createdAt })
+            .sorted()
+
+        return dates.compactMap { date in
+            let eligiblePortfolios = portfolios.filter { portfolio in
+                let historyStart = firstSnapshotDateByPortfolio[portfolio.objectID]
+                    ?? (portfolio.startDate ?? portfolio.createdAt ?? .distantPast)
+                return historyStart <= date
+            }
+            guard !eligiblePortfolios.isEmpty else { return nil }
+
+            var total: Decimal = .zero
+            for portfolio in eligiblePortfolios {
+                guard
+                    let portfolioSnapshots = snapshotsByPortfolio[portfolio.objectID],
+                    let snapshot = portfolioSnapshots
+                        .filter({ ($0.snapshotDate ?? $0.createdAt ?? .distantPast) <= date })
+                        .max(by: {
+                            ($0.snapshotDate ?? $0.createdAt ?? .distantPast)
+                                < ($1.snapshotDate ?? $1.createdAt ?? .distantPast)
+                        }),
+                    snapshot.isValuationComplete,
+                    let value = snapshot.totalPortfolioValueGBP
+                else {
+                    // Never plot a combined value that silently omits a portfolio.
+                    return nil
+                }
+                total += value.decimalValue
+            }
+
+            return PortfolioPerformancePoint(date: date, valueGBP: total)
+        }
+    }
+}
+
 /// Records one portfolio valuation per UTC calendar day.
 /// Re-running on the same day updates the existing snapshot.
 struct PortfolioPerformanceSnapshotService {
