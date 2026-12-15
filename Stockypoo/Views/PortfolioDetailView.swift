@@ -425,6 +425,7 @@ struct PortfolioDetailView: View {
                     Label("Manage", systemImage: "slider.horizontal.3")
                         .font(.subheadline)
                 }
+                .disabled(portfolio.isArchived)
             }
 
             let benchmarks = (portfolio.benchmarks as? Set<PortfolioBenchmark> ?? [])
