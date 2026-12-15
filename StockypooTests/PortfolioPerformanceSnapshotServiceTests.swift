@@ -379,6 +379,13 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
             date: firstDate,
             value: 1_000
         )
+        let secondIncomplete = PortfolioPerformanceSnapshot(context: context)
+        secondIncomplete.id = UUID()
+        secondIncomplete.portfolio = secondPortfolio
+        secondIncomplete.snapshotDate = firstDate
+        secondIncomplete.createdAt = firstDate
+        secondIncomplete.isValuationComplete = false
+
         let secondOpening = makeSnapshot(
             in: context,
             portfolio: secondPortfolio,
@@ -403,7 +410,7 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
             value: 100_000
         )
 
-        let snapshots = [firstOpening, secondOpening, firstLatest, archivedSnapshot]
+        let snapshots = [firstOpening, secondIncomplete, secondOpening, firstLatest, archivedSnapshot]
         let aggregation = PortfolioPerformanceAggregation()
 
         let firstOnly = aggregation.points(
