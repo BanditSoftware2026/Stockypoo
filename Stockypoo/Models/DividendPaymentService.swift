@@ -147,9 +147,9 @@ struct DividendAutoProcessingSummary {
 struct DividendAutoProcessingService {
 
     private struct PaymentJob {
-        let eventObjectID: NSManagedObjectID
-        let portfolioObjectID: NSManagedObjectID
-        let stockObjectID: NSManagedObjectID
+        let eventID: UUID
+        let portfolioID: UUID
+        let stockID: UUID
         let paymentDate: Date
         let currencyCode: String
     }
@@ -237,22 +237,14 @@ struct DividendAutoProcessingService {
 
                     jobs.append(
                         PaymentJob(
-                            eventObjectID: event.objectID,
-                            portfolioObjectID: portfolio.objectID,
-                            stockObjectID: stock.objectID,
+                            eventID: eventID,
+                            portfolioID: portfolio.id!,
+                            stockID: stock.id!,
                             paymentDate: paymentDate,
                             currencyCode: currencyCode
                         )
                     )
                 }
-            }
-
-            // The next stage awaits historical FX preparation and then reloads
-            // these objects by ID. Persist the current context first so newly
-            // imported events and in-memory test fixtures have permanent IDs
-            // that can be resolved after that asynchronous boundary.
-            if context.hasChanges {
-                try context.save()
             }
 
             return (jobs, alreadyProcessedCount, noEntitlementCount)
@@ -287,15 +279,37 @@ struct DividendAutoProcessingService {
             var affectedPortfolios: [NSManagedObjectID: Portfolio] = [:]
 
             for job in preparation.0 {
-                guard let event = try context.existingObject(
-                    with: job.eventObjectID
-                ) as? MarketDividendEvent,
-                let portfolio = try context.existingObject(
-                    with: job.portfolioObjectID
-                ) as? Portfolio,
-                let stock = try context.existingObject(
-                    with: job.stockObjectID
-                ) as? Stock else {
+                // Re-fetch by stable model UUIDs after the asynchronous FX
+                // preparation. Managed-object IDs are store-specific and can
+                // become unresolvable across contexts/store resets (notably
+                // with in-memory stores used by tests).
+                let eventRequest = NSFetchRequest<MarketDividendEvent>(
+                    entityName: "MarketDividendEvent"
+                )
+                eventRequest.fetchLimit = 1
+                eventRequest.predicate = NSPredicate(format: "id == %@", job.eventID as NSUUID)
+
+                let portfolioRequest = NSFetchRequest<Portfolio>(entityName: "Portfolio")
+                portfolioRequest.fetchLimit = 1
+                portfolioRequest.predicate = NSPredicate(
+                    format: "id == %@",
+                    job.portfolioID as NSUUID
+                )
+
+                let stockRequest = NSFetchRequest<Stock>(entityName: "Stock")
+                stockRequest.fetchLimit = 1
+                stockRequest.predicate = NSPredicate(format: "id == %@", job.stockID as NSUUID)
+
+                guard let event = try context.fetch(eventRequest).first,
+                      let portfolio = try context.fetch(portfolioRequest).first,
+                      let stock = try context.fetch(stockRequest).first else {
+                    failedCount += 1
+                    print(
+                        "DividendAutoProcessingService could not reload dividend job",
+                        job.eventID,
+                        job.portfolioID,
+                        job.stockID
+                    )
                     continue
                 }
 
