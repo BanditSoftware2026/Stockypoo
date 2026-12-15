@@ -40,23 +40,25 @@ struct PortfolioPerformanceAggregation {
             by: { $0.0 }
         ).mapValues { $0.map { $0.1 } }
 
-        let firstSnapshotDateByPortfolio = snapshotsByPortfolio.mapValues { portfolioSnapshots in
-            portfolioSnapshots.compactMap { $0.snapshotDate ?? $0.createdAt }.min()
-                ?? .distantPast
-        }
         let dates = Set(relevantSnapshots.compactMap { $0.snapshotDate ?? $0.createdAt })
             .sorted()
 
         return dates.compactMap { date in
-            let eligiblePortfolios = portfolios.filter { portfolio in
-                let historyStart = firstSnapshotDateByPortfolio[portfolio.objectID]
-                    ?? (portfolio.startDate ?? portfolio.createdAt ?? .distantPast)
-                return historyStart <= date
+            // A portfolio belongs in the combined valuation from its actual
+            // inception date, not merely from the date its first snapshot
+            // happened to be recorded. Otherwise its entire value appears as
+            // a misleading jump when its first snapshot finally exists.
+            let activePortfolios = portfolios.filter { portfolio in
+                let inceptionDate = portfolio.startDate ?? portfolio.createdAt
+                    ?? snapshotsByPortfolio[portfolio.objectID]?
+                        .compactMap { $0.snapshotDate ?? $0.createdAt }.min()
+                    ?? .distantFuture
+                return inceptionDate <= date
             }
-            guard !eligiblePortfolios.isEmpty else { return nil }
+            guard !activePortfolios.isEmpty else { return nil }
 
             var total: Decimal = .zero
-            for portfolio in eligiblePortfolios {
+            for portfolio in activePortfolios {
                 guard
                     let portfolioSnapshots = snapshotsByPortfolio[portfolio.objectID],
                     let snapshot = portfolioSnapshots
