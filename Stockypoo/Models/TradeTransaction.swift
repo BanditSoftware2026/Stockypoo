@@ -90,10 +90,6 @@ struct InvestmentShareHistory {
             TransactionStatus.completed.rawValue
         )
         let allTrades = try context.fetch(tradeRequest)
-        let trades = allTrades.filter {
-            guard let executedAt = $0.executedAt else { return false }
-            return executedAt < date
-        }
 
         let openingDate = holding?.openingBalanceDate
         let storedOpeningQuantity = holding?.openingBalanceQuantity
@@ -108,6 +104,14 @@ struct InvestmentShareHistory {
         let hasOpeningBalance = holding?.needsOpeningBalanceDateReview == false
             && openingQuantity > .zero
             && openingDate.map { $0 < date } == true
+        let trades = allTrades.filter { trade in
+            guard let executedAt = trade.executedAt,
+                  executedAt < date else {
+                return false
+            }
+            guard hasOpeningBalance, let openingDate else { return true }
+            return executedAt >= openingDate
+        }
 
         if trades.isEmpty && !hasOpeningBalance {
             return .zero
