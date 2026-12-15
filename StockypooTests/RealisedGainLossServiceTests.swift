@@ -36,7 +36,7 @@ final class RealisedGainLossServiceTests: XCTestCase {
         XCTAssertEqual((result.holding.quantity ?? .zero).decimalValue, 7)
         XCTAssertEqual(
             (portfolio.cashBalanceGBP ?? .zero).decimalValue,
-            Decimal(string: "99939.7")!
+            Decimal(string: "99959.7")!
         )
         XCTAssertEqual(result.banditFeeGBP, Decimal(string: "0.3")!)
 
@@ -457,6 +457,97 @@ final class RealisedGainLossServiceTests: XCTestCase {
         XCTAssertEqual(result.saleCount, 0)
         XCTAssertEqual(result.totalRealisedGainLossGBP, .zero)
         XCTAssertEqual(result.totalCostBasisDisposedGBP, .zero)
+    }
+
+    func testHistoricalPurchaseRejectsCashThatWasNotAvailableOnSelectedDate() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        portfolio.startDate = utcDate(day: 1)
+        portfolio.startingCapitalGBP = 100
+        portfolio.cashBalanceGBP = 100
+        let stock = makeStock(in: context)
+
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 9, price: 10, fee: 0, day: 1
+        )
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .sell, quantity: 9, price: 10, fee: 0, day: 5
+        )
+
+        XCTAssertThrowsError(
+            try InvestmentPurchaseService(banditFeeRate: 0).purchase(
+                stock: stock,
+                for: portfolio,
+                quantity: 2,
+                pricePerShare: 10,
+                exchangeRateToGBP: 1,
+                marketPriceAsOf: utcDate(day: 3),
+                executedAt: utcDate(day: 3),
+                in: context
+            )
+        ) { error in
+            guard let purchaseError = error as? InvestmentPurchaseError,
+                  case .insufficientCash(let required, let available) = purchaseError else {
+                return XCTFail("Expected insufficientCash, got \\(error)")
+            }
+            XCTAssertEqual(required, 20)
+            XCTAssertEqual(available, 10)
+        }
+
+        XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, 100)
+    }
+
+    func testCashHistoryIncludesNetDividendsAndDatedTaxReserve() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        portfolio.startDate = utcDate(day: 1)
+        portfolio.startingCapitalGBP = 1_000
+        let stock = makeStock(in: context)
+
+        let dividend = DividendRecord(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            dividendEventID: UUID(),
+            sharesHeld: 10,
+            grossAmountGBP: 100,
+            withholdingTaxGBP: 0,
+            estimatedDividendTaxGBP: 20,
+            paymentDate: utcDate(day: 4)
+        )
+        _ = TaxTransaction(
+            context: context,
+            portfolio: portfolio,
+            eventType: .dividend,
+            taxableAmountGBP: 100,
+            estimatedTaxGBP: 20,
+            taxYear: "2026/27",
+            dividendRecordID: dividend.id
+        )
+
+        let service = PortfolioCashHistoryService()
+        XCTAssertEqual(
+            try service.cashBalance(
+                for: portfolio, asOf: utcDate(day: 3), in: context
+            ),
+            1_000
+        )
+        XCTAssertEqual(
+            try service.cashBalance(
+                for: portfolio, asOf: utcDate(day: 4), in: context
+            ),
+            1_080
+        )
+        XCTAssertEqual(
+            try service.availableCash(
+                for: portfolio, asOf: utcDate(day: 4), in: context
+            ),
+            1_060
+        )
     }
 
     private func makePortfolio(
