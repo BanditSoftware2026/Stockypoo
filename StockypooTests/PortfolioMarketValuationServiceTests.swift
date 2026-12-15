@@ -36,6 +36,11 @@ final class PortfolioMarketValuationServiceTests: XCTestCase {
         let portfolio = makePortfolio(in: context)
         let stock = makeStock(in: context, symbol: "ABC", currency: "GBP")
         makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 2, costBasis: 10)
+        let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        holdingRequest.predicate = NSPredicate(format: "portfolio == %@ AND stock == %@", portfolio, stock)
+        let ledgerHolding = try XCTUnwrap(context.fetch(holdingRequest).first)
+        ledgerHolding.openingBalanceQuantity = .zero
+        ledgerHolding.openingBalanceCostBasisGBP = .zero
         makePrice(in: context, stock: stock, date: utcDate(2026, 12, 8), close: 12, currency: "GBP")
         makePrice(in: context, stock: stock, date: utcDate(2026, 12, 12), close: 99, currency: "GBP")
 
@@ -219,6 +224,11 @@ final class PortfolioMarketValuationServiceTests: XCTestCase {
         let portfolio = makePortfolio(in: context)
         let stock = makeStock(in: context, symbol: "LATER", currency: "GBP")
         makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 10, costBasis: 100)
+        let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        holdingRequest.predicate = NSPredicate(format: "portfolio == %@ AND stock == %@", portfolio, stock)
+        let ledgerHolding = try XCTUnwrap(context.fetch(holdingRequest).first)
+        ledgerHolding.openingBalanceQuantity = .zero
+        ledgerHolding.openingBalanceCostBasisGBP = .zero
         _ = TradeTransaction(
             context: context,
             portfolio: portfolio,
