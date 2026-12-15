@@ -112,7 +112,9 @@ private enum MarketDataBackgroundSync {
                     ? Date(timeIntervalSince1970: savedStartTimestamp)
                     : defaultStartDate)
 
-                _ = try await MarketDataDividendCatalogueSyncService().synchroniseActiveStocks(
+                // Load split history before calculating dividend entitlements so
+                // share counts reflect all corporate actions on each ex-date.
+                _ = try await MarketDataStockSplitCatalogueSyncService().synchroniseActiveStocks(
                     from: startDate,
                     through: endDate,
                     using: provider,
@@ -124,7 +126,7 @@ private enum MarketDataBackgroundSync {
 
                 try Task.checkCancellation()
 
-                _ = try await MarketDataStockSplitCatalogueSyncService().synchroniseActiveStocks(
+                _ = try await MarketDataDividendCatalogueSyncService().synchroniseActiveStocks(
                     from: startDate,
                     through: endDate,
                     using: provider,
