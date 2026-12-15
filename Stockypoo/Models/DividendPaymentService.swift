@@ -1,5 +1,11 @@
 import Foundation
 import CoreData
+import OSLog
+
+private let dividendPaymentLogger = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "Stockypoo",
+    category: "DividendPayment"
+)
 
 enum DividendPaymentError: Error, LocalizedError, Equatable {
     case invalidPaymentDate
@@ -274,7 +280,9 @@ struct DividendAutoProcessingService {
         } catch {
             // Continue with rates already cached; only the affected dividends
             // will remain pending when their historical FX rate is unavailable.
-            print("DividendAutoProcessingService historical FX preparation", error)
+            dividendPaymentLogger.error(
+                "Historical FX preparation failed: \(error.localizedDescription, privacy: .public)"
+            )
         }
 
         return try await context.perform {
