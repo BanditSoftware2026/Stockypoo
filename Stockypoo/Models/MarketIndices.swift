@@ -1,7 +1,97 @@
 import Foundation
 import CoreData
 
-// These classes are paired with Core Data's category-generated properties.
+// Core Data's Category/Extension code generation supplies the Objective-C
+// accessors at runtime. These non-Objective-C Swift properties expose them to
+// Swift without relying on generated Swift declarations being visible to the
+// compiler.
+@objc(MarketIndex)
+public class MarketIndex: NSManagedObject {
+    @nonobjc var id: UUID? {
+        get { value(forKey: "id") as? UUID }
+        set { setValue(newValue, forKey: "id") }
+    }
+    @nonobjc var name: String? {
+        get { value(forKey: "name") as? String }
+        set { setValue(newValue, forKey: "name") }
+    }
+    @nonobjc var symbol: String? {
+        get { value(forKey: "symbol") as? String }
+        set { setValue(newValue, forKey: "symbol") }
+    }
+    @nonobjc var market: String? {
+        get { value(forKey: "market") as? String }
+        set { setValue(newValue, forKey: "market") }
+    }
+    @nonobjc var countryCode: String? {
+        get { value(forKey: "countryCode") as? String }
+        set { setValue(newValue, forKey: "countryCode") }
+    }
+    @nonobjc var currencyCode: String? {
+        get { value(forKey: "currencyCode") as? String }
+        set { setValue(newValue, forKey: "currencyCode") }
+    }
+    @nonobjc var providerSymbol: String? {
+        get { value(forKey: "providerSymbol") as? String }
+        set { setValue(newValue, forKey: "providerSymbol") }
+    }
+    @nonobjc var isActive: Bool {
+        get { (value(forKey: "isActive") as? NSNumber)?.boolValue ?? false }
+        set { setValue(NSNumber(value: newValue), forKey: "isActive") }
+    }
+}
+
+@objc(IndexPriceBar)
+public class IndexPriceBar: NSManagedObject {
+    @nonobjc var id: UUID? {
+        get { value(forKey: "id") as? UUID }
+        set { setValue(newValue, forKey: "id") }
+    }
+    @nonobjc var tradingDate: Date? {
+        get { value(forKey: "tradingDate") as? Date }
+        set { setValue(newValue, forKey: "tradingDate") }
+    }
+    @nonobjc var indexValue: NSDecimalNumber? {
+        get { value(forKey: "indexValue") as? NSDecimalNumber }
+        set { setValue(newValue, forKey: "indexValue") }
+    }
+    @nonobjc var returnTypeRawValue: String? {
+        get { value(forKey: "returnTypeRawValue") as? String }
+        set { setValue(newValue, forKey: "returnTypeRawValue") }
+    }
+    @nonobjc var sourceIdentifier: String? {
+        get { value(forKey: "sourceIdentifier") as? String }
+        set { setValue(newValue, forKey: "sourceIdentifier") }
+    }
+    @nonobjc var fetchedAt: Date? {
+        get { value(forKey: "fetchedAt") as? Date }
+        set { setValue(newValue, forKey: "fetchedAt") }
+    }
+    @nonobjc var marketIndex: MarketIndex? {
+        get { value(forKey: "marketIndex") as? MarketIndex }
+        set { setValue(newValue, forKey: "marketIndex") }
+    }
+}
+
+@objc(PortfolioBenchmark)
+public class PortfolioBenchmark: NSManagedObject {
+    @nonobjc var id: UUID? {
+        get { value(forKey: "id") as? UUID }
+        set { setValue(newValue, forKey: "id") }
+    }
+    @nonobjc var addedAt: Date? {
+        get { value(forKey: "addedAt") as? Date }
+        set { setValue(newValue, forKey: "addedAt") }
+    }
+    @nonobjc var portfolio: Portfolio? {
+        get { value(forKey: "portfolio") as? Portfolio }
+        set { setValue(newValue, forKey: "portfolio") }
+    }
+    @nonobjc var marketIndex: MarketIndex? {
+        get { value(forKey: "marketIndex") as? MarketIndex }
+        set { setValue(newValue, forKey: "marketIndex") }
+    }
+}
 @objc(MarketIndex)
 public class MarketIndex: NSManagedObject {
 }
