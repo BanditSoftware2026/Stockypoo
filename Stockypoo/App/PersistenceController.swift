@@ -1,8 +1,14 @@
 import CoreData
 import Foundation
+import OSLog
 
 /// Owns the Core Data stack used by Stockypoo.
 final class PersistenceController {
+
+    private static let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "Stockypoo",
+        category: "PersistenceController"
+    )
 
     static let shared = PersistenceController()
 
@@ -106,7 +112,7 @@ final class PersistenceController {
                 // Set the marker only after the backfill has been saved successfully.
                 UserDefaults.standard.set(true, forKey: migrationKey)
             } catch {
-                print("Opening balance date migration failed", error)
+                Self.logger.error("Opening balance date migration failed: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
@@ -161,7 +167,7 @@ final class PersistenceController {
                 }
                 UserDefaults.standard.set(true, forKey: migrationKey)
             } catch {
-                print("UTC date-only migration failed", error)
+                Self.logger.error("UTC date-only migration failed: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
@@ -212,7 +218,7 @@ final class PersistenceController {
                 }
                 UserDefaults.standard.set(true, forKey: migrationKey)
             } catch {
-                print("Opening balance quantity migration failed", error)
+                Self.logger.error("Opening balance quantity migration failed: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
@@ -244,7 +250,7 @@ final class PersistenceController {
                 }
             } catch {
                 // Lookup also tolerates legacy values if cleanup fails.
-                print("ExchangeRate migration failed", error)
+                Self.logger.error("ExchangeRate migration failed: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
