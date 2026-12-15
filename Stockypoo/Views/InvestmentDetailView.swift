@@ -402,6 +402,7 @@ struct InvestmentDetailView: View {
                         AxisValueLabel()
                     }
                 }
+                .chartYScale(domain: .automatic(includesZero: false))
                 .accessibilityLabel("Investment market value and invested capital history")
 
                 HStack(spacing: 16) {
