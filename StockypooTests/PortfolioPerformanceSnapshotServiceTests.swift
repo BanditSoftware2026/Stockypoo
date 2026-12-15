@@ -375,8 +375,8 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
             for: [firstPortfolio, secondPortfolio],
             snapshots: snapshots
         )
-        XCTAssertEqual(allPortfolios.map(\.date), [secondDate, thirdDate])
-        XCTAssertEqual(allPortfolios.map(\.valueGBP), [1_500, 1_600])
+        XCTAssertEqual(allPortfolios.map(\.date), [firstDate, secondDate, thirdDate])
+        XCTAssertEqual(allPortfolios.map(\.valueGBP), [2_000, 1_500, 1_600])
 
         // Even if a caller supplies archived portfolios, combined performance
         // must include active portfolios only.
@@ -384,13 +384,14 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
             for: [firstPortfolio, secondPortfolio, archivedPortfolio],
             snapshots: snapshots
         )
-        XCTAssertEqual(activeOnly.map(\.valueGBP), [1_500, 1_600])
+        XCTAssertEqual(activeOnly.map(\.valueGBP), [2_000, 1_500, 1_600])
 
         let secondOnly = aggregation.points(
             for: [secondPortfolio],
             snapshots: snapshots
         )
-        XCTAssertEqual(secondOnly.map(\.valueGBP), [500])
+        XCTAssertEqual(secondOnly.map(\.date), [firstDate, secondDate])
+        XCTAssertEqual(secondOnly.map(\.valueGBP), [1_000, 500])
     }
 
     private func makeSnapshot(
