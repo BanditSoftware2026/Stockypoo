@@ -119,7 +119,7 @@ final class PersistenceController {
         storeURL: URL?
     ) {
         let storeIdentity = storeURL?.standardizedFileURL.path ?? "default"
-        let migrationKey = "Stockypoo.utcDateOnlyNormalisation.v1.\(storeIdentity)"
+        let migrationKey = "Stockypoo.utcDateOnlyNormalisation.v2.\(storeIdentity)"
         guard !UserDefaults.standard.bool(forKey: migrationKey) else { return }
 
         context.perform {
@@ -136,6 +136,23 @@ final class PersistenceController {
                     if let openingDate = holding.openingBalanceDate {
                         holding.openingBalanceDate =
                             UTCDateBoundary.localCalendarDayAsUTC(for: openingDate)
+                    }
+                }
+
+                // Historical purchase dates were previously stored as local
+                // date-picker midnights. Convert them once so ex-date comparisons
+                // and historical replay use the same UTC calendar-day boundary.
+                let tradeRequest = NSFetchRequest<TradeTransaction>(
+                    entityName: "TradeTransaction"
+                )
+                for trade in try context.fetch(tradeRequest) {
+                    if let executedAt = trade.executedAt {
+                        trade.executedAt =
+                            UTCDateBoundary.localCalendarDayAsUTC(for: executedAt)
+                    }
+                    if let marketPriceAsOf = trade.marketPriceAsOf {
+                        trade.marketPriceAsOf =
+                            UTCDateBoundary.localCalendarDayAsUTC(for: marketPriceAsOf)
                     }
                 }
 
