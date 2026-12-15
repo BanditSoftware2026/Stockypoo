@@ -12,10 +12,10 @@ enum UTCDateBoundary {
     }
 
     static func endExclusive(for date: Date) -> Date {
-        let startOfDay = startOfDay(for: date)
+        let dayStart = UTCDateBoundary.startOfDay(for: date)
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        return calendar.date(byAdding: .day, value: 1, to: startOfDay)!
+        return calendar.date(byAdding: .day, value: 1, to: dayStart)!
     }
 }
 
