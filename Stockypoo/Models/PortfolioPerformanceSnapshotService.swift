@@ -43,10 +43,13 @@ struct PortfolioPerformanceAggregation {
             // Match the portfolio's displayed inception date. Some existing
             // portfolios have no explicit startDate and use createdAt instead.
             guard
-                let contributionDate = portfolio.startDate ?? portfolio.createdAt,
-                contributionDate > baseline.date,
-                contributionDate <= current.date
+                let rawContributionDate = portfolio.startDate ?? portfolio.createdAt
             else {
+                continue
+            }
+            let contributionDate = utcStartOfDay(for: rawContributionDate)
+            guard contributionDate > baseline.date,
+                  contributionDate <= current.date else {
                 continue
             }
 
@@ -139,12 +142,12 @@ struct PortfolioPerformanceAggregation {
             uniqueKeysWithValues: activePortfolios.map { portfolio in
                 (
                     portfolio.objectID,
-                    utcStartOfDay(
-                        for: portfolio.startDate
+                    {
+                        let date = portfolio.startDate
                             ?? portfolio.createdAt
                             ?? earliestSnapshotByPortfolio[portfolio.objectID]
-                            ?? .distantFuture
-                    )
+                        return date.map(utcStartOfDay(for:)) ?? .distantFuture
+                    }()
                 )
             }
         )
