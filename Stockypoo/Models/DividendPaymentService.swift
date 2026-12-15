@@ -340,7 +340,7 @@ struct DividendAutoProcessingService {
                     }
                     failedCount += 1
                     dividendPaymentLogger.error(
-                        "Could not post dividend for \(stock.symbol ?? "Stock", privacy: .public) on \(job.paymentDate?.ISO8601Format() ?? "unknown", privacy: .public): \(error.localizedDescription, privacy: .public)"
+                        "Could not post dividend for \(stock.symbol ?? "Stock", privacy: .public) on \(job.paymentDate.ISO8601Format(), privacy: .public): \(error.localizedDescription, privacy: .public)"
                     )
                     continue
                 }
