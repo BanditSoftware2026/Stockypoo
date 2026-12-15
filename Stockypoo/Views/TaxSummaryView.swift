@@ -369,10 +369,9 @@ struct TaxSummaryView: View {
         }
         .listStyle(.insetGrouped)
         .sheet(isPresented: $showingSettings) {
-            NavigationView {
+            NavigationStack {
                 TaxSettingsView()
             }
-            .navigationViewStyle(.stack)
         }
         .navigationTitle("Tax Summary")
         .navigationBarTitleDisplayMode(.inline)
@@ -445,7 +444,7 @@ struct TaxSummaryView: View {
 
 struct TaxSummaryView_Previews: PreviewProvider {
     static var previews: some View {
-        NavigationView {
+        NavigationStack {
             TaxSummaryView()
         }
         .environment(
