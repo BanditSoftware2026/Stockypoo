@@ -210,7 +210,10 @@ struct CorporateActionsSyncView: View {
                         currentDividendStock = symbol
                     }
                 }
-                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.importedCount) dividend events imported or refreshed, \(summary.paymentsProcessedCount) historical payments credited, \(summary.paymentsFailedCount) payment calculations pending; \(summary.deletedCount) events removed."
+                let paymentStatus = summary.paymentsDeferred
+                    ? "payments deferred until split history completes"
+                    : "\(summary.paymentsProcessedCount) historical payments credited, \(summary.paymentsFailedCount) payment calculations pending"
+                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.importedCount) dividend events imported or refreshed, \(paymentStatus); \(summary.deletedCount) events removed."
                 dividendProgress = "Finished"
                 if summary.failedCount > 0 {
                     dividendFailureDetails = summary.results.compactMap {
