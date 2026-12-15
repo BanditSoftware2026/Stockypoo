@@ -190,6 +190,8 @@ final class RealisedGainLossServiceTests: XCTestCase {
             quantity: 10,
             averageCostPerShareGBP: 10
         )
+        holding.openingBalanceQuantity = .zero
+        holding.openingBalanceCostBasisGBP = .zero
 
         _ = makeTrade(
             in: context, portfolio: portfolio, stock: stock,
@@ -243,6 +245,8 @@ final class RealisedGainLossServiceTests: XCTestCase {
             quantity: 40,
             averageCostPerShareGBP: Decimal(string: "2.5")!
         )
+        holding.openingBalanceQuantity = .zero
+        holding.openingBalanceCostBasisGBP = .zero
 
         let result = try InvestmentSaleService().sell(
             stock: stock,
