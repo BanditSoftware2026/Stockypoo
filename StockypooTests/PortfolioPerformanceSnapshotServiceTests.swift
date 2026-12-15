@@ -5,6 +5,20 @@ import CoreData
 
 final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
 
+    func testPortfolioCreationNormalisesStartDateToUTCMidnight() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let suppliedDate = utcDate(2026, 12, 10, hour: 17)
+
+        let portfolio = Portfolio(
+            context: context,
+            name: "UTC date test",
+            startDate: suppliedDate
+        )
+
+        XCTAssertEqual(portfolio.startDate, utcDate(2026, 12, 10))
+    }
+
     func testRecordsCompletePortfolioSnapshot() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
