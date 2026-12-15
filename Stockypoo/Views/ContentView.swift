@@ -816,11 +816,14 @@ private struct PortfolioPerformanceView: View {
     }
 
     private var baselinePoint: PortfolioPerformancePoint? {
-        if selectedPeriod == .all {
-            return aggregatePoints.first
+        let points = aggregatePoints
+        guard selectedPeriod != .all else {
+            return points.first
         }
 
-        return aggregatePoints.last { $0.date <= periodStartDate }
+        // If the portfolio has less history than the selected period,
+        // show the available history instead of hiding the chart.
+        return points.last { $0.date <= periodStartDate } ?? points.first
     }
 
     private var chartPoints: [PortfolioPerformancePoint] {
