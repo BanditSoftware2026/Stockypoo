@@ -16,7 +16,7 @@ extension Holding {
     }
 
     /// Immutable quantity at the reviewed opening-balance date, before later trades.
-    var openingBalanceQuantity: Decimal? {
+    var openingBalanceQuantityDecimal: Decimal? {
         get { (value(forKey: "openingBalanceQuantity") as? NSDecimalNumber)?.decimalValue }
         set {
             setValue(
@@ -27,7 +27,7 @@ extension Holding {
     }
 
     /// Cost basis attached to the immutable opening quantity.
-    var openingBalanceCostBasisGBP: Decimal? {
+    var openingBalanceCostBasisGBPDecimal: Decimal? {
         get { (value(forKey: "openingBalanceCostBasisGBP") as? NSDecimalNumber)?.decimalValue }
         set {
             setValue(
@@ -59,8 +59,8 @@ extension Holding {
         self.averageCostPerShareGBP = NSDecimalNumber(decimal: averageCostPerShareGBP)
         let openingCostBasis = quantity * averageCostPerShareGBP
         totalCostBasisGBP = NSDecimalNumber(decimal: openingCostBasis)
-        openingBalanceQuantity = quantity
-        openingBalanceCostBasisGBP = openingCostBasis
+        openingBalanceQuantityDecimal = quantity
+        openingBalanceCostBasisGBPDecimal = openingCostBasis
         self.openingBalanceDate = UTCDateBoundary.localCalendarDayAsUTC(for: openingBalanceAsOf)
         needsOpeningBalanceDateReview = false
         updatedAt = Date()
