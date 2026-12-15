@@ -27,6 +27,7 @@ final class PersistenceController {
             guard let error = error else {
                 if description.type != NSInMemoryStoreType {
                     Self.backfillLegacyOpeningBalanceDates(in: self.container.viewContext, storeURL: description.url)
+                    Self.backfillLegacyOpeningBalanceQuantities(in: self.container.viewContext, storeURL: description.url)
                 }
                 Self.normaliseStoredExchangeRates(in: self.container.viewContext)
                 do {
@@ -105,6 +106,57 @@ final class PersistenceController {
                 UserDefaults.standard.set(true, forKey: migrationKey)
             } catch {
                 print("Opening balance date migration failed", error)
+            }
+        }
+    }
+
+    /// Copies legacy manual holdings into immutable opening-balance fields.
+    /// Holdings with completed trades are left untouched because their original
+    /// opening quantity can no longer be inferred reliably from mutable totals.
+    private static func backfillLegacyOpeningBalanceQuantities(
+        in context: NSManagedObjectContext,
+        storeURL: URL?
+    ) {
+        let storeIdentity = storeURL?.standardizedFileURL.path ?? "default"
+        let migrationKey = "Stockypoo.openingBalanceQuantityBackfill.v1.\(storeIdentity)"
+        guard !UserDefaults.standard.bool(forKey: migrationKey) else { return }
+
+        context.perform {
+            let request = NSFetchRequest<Holding>(entityName: "Holding")
+            request.predicate = NSPredicate(format: "openingBalanceQuantity == nil")
+
+            do {
+                let holdings = try context.fetch(request)
+                for holding in holdings {
+                    guard let portfolio = holding.portfolio,
+                          let stock = holding.stock else {
+                        continue
+                    }
+
+                    let tradeRequest = NSFetchRequest<TradeTransaction>(
+                        entityName: "TradeTransaction"
+                    )
+                    tradeRequest.predicate = NSPredicate(
+                        format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
+                        portfolio,
+                        stock,
+                        TransactionStatus.completed.rawValue
+                    )
+                    guard try context.count(for: tradeRequest) == 0 else {
+                        continue
+                    }
+
+                    holding.openingBalanceQuantity = (holding.quantity ?? .zero).decimalValue
+                    holding.openingBalanceCostBasisGBP =
+                        (holding.totalCostBasisGBP ?? .zero).decimalValue
+                }
+
+                if context.hasChanges {
+                    try context.save()
+                }
+                UserDefaults.standard.set(true, forKey: migrationKey)
+            } catch {
+                print("Opening balance quantity migration failed", error)
             }
         }
     }
