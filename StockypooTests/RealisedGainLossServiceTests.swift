@@ -32,7 +32,10 @@ final class RealisedGainLossServiceTests: XCTestCase {
             in: context
         )
 
-        XCTAssertEqual(result.transaction.executedAt, utcDate(day: 2))
+        XCTAssertEqual(
+            result.transaction.executedAt,
+            UTCDateBoundary.localCalendarDayAsUTC(for: utcDate(day: 2))
+        )
         XCTAssertEqual((result.holding.quantity ?? .zero).decimalValue, 7)
         XCTAssertEqual(
             (portfolio.cashBalanceGBP ?? .zero).decimalValue,
