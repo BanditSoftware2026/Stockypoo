@@ -282,17 +282,22 @@ struct PortfolioDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                portfolioHeader
-                portfolioValueSection
-                summarySection
-                performanceSection
-                performanceHistorySection
-                benchmarksSection
-                holdingsSection
-                activitySection
-                dividendHistorySection
-                taxHistorySection
-                portfolioInformation
+                Group {
+                    portfolioHeader
+                    portfolioValueSection
+                    summarySection
+                    performanceSection
+                    performanceHistorySection
+                }
+
+                Group {
+                    benchmarksSection
+                    holdingsSection
+                    activitySection
+                    dividendHistorySection
+                    taxHistorySection
+                    portfolioInformation
+                }
             }
             .padding()
         }
