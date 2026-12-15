@@ -621,17 +621,18 @@ private struct NewPortfolioView: View {
     }
 
     private func createPortfolio() {
-        let cleanedAmount = startingCapitalText
-            .replacingOccurrences(of: ",", with: "")
+        let enteredAmount = startingCapitalText
             .trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasValidNumberFormat = enteredAmount.range(
+            of: #"^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]{1,2})?$"#,
+            options: .regularExpression
+        ) != nil
+        let cleanedAmount = enteredAmount.replacingOccurrences(of: ",", with: "")
 
-        // Decimal(string:) can accept a valid numeric prefix and ignore
-        // trailing characters. Validate the entire cleaned input first.
+        // Validate the complete input, including correctly grouped thousands,
+        // before Decimal parses it. This rejects valid numeric prefixes such as "12abc".
         guard
-            cleanedAmount.range(
-                of: #"^[0-9]+(?:\.[0-9]{1,2})?$"#,
-                options: .regularExpression
-            ) != nil,
+            hasValidNumberFormat,
             let startingCapital = Decimal(
                 string: cleanedAmount,
                 locale: Locale(identifier: "en_GB")
