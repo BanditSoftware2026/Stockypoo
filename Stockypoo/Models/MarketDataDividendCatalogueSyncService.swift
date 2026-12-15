@@ -113,15 +113,8 @@ struct MarketDataDividendCatalogueSyncService {
                 failedCount: 0
             )
         }
-        print(
-            "MarketDataDividendCatalogueSyncService posted portfolio dividends",
-            paymentSummary.processedCount,
-            "already processed",
-            paymentSummary.alreadyProcessedCount,
-            "without entitlement",
-            paymentSummary.noEntitlementCount,
-            "failed",
-            paymentSummary.failedCount
+        dividendCatalogueLogger.info(
+            "Dividend backfill processed \(paymentSummary.processedCount), already processed \(paymentSummary.alreadyProcessedCount), without entitlement \(paymentSummary.noEntitlementCount), failed \(paymentSummary.failedCount)"
         )
 
         return MarketDataDividendCatalogueSyncSummary(
