@@ -90,25 +90,46 @@ struct RealisedGainLossService {
             throw RealisedGainLossError.missingIdentity
         }
 
+        let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        holdingRequest.fetchLimit = 1
+        holdingRequest.predicate = NSPredicate(
+            format: "portfolio == %@ AND stock == %@",
+            portfolio,
+            stock
+        )
+        let holding = try context.fetch(holdingRequest).first
+        let openingDate = holding?.openingBalanceDate
+        let storedOpeningQuantity = holding?.openingBalanceQuantity ?? .zero
+        let hasOpeningBalance = holding?.needsOpeningBalanceDateReview == false
+            && storedOpeningQuantity > .zero
+            && openingDate != nil
+            && (date == nil || openingDate! < UTCDateBoundary.endExclusive(for: date!))
+        let openingQuantity = hasOpeningBalance ? storedOpeningQuantity : .zero
+        let openingCostBasis = hasOpeningBalance
+            ? (holding?.openingBalanceCostBasisGBP ?? .zero)
+            : .zero
+
         let request = NSFetchRequest<TradeTransaction>(
             entityName: "TradeTransaction"
         )
-        if let date {
-            request.predicate = NSPredicate(
-                format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@ AND executedAt < %@",
-                portfolio,
-                stock,
-                TransactionStatus.completed.rawValue,
-                UTCDateBoundary.endExclusive(for: date) as NSDate
-            )
-        } else {
-            request.predicate = NSPredicate(
-                format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
-                portfolio,
-                stock,
-                TransactionStatus.completed.rawValue
+        var tradePredicates = [
+            NSPredicate(format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
+                        portfolio, stock, TransactionStatus.completed.rawValue)
+        ]
+        if hasOpeningBalance, let openingDate {
+            tradePredicates.append(
+                NSPredicate(format: "executedAt >= %@", openingDate as NSDate)
             )
         }
+        if let date {
+            tradePredicates.append(
+                NSPredicate(
+                    format: "executedAt < %@",
+                    UTCDateBoundary.endExclusive(for: date) as NSDate
+                )
+            )
+        }
+        request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: tradePredicates)
 
         let fetchedTransactions = try context.fetch(request)
         let transactions = fetchedTransactions.sorted { lhs, rhs in
@@ -126,15 +147,26 @@ struct RealisedGainLossService {
         let splitRequest = NSFetchRequest<StockSplitEvent>(
             entityName: "StockSplitEvent"
         )
-        if let date {
-            splitRequest.predicate = NSPredicate(
-                format: "stock == %@ AND effectiveDate < %@",
-                stock,
-                UTCDateBoundary.endExclusive(for: date) as NSDate
+        var splitPredicates = [
+            NSPredicate(format: "stock == %@", stock)
+        ]
+        if hasOpeningBalance, let openingDate {
+            splitPredicates.append(
+                NSPredicate(
+                    format: "effectiveDate >= %@",
+                    UTCDateBoundary.endExclusive(for: openingDate) as NSDate
+                )
             )
-        } else {
-            splitRequest.predicate = NSPredicate(format: "stock == %@", stock)
         }
+        if let date {
+            splitPredicates.append(
+                NSPredicate(
+                    format: "effectiveDate < %@",
+                    UTCDateBoundary.endExclusive(for: date) as NSDate
+                )
+            )
+        }
+        splitRequest.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: splitPredicates)
         let splits = try context.fetch(splitRequest)
 
         enum HistoryEvent {
@@ -173,8 +205,8 @@ struct RealisedGainLossService {
             return lhs.stableID < rhs.stableID
         }
 
-        var heldQuantity = Decimal.zero
-        var totalCostBasisGBP = Decimal.zero
+        var heldQuantity = openingQuantity
+        var totalCostBasisGBP = openingCostBasis
         var sales: [RealisedSaleResult] = []
 
         for event in orderedEvents {
