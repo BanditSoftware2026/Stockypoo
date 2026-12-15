@@ -94,7 +94,7 @@ final class PersistenceController {
                         continue
                     }
 
-                    guard (holding.quantity ?? .zero).decimalValue > .zero else {
+                    guard Decimal(string: (holding.quantity ?? NSDecimalNumber.zero).stringValue) ?? .zero > .zero else {
                         holding.needsOpeningBalanceDateReview = false
                         continue
                     }
@@ -210,7 +210,7 @@ final class PersistenceController {
 
                     holding.openingBalanceQuantityDecimal = (holding.quantity ?? .zero).decimalValue
                     holding.openingBalanceCostBasisGBPDecimal =
-                        (holding.totalCostBasisGBP ?? .zero).decimalValue
+                        Decimal(string: (holding.totalCostBasisGBP ?? NSDecimalNumber.zero).stringValue) ?? .zero
                 }
 
                 if context.hasChanges {
