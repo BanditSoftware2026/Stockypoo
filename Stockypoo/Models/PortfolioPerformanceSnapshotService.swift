@@ -66,9 +66,15 @@ struct PortfolioPerformanceAggregation {
         let investedCapital = baseline.valueGBP + weightedContributions
         guard investedCapital > .zero else { return nil }
 
+        // Monetary gains are reported to the nearest penny. This also avoids
+        // exposing sub-penny floating-point residue from stored NSNumber values.
+        var roundedGain = Decimal.zero
+        var unroundedGain = gain
+        NSDecimalRound(&roundedGain, &unroundedGain, 2, .plain)
+
         return PortfolioPerformanceReturn(
-            amountGBP: gain,
-            percentage: gain / investedCapital * 100
+            amountGBP: roundedGain,
+            percentage: roundedGain / investedCapital * 100
         )
     }
 
