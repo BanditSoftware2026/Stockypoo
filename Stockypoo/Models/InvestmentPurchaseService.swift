@@ -87,7 +87,12 @@ struct InvestmentPurchaseService {
         let grossValueGBP = quantity * pricePerShare * exchangeRateToGBP
         let feeGBP = grossValueGBP * feeRate
         let totalCostGBP = grossValueGBP + feeGBP
-        let availableCash = portfolio.availableCashGBP
+        let cashHistory = PortfolioCashHistoryService()
+        let availableCash = try cashHistory.availableCash(
+            for: portfolio,
+            asOf: executedAt,
+            in: context
+        )
 
         guard totalCostGBP <= availableCash else {
             throw InvestmentPurchaseError.insufficientCash(
@@ -172,10 +177,20 @@ struct InvestmentPurchaseService {
             )
             holding.updatedAt = Date()
 
-            // cashBalanceGBP is the current cash projection. The dated trade is
-            // deducted now so today's available cash remains correct.
-            portfolio.cashBalanceGBP = NSDecimalNumber(
-                decimal: (portfolio.cashBalanceGBP ?? .zero).decimalValue - totalCostGBP
+            // Rebuild current cash from the dated ledgers, then refresh any
+            // genuine daily snapshots affected by this historical transaction.
+            let currentCash = try cashHistory.cashBalance(
+                for: portfolio,
+                asOf: Date(),
+                in: context
+            )
+            portfolio.cashBalanceGBP = NSDecimalNumber(decimal: currentCash)
+
+            try PortfolioPerformanceSnapshotService().rebuildSnapshots(
+                for: portfolio,
+                from: executedAt,
+                using: cashHistory,
+                in: context
             )
 
             try context.save()
@@ -395,3 +410,107 @@ struct InvestmentSaleService {
     }
 }
 
+
+
+/// Reconstructs portfolio cash from its original capital and dated cash events.
+/// Trade and dividend records remain the source of truth; cashBalanceGBP is
+/// maintained as the current projection for fast UI access.
+struct PortfolioCashHistoryService {
+
+    func cashBalance(
+        for portfolio: Portfolio,
+        asOf date: Date,
+        in context: NSManagedObjectContext
+    ) throws -> Decimal {
+        let startingCapital = (portfolio.startingCapitalGBP ?? .zero).decimalValue
+        var cash = startingCapital
+
+        let tradeRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        var tradePredicates = [
+            NSPredicate(
+                format: "portfolio == %@ AND statusRawValue == %@ AND executedAt <= %@",
+                portfolio,
+                TransactionStatus.completed.rawValue,
+                date as NSDate
+            )
+        ]
+        if let startDate = portfolio.startDate {
+            tradePredicates.append(
+                NSPredicate(format: "executedAt >= %@", startDate as NSDate)
+            )
+        }
+        tradeRequest.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: tradePredicates)
+
+        for trade in try context.fetch(tradeRequest) {
+            cash += (trade.cashChangeGBP ?? .zero).decimalValue
+        }
+
+        let dividendRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        var dividendPredicates = [
+            NSPredicate(
+                format: "portfolio == %@ AND paymentDate <= %@",
+                portfolio,
+                date as NSDate
+            )
+        ]
+        if let startDate = portfolio.startDate {
+            dividendPredicates.append(
+                NSPredicate(format: "paymentDate >= %@", startDate as NSDate)
+            )
+        }
+        dividendRequest.predicate = NSCompoundPredicate(
+            andPredicateWithSubpredicates: dividendPredicates
+        )
+
+        let dividends = try context.fetch(dividendRequest)
+        for dividend in dividends {
+            cash += (dividend.netAmountGBP ?? .zero).decimalValue
+        }
+
+        return cash
+    }
+
+    func availableCash(
+        for portfolio: Portfolio,
+        asOf date: Date,
+        in context: NSManagedObjectContext
+    ) throws -> Decimal {
+        let cash = try cashBalance(for: portfolio, asOf: date, in: context)
+        let reserve = try taxReserve(for: portfolio, asOf: date, dividends: nil, in: context)
+        return cash - reserve
+    }
+
+    private func taxReserve(
+        for portfolio: Portfolio,
+        asOf date: Date,
+        dividends suppliedDividends: [DividendRecord]?,
+        in context: NSManagedObjectContext
+    ) throws -> Decimal {
+        let dividends: [DividendRecord]
+        if let suppliedDividends {
+            dividends = suppliedDividends
+        } else {
+            let request = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+            request.predicate = NSPredicate(format: "portfolio == %@", portfolio)
+            dividends = try context.fetch(request)
+        }
+        let dividendDates = Dictionary(
+            uniqueKeysWithValues: dividends.compactMap { record -> (UUID, Date)? in
+                guard let id = record.id, let paymentDate = record.paymentDate else {
+                    return nil
+                }
+                return (id, paymentDate)
+            }
+        )
+
+        let request = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+        request.predicate = NSPredicate(format: "portfolio == %@", portfolio)
+
+        return try context.fetch(request).reduce(Decimal.zero) { total, record in
+            let eventDate = record.relatedTransaction?.executedAt
+                ?? record.dividendRecordID.flatMap { dividendDates[$0] }
+            guard let eventDate, eventDate <= date else { return total }
+            return total + (record.estimatedTaxGBP ?? .zero).decimalValue
+        }
+    }
+}
