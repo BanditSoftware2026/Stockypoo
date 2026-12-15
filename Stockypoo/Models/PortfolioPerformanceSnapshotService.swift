@@ -135,6 +135,124 @@ struct PortfolioPerformanceSnapshotService {
         }
     }
 
+
+    /// Creates missing genuine daily valuations from the portfolio's stored
+    /// market-price history. Existing complete snapshots are left untouched.
+    /// The cash balance is replayed from the dated trade and dividend ledgers.
+    @discardableResult
+    func backfillMissingSnapshots(
+        for portfolio: Portfolio,
+        asOf date: Date,
+        using cashHistory: PortfolioCashHistoryService,
+        in context: NSManagedObjectContext
+    ) throws -> Int {
+        guard portfolio.id != nil else {
+            throw PortfolioPerformanceSnapshotError.missingPortfolioIdentity
+        }
+
+        let startDate = portfolio.startDate ?? portfolio.createdAt ?? date
+        let firstDay = utcStartOfDay(for: startDate)
+        let lastDay = utcStartOfDay(for: date)
+        guard firstDay <= lastDay else { return 0 }
+
+        let tradeRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        tradeRequest.predicate = NSPredicate(
+            format: "portfolio == %@ AND statusRawValue == %@",
+            portfolio,
+            TransactionStatus.completed.rawValue
+        )
+        let trades = try context.fetch(tradeRequest)
+
+        let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        holdingRequest.predicate = NSPredicate(format: "portfolio == %@", portfolio)
+        let holdings = try context.fetch(holdingRequest)
+
+        var stocksByID: [NSManagedObjectID: Stock] = [:]
+        for stock in trades.compactMap(\\.stock) + holdings.compactMap(\\.stock) {
+            stocksByID[stock.objectID] = stock
+        }
+
+        var valuationDates: Set<Date> = [firstDay, lastDay]
+        for trade in trades {
+            if let executedAt = trade.executedAt {
+                let day = utcStartOfDay(for: executedAt)
+                if day >= firstDay && day <= lastDay {
+                    valuationDates.insert(day)
+                }
+            }
+        }
+
+        let dividendRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        dividendRequest.predicate = NSPredicate(
+            format: "portfolio == %@ AND paymentDate >= %@ AND paymentDate < %@",
+            portfolio,
+            firstDay as NSDate,
+            utcEndOfDay(for: lastDay) as NSDate
+        )
+        for dividend in try context.fetch(dividendRequest) {
+            if let paymentDate = dividend.paymentDate {
+                valuationDates.insert(utcStartOfDay(for: paymentDate))
+            }
+        }
+
+        if !stocksByID.isEmpty {
+            let priceRequest = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+            priceRequest.predicate = NSPredicate(
+                format: "stock IN %@ AND tradingDate >= %@ AND tradingDate < %@ AND closePrice > 0",
+                Array(stocksByID.values),
+                firstDay as NSDate,
+                utcEndOfDay(for: lastDay) as NSDate
+            )
+            for priceBar in try context.fetch(priceRequest) {
+                if let tradingDate = priceBar.tradingDate {
+                    valuationDates.insert(utcStartOfDay(for: tradingDate))
+                }
+            }
+        }
+
+        let existingRequest = NSFetchRequest<PortfolioPerformanceSnapshot>(
+            entityName: "PortfolioPerformanceSnapshot"
+        )
+        existingRequest.predicate = NSPredicate(
+            format: "portfolio == %@ AND snapshotDate >= %@ AND snapshotDate <= %@",
+            portfolio,
+            firstDay as NSDate,
+            lastDay as NSDate
+        )
+        let existingSnapshots = try context.fetch(existingRequest)
+        var existingByDate: [Date: PortfolioPerformanceSnapshot] = [:]
+        for snapshot in existingSnapshots {
+            if let snapshotDate = snapshot.snapshotDate {
+                existingByDate[utcStartOfDay(for: snapshotDate)] = snapshot
+            }
+        }
+
+        var createdOrUpdatedCount = 0
+        for snapshotDate in valuationDates.sorted() {
+            if let existing = existingByDate[snapshotDate],
+               existing.isValuationComplete,
+               existing.totalPortfolioValueGBP != nil {
+                continue
+            }
+
+            let endOfDay = utcEndOfDay(for: snapshotDate)
+            let cash = try cashHistory.cashBalance(
+                for: portfolio,
+                asOf: endOfDay,
+                in: context
+            )
+            _ = try recordSnapshot(
+                for: portfolio,
+                asOf: endOfDay,
+                cashBalanceGBP: cash,
+                in: context
+            )
+            createdOrUpdatedCount += 1
+        }
+
+        return createdOrUpdatedCount
+    }
+
     /// Records a daily snapshot for each supplied portfolio.
     /// The caller is responsible for saving the context.
     func recordSnapshots(
