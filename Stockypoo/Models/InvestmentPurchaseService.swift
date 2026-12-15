@@ -70,8 +70,7 @@ struct InvestmentPurchaseService {
             throw InvestmentPurchaseError.invalidExchangeRate
         }
         if let startDate = portfolio.startDate,
-           Calendar.current.startOfDay(for: executedAt)
-                < Calendar.current.startOfDay(for: startDate) {
+           utcStartOfDay(for: executedAt) < utcStartOfDay(for: startDate) {
             throw InvestmentPurchaseError.beforePortfolioStartDate
         }
         guard stock.id != nil, portfolio.id != nil else {
