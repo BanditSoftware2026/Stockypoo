@@ -56,7 +56,7 @@ extension Holding {
         totalCostBasisGBP = NSDecimalNumber(decimal: openingCostBasis)
         openingBalanceQuantity = quantity
         openingBalanceCostBasisGBP = openingCostBasis
-        self.openingBalanceDate = openingBalanceAsOf
+        self.openingBalanceDate = UTCDateBoundary.localCalendarDayAsUTC(for: openingBalanceAsOf)
         needsOpeningBalanceDateReview = false
         updatedAt = Date()
     }
