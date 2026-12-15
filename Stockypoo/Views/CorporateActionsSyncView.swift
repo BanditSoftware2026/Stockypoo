@@ -258,7 +258,7 @@ struct CorporateActionsSyncView: View {
                         currentSplitStock = symbol
                     }
                 }
-                splitResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.pendingCount) queued for a later run, \(summary.insertedOrUpdatedCount) split events imported or refreshed; \(summary.deletedCount) removed."
+                splitResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.pendingCount) queued for a later run, \(summary.importedCount) split events imported or refreshed; \(summary.deletedCount) removed."
                 splitProgress = "Finished"
                 if summary.failedCount > 0 {
                     splitFailureDetails = summary.results.compactMap {
