@@ -233,11 +233,8 @@ struct DividendAutoProcessingService {
                         )
                     } catch {
                         noEntitlementCount += 1
-                        print(
-                            "DividendAutoProcessingService invalid share history",
-                            portfolio.name ?? "Portfolio",
-                            stock.symbol ?? "Stock",
-                            error
+                        dividendPaymentLogger.error(
+                            "Invalid share history for \(portfolio.name ?? "Portfolio", privacy: .public) / \(stock.symbol ?? "Stock", privacy: .public): \(error.localizedDescription, privacy: .public)"
                         )
                         continue
                     }
@@ -317,11 +314,8 @@ struct DividendAutoProcessingService {
                       let portfolio = try context.fetch(portfolioRequest).first,
                       let stock = try context.fetch(stockRequest).first else {
                     failedCount += 1
-                    print(
-                        "DividendAutoProcessingService could not reload dividend job",
-                        job.eventID,
-                        job.portfolioID,
-                        job.stockID
+                    dividendPaymentLogger.error(
+                        "Could not reload dividend job \(job.eventID.uuidString, privacy: .public) for portfolio \(job.portfolioID.uuidString, privacy: .public)"
                     )
                     continue
                 }
@@ -345,11 +339,8 @@ struct DividendAutoProcessingService {
                         context.delete(insertedObject)
                     }
                     failedCount += 1
-                    print(
-                        "DividendAutoProcessingService could not post dividend",
-                        stock.symbol ?? "Stock",
-                        job.paymentDate,
-                        error
+                    dividendPaymentLogger.error(
+                        "Could not post dividend for \(stock.symbol ?? "Stock", privacy: .public) on \(job.paymentDate, privacy: .public): \(error.localizedDescription, privacy: .public)"
                     )
                     continue
                 }
