@@ -1070,13 +1070,15 @@ private struct PortfolioPerformanceView: View {
 
     @ViewBuilder
     private var chartSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let plottedPoints = plottedChartPoints
+
+        return VStack(alignment: .leading, spacing: 12) {
             Text(selectedMetric == .value ? "Portfolio value" : "Period return")
                 .font(.headline)
 
-            if let baselinePoint, baselinePoint.valueGBP > .zero, !plottedChartPoints.isEmpty {
+            if let baselinePoint, baselinePoint.valueGBP > .zero, !plottedPoints.isEmpty {
                 Chart {
-                    ForEach(plottedChartPoints) { point in
+                    ForEach(plottedPoints) { point in
                         LineMark(
                             x: .value("Date", point.date),
                             y: .value(selectedMetric.title, point.value)
