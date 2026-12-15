@@ -271,7 +271,7 @@ struct PortfolioPerformanceSnapshotService {
                 format: "stock IN %@ AND tradingDate >= %@ AND tradingDate < %@ AND closePrice > 0",
                 Array(stocksByID.values),
                 firstDay as NSDate,
-                utcEndOfDay(for: lastDay) as NSDate
+                UTCDateBoundary.endExclusive(for: lastDay) as NSDate
             )
             for priceBar in try context.fetch(priceRequest) {
                 if let tradingDate = priceBar.tradingDate {
