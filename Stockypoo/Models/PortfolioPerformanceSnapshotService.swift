@@ -40,8 +40,10 @@ struct PortfolioPerformanceAggregation {
         var weightedContributions: Decimal = .zero
 
         for portfolio in portfolios where !portfolio.isArchived {
+            // Match the portfolio's displayed inception date. Some existing
+            // portfolios have no explicit startDate and use createdAt instead.
             guard
-                let contributionDate = portfolio.startDate,
+                let contributionDate = portfolio.startDate ?? portfolio.createdAt,
                 contributionDate > baseline.date,
                 contributionDate <= current.date
             else {
