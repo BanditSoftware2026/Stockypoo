@@ -1,5 +1,11 @@
 import Foundation
 import CoreData
+import OSLog
+
+private let tradeTransactionLogger = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "Stockypoo",
+    category: "TradeTransaction"
+)
 
 // Core Data generates the TradeTransaction NSManagedObject subclass.
 extension TradeTransaction {
@@ -43,7 +49,16 @@ extension TradeTransaction {
     }
 
     var tradeType: TradeType {
-        get { TradeType(rawValue: tradeTypeRawValue ?? "buy") ?? .buy }
+        get {
+            guard let rawValue = tradeTypeRawValue,
+                  let resolvedType = TradeType(rawValue: rawValue) else {
+                tradeTransactionLogger.error(
+                    "Invalid trade type raw value: \(self.tradeTypeRawValue ?? "nil", privacy: .public)"
+                )
+                return .buy
+            }
+            return resolvedType
+        }
         set { tradeTypeRawValue = newValue.rawValue }
     }
 
