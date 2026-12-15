@@ -247,6 +247,22 @@ struct PortfolioPerformanceSnapshotService {
         let snapshot = existingSnapshot ?? PortfolioPerformanceSnapshot(context: context)
         let isNewSnapshot = existingSnapshot == nil
 
+        #if DEBUG
+        // Once a synthetic debug snapshot is rebuilt from genuine ledgers and
+        // market data, it is real history. Detach it from the debug deletion list.
+        if let existingID = snapshot.id {
+            let generatedIDsKey = "Stockypoo.Debug.GeneratedPerformanceSnapshotIDs"
+            let generatedIDs = UserDefaults.standard.stringArray(forKey: generatedIDsKey) ?? []
+            if generatedIDs.contains(existingID.uuidString) {
+                snapshot.id = UUID()
+                UserDefaults.standard.set(
+                    generatedIDs.filter { $0 != existingID.uuidString },
+                    forKey: generatedIDsKey
+                )
+            }
+        }
+        #endif
+
         if snapshot.id == nil {
             snapshot.id = UUID()
         }
