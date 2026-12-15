@@ -98,6 +98,78 @@ final class DividendCalculationServiceTests: XCTestCase {
         XCTAssertEqual((openingHolding.quantity ?? .zero).decimalValue, 10)
     }
 
+    func testOpeningPositionIsNotInflatedByPurchaseAfterExDate() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context)
+        let openingDate = utcDate(year: 2026, month: 12, day: 1)
+        let exDate = utcDate(year: 2026, month: 12, day: 10)
+
+        let holding = Holding(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: 100,
+            averageCostPerShareGBP: 5,
+            openingBalanceAsOf: openingDate
+        )
+        _ = makeTrade(
+            in: context,
+            portfolio: portfolio,
+            stock: stock,
+            type: .buy,
+            quantity: 50,
+            executedAt: utcDate(year: 2026, month: 12, day: 12, hour: 10)
+        )
+        // Simulate the current holding total after the later purchase.
+        holding.quantity = 150
+
+        let shares = try InvestmentShareHistory().sharesHeld(
+            by: portfolio,
+            in: stock,
+            before: exDate,
+            in: context
+        )
+
+        XCTAssertEqual(shares, 100)
+    }
+
+    func testOpeningPositionAndEarlierTradesAreReplayedTogether() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context)
+        let openingDate = utcDate(year: 2026, month: 12, day: 1)
+        let exDate = utcDate(year: 2026, month: 12, day: 10)
+
+        _ = Holding(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: 100,
+            averageCostPerShareGBP: 5,
+            openingBalanceAsOf: openingDate
+        )
+        _ = makeTrade(
+            in: context,
+            portfolio: portfolio,
+            stock: stock,
+            type: .buy,
+            quantity: 50,
+            executedAt: utcDate(year: 2026, month: 12, day: 5, hour: 10)
+        )
+
+        let shares = try InvestmentShareHistory().sharesHeld(
+            by: portfolio,
+            in: stock,
+            before: exDate,
+            in: context
+        )
+
+        XCTAssertEqual(shares, 150)
+    }
+
     func testUsesDividendTaxRateConfiguredForPaymentTaxYear() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
