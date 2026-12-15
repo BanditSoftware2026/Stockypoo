@@ -82,6 +82,47 @@ struct InvestmentShareHistory {
         )
         let trades = try context.fetch(tradeRequest)
 
+        // A manually entered opening position has no TradeTransaction rows.
+        // Use it only when its reviewed opening date proves it existed before
+        // the ex-date; uncertain migrated dates must not create dividend income.
+        if trades.isEmpty {
+            let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+            holdingRequest.fetchLimit = 1
+            holdingRequest.predicate = NSPredicate(
+                format: "portfolio == %@ AND stock == %@",
+                portfolio,
+                stock
+            )
+            guard let holding = try context.fetch(holdingRequest).first,
+                  !holding.needsOpeningBalanceDateReview,
+                  let openingDate = holding.openingBalanceDate,
+                  openingDate < date else {
+                return .zero
+            }
+
+            let openingDayEnd = UTCDateBoundary.endExclusive(for: openingDate)
+            let splitRequest = NSFetchRequest<StockSplitEvent>(
+                entityName: "StockSplitEvent"
+            )
+            splitRequest.predicate = NSPredicate(
+                format: "stock == %@ AND effectiveDate >= %@ AND effectiveDate < %@",
+                stock,
+                openingDayEnd as NSDate,
+                date as NSDate
+            )
+            let splits = try context.fetch(splitRequest)
+            var quantity = (holding.quantity ?? .zero).decimalValue
+            for split in splits {
+                let numerator = (split.numerator ?? .zero).decimalValue
+                let denominator = (split.denominator ?? .zero).decimalValue
+                guard numerator > .zero, denominator > .zero else {
+                    throw InvestmentShareHistoryError.invalidSplitRatio
+                }
+                quantity *= numerator / denominator
+            }
+            return quantity
+        }
+
         let splitRequest = NSFetchRequest<StockSplitEvent>(
             entityName: "StockSplitEvent"
         )
