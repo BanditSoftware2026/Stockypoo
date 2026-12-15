@@ -205,7 +205,8 @@ struct DividendAutoProcessingService {
                         portfolio,
                         eventID as NSUUID
                     )
-                    if try !context.fetch(duplicateRequest).isEmpty {
+                    let existingRecords = try context.fetch(duplicateRequest)
+                    if !existingRecords.isEmpty {
                         alreadyProcessedCount += 1
                         continue
                     }
