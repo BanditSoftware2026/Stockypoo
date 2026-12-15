@@ -1718,7 +1718,7 @@ private struct DividendIncomeView: View {
                     .monospacedDigit()
             }
             HStack {
-                Text((record.paymentDate ?? Date()).formatted(date: .abbreviated, time: .omitted))
+                Text(record.paymentDate?.formatted(date: .abbreviated, time: .omitted) ?? "—")
                 Spacer()
                 Text("Gross \(((record.grossAmountGBP ?? .zero).decimalValue).formatted(.currency(code: "GBP")))")
             }
