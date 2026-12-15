@@ -305,6 +305,66 @@ struct ExchangeRatePreparationService {
         for requests: Set<HistoricalExchangeRateRequest>,
         in context: NSManagedObjectContext
     ) async throws {
+        // The London Strategic Edge feed can return a complete daily USD/GBP
+        // range in one request, avoiding one API call for every dividend date.
+        let usdDates = requests
+            .filter { MarketDataCurrencyCode.normalized($0.currencyCode) == "USD" }
+            .map(\\.date)
+        if let firstDate = usdDates.min(),
+           let lastDate = usdDates.max(),
+           let key = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
+           !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            do {
+                let provider = LondonStrategicEdgeProvider(apiKey: key)
+                let points = try await provider.fetchDailyExchangeRates(
+                    from: firstDate,
+                    through: lastDate
+                )
+                try await context.perform {
+                    for point in points where point.rate > .zero {
+                        let rateDay = ExchangeRateLookupService.calendar.startOfDay(
+                            for: point.rateDate
+                        )
+                        let nextDay = ExchangeRateLookupService.calendar.date(
+                            byAdding: .day,
+                            value: 1,
+                            to: rateDay
+                        ) ?? rateDay
+                        let rateRequest = NSFetchRequest<ExchangeRate>(
+                            entityName: "ExchangeRate"
+                        )
+                        rateRequest.predicate = NSPredicate(
+                            format: "baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@ AND rateDate >= %@ AND rateDate < %@",
+                            point.baseCurrencyCode,
+                            point.quoteCurrencyCode,
+                            rateDay as NSDate,
+                            nextDay as NSDate
+                        )
+                        rateRequest.fetchLimit = 1
+                        let storedRate = try context.fetch(rateRequest).first
+                            ?? ExchangeRate(
+                                context: context,
+                                rateDate: rateDay,
+                                baseCurrencyCode: point.baseCurrencyCode,
+                                quoteCurrencyCode: point.quoteCurrencyCode,
+                                rate: point.rate,
+                                sourceIdentifier: provider.identifier
+                            )
+                        storedRate.rateDate = rateDay
+                        storedRate.baseCurrencyCode = point.baseCurrencyCode
+                        storedRate.quoteCurrencyCode = point.quoteCurrencyCode
+                        storedRate.rate = NSDecimalNumber(decimal: point.rate)
+                        storedRate.sourceIdentifier = provider.identifier
+                        storedRate.fetchedAt = Date()
+                    }
+                    if context.hasChanges { try context.save() }
+                }
+            } catch {
+                // Fall back to the existing per-date provider lookup below.
+                print("ExchangeRatePreparationService historical USD range", error)
+            }
+        }
+
         for request in requests.sorted(by: {
             if $0.currencyCode != $1.currencyCode {
                 return $0.currencyCode < $1.currencyCode
