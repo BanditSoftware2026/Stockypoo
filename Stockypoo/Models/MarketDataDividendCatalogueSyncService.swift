@@ -82,8 +82,24 @@ struct MarketDataDividendCatalogueSyncService {
         // chronologically across the complete catalogue.
         let paymentSummary: DividendAutoProcessingSummary
         if processPayments {
-            paymentSummary = try await DividendAutoProcessingService()
-                .processMaturedDividends(in: context, asOf: fetchedAt)
+            do {
+                paymentSummary = try await DividendAutoProcessingService()
+                    .processMaturedDividends(in: context, asOf: fetchedAt)
+            } catch {
+                // The catalogue import has already succeeded. Preserve its
+                // per-stock results and report the payment-processing failure
+                // separately instead of discarding the completed sync summary.
+                print(
+                    "MarketDataDividendCatalogueSyncService dividend payment backfill failed",
+                    error
+                )
+                paymentSummary = DividendAutoProcessingSummary(
+                    processedCount: 0,
+                    alreadyProcessedCount: 0,
+                    noEntitlementCount: 0,
+                    failedCount: 1
+                )
+            }
         } else {
             paymentSummary = DividendAutoProcessingSummary(
                 processedCount: 0,
