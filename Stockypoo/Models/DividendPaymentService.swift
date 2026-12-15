@@ -132,3 +132,193 @@ struct DividendPaymentService {
         return String(format: "%d/%02d", startYear, endYear)
     }
 }
+
+
+struct DividendAutoProcessingSummary {
+    let processedCount: Int
+    let alreadyProcessedCount: Int
+    let noEntitlementCount: Int
+}
+
+/// Backfills every matured cash dividend for every portfolio from the imported
+/// market-event and completed-trade ledgers. Re-running is safe: each
+/// portfolio/event pair is posted at most once.
+struct DividendAutoProcessingService {
+
+    private struct PaymentJob {
+        let eventObjectID: NSManagedObjectID
+        let portfolioObjectID: NSManagedObjectID
+        let stockObjectID: NSManagedObjectID
+        let paymentDate: Date
+        let currencyCode: String
+    }
+
+    func processMaturedDividends(
+        in context: NSManagedObjectContext,
+        asOf processingDate: Date = Date()
+    ) async throws -> DividendAutoProcessingSummary {
+        let preparation = try await context.perform {
+            let portfolioRequest = NSFetchRequest<Portfolio>(entityName: "Portfolio")
+            let portfolios = try context.fetch(portfolioRequest)
+
+            let eventRequest = NSFetchRequest<MarketDividendEvent>(
+                entityName: "MarketDividendEvent"
+            )
+            eventRequest.predicate = NSPredicate(
+                format: "paymentDate <= %@ AND exDate <= %@ AND amountPerShare > 0",
+                processingDate as NSDate,
+                processingDate as NSDate
+            )
+            eventRequest.sortDescriptors = [
+                NSSortDescriptor(key: "paymentDate", ascending: true),
+                NSSortDescriptor(key: "exDate", ascending: true)
+            ]
+            let events = try context.fetch(eventRequest)
+
+            var jobs: [PaymentJob] = []
+            var alreadyProcessedCount = 0
+            var noEntitlementCount = 0
+
+            for event in events {
+                guard event.eventTypeRawValue == "cash",
+                      let eventID = event.id,
+                      let exDate = event.exDate,
+                      let paymentDate = event.paymentDate,
+                      let stock = event.stock,
+                      let currencyCode = event.currencyCode,
+                      !currencyCode.isEmpty else {
+                    continue
+                }
+
+                for portfolio in portfolios {
+                    if let portfolioStart = portfolio.startDate,
+                       exDate < portfolioStart {
+                        continue
+                    }
+
+                    let duplicateRequest = NSFetchRequest<DividendRecord>(
+                        entityName: "DividendRecord"
+                    )
+                    duplicateRequest.fetchLimit = 1
+                    duplicateRequest.predicate = NSPredicate(
+                        format: "portfolio == %@ AND dividendEventID == %@",
+                        portfolio,
+                        eventID as NSUUID
+                    )
+                    if try !context.fetch(duplicateRequest).isEmpty {
+                        alreadyProcessedCount += 1
+                        continue
+                    }
+
+                    let sharesHeld = try InvestmentShareHistory().sharesHeld(
+                        by: portfolio,
+                        in: stock,
+                        before: exDate,
+                        in: context
+                    )
+                    guard sharesHeld > .zero else {
+                        noEntitlementCount += 1
+                        continue
+                    }
+
+                    jobs.append(
+                        PaymentJob(
+                            eventObjectID: event.objectID,
+                            portfolioObjectID: portfolio.objectID,
+                            stockObjectID: stock.objectID,
+                            paymentDate: paymentDate,
+                            currencyCode: currencyCode
+                        )
+                    )
+                }
+            }
+
+            return (jobs, alreadyProcessedCount, noEntitlementCount)
+        }
+
+        let fxRequests = Set(preparation.0.compactMap { job -> HistoricalExchangeRateRequest? in
+            let currency = MarketDataCurrencyCode.normalized(job.currencyCode)
+            guard currency != "GBP" else { return nil }
+            return HistoricalExchangeRateRequest(
+                currencyCode: currency,
+                date: job.paymentDate
+            )
+        })
+        try await ExchangeRatePreparationService().prepareRates(
+            for: fxRequests,
+            in: context
+        )
+
+        return try await context.perform {
+            var processedCount = 0
+            var earliestPaymentByPortfolio: [NSManagedObjectID: Date] = [:]
+            var affectedPortfolios: [NSManagedObjectID: Portfolio] = [:]
+
+            for job in preparation.0 {
+                guard let event = try context.existingObject(
+                    with: job.eventObjectID
+                ) as? MarketDividendEvent,
+                let portfolio = try context.existingObject(
+                    with: job.portfolioObjectID
+                ) as? Portfolio,
+                let stock = try context.existingObject(
+                    with: job.stockObjectID
+                ) as? Stock else {
+                    continue
+                }
+
+                let calculation = try DividendCalculationService().calculate(
+                    event: event,
+                    for: portfolio,
+                    in: context
+                )
+                _ = try DividendPaymentService().process(
+                    calculation,
+                    for: portfolio,
+                    stock: stock,
+                    processingDate: processingDate,
+                    in: context
+                )
+
+                processedCount += 1
+                affectedPortfolios[portfolio.objectID] = portfolio
+                let currentEarliest = earliestPaymentByPortfolio[portfolio.objectID]
+                earliestPaymentByPortfolio[portfolio.objectID] = min(
+                    currentEarliest ?? job.paymentDate,
+                    job.paymentDate
+                )
+            }
+
+            let cashHistory = PortfolioCashHistoryService()
+            let snapshotService = PortfolioPerformanceSnapshotService()
+
+            for (portfolioID, portfolio) in affectedPortfolios {
+                let currentCash = try cashHistory.cashBalance(
+                    for: portfolio,
+                    asOf: processingDate,
+                    in: context
+                )
+                portfolio.cashBalanceGBP = NSDecimalNumber(decimal: currentCash)
+
+                if let earliestPaymentDate = earliestPaymentByPortfolio[portfolioID] {
+                    try snapshotService.rebuildSnapshots(
+                        for: portfolio,
+                        from: earliestPaymentDate,
+                        using: cashHistory,
+                        in: context
+                    )
+                }
+            }
+
+            if context.hasChanges {
+                try context.save()
+            }
+
+            return DividendAutoProcessingSummary(
+                processedCount: processedCount,
+                alreadyProcessedCount: preparation.1,
+                noEntitlementCount: preparation.2
+            )
+        }
+    }
+}
