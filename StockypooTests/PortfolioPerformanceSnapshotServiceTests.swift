@@ -284,7 +284,7 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
 
         let baseline = PortfolioPerformancePoint(
             date: utcDate(2025, 12, 15),
-            valueGBP: 114_000
+            valueGBP: Decimal(string: "113817.52")!
         )
         let current = PortfolioPerformancePoint(
             date: utcDate(2026, 12, 15),
@@ -303,7 +303,7 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
 
         let weightedContribution = Decimal(100_000) * Decimal(5) / Decimal(365)
         let expectedPercentage = Decimal(string: "20490.25")!
-            / (Decimal(114_000) + weightedContribution) * 100
+            / (Decimal(string: "113817.52")! + weightedContribution) * 100
         XCTAssertEqual(
             NSDecimalNumber(decimal: result.percentage).doubleValue,
             NSDecimalNumber(decimal: expectedPercentage).doubleValue,
