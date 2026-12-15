@@ -16,9 +16,61 @@ struct PortfolioPerformancePoint: Identifiable {
     var id: Date { date }
 }
 
+struct PortfolioPerformanceReturn {
+    let amountGBP: Decimal
+    let percentage: Decimal
+}
+
 /// Combines portfolio snapshots without requiring every portfolio to have
 /// a snapshot on exactly the same trading date.
 struct PortfolioPerformanceAggregation {
+
+    /// Calculates a Modified Dietz return, removing initial capital added
+    /// after the selected period's baseline. The simulator currently supports
+    /// initial portfolio capital but has no separate deposit/withdrawal ledger.
+    func adjustedReturn(
+        from baseline: PortfolioPerformancePoint,
+        to current: PortfolioPerformancePoint,
+        for portfolios: [Portfolio]
+    ) -> PortfolioPerformanceReturn? {
+        let periodDuration = current.date.timeIntervalSince(baseline.date)
+        guard periodDuration > 0, baseline.valueGBP > .zero else { return nil }
+
+        var contributions: Decimal = .zero
+        var weightedContributions: Decimal = .zero
+
+        for portfolio in portfolios where !portfolio.isArchived {
+            guard
+                let contributionDate = portfolio.startDate,
+                contributionDate > baseline.date,
+                contributionDate <= current.date
+            else {
+                continue
+            }
+
+            let amount = (portfolio.startingCapitalGBP ?? .zero).decimalValue
+            guard amount > .zero else { continue }
+
+            let remainingTime = max(
+                0,
+                current.date.timeIntervalSince(contributionDate)
+            )
+            let weight = NSDecimalNumber(value: remainingTime / periodDuration)
+                .decimalValue
+
+            contributions += amount
+            weightedContributions += amount * weight
+        }
+
+        let gain = current.valueGBP - baseline.valueGBP - contributions
+        let investedCapital = baseline.valueGBP + weightedContributions
+        guard investedCapital > .zero else { return nil }
+
+        return PortfolioPerformanceReturn(
+            amountGBP: gain,
+            percentage: gain / investedCapital * 100
+        )
+    }
 
     func points(
         for portfolios: [Portfolio],
