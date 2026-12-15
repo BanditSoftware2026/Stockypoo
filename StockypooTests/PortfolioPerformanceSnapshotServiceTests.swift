@@ -124,6 +124,62 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
         XCTAssertNil(snapshot.totalReturnPercentage)
     }
 
+    func testBackdatedPurchaseRebuildsLaterDailyCashAndValuationSnapshots() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let start = utcDate(2026, 12, 10)
+        let portfolio = makePortfolio(in: context)
+        portfolio.startDate = start
+        let stock = makeStock(in: context, symbol: "ABC", currency: "GBP")
+
+        _ = TradeTransaction(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            tradeType: .buy,
+            quantity: 10,
+            pricePerShare: 10,
+            tradeCurrencyCode: "GBP",
+            exchangeRateToGBP: 1,
+            banditFeeGBP: 0,
+            executedAt: utcDate(2026, 12, 10, hour: 10)
+        )
+        portfolio.cashBalanceGBP = 900
+        makePrice(in: context, stock: stock, date: start, close: 10)
+        makePrice(in: context, stock: stock, date: utcDate(2026, 12, 11), close: 10)
+        makePrice(in: context, stock: stock, date: utcDate(2026, 12, 12), close: 10)
+
+        let snapshotService = PortfolioPerformanceSnapshotService()
+        let beforePurchase = try snapshotService.recordSnapshot(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10, hour: 23),
+            in: context
+        )
+        let afterPurchase = try snapshotService.recordSnapshot(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 12, hour: 23),
+            in: context
+        )
+
+        _ = try InvestmentPurchaseService(banditFeeRate: 0).purchase(
+            stock: stock,
+            for: portfolio,
+            quantity: 2,
+            pricePerShare: 10,
+            exchangeRateToGBP: 1,
+            marketPriceAsOf: utcDate(2026, 12, 11),
+            executedAt: utcDate(2026, 12, 11, hour: 10),
+            in: context
+        )
+
+        XCTAssertEqual(beforePurchase.cashBalanceGBP?.decimalValue, 900)
+        XCTAssertEqual(beforePurchase.holdingsMarketValueGBP?.decimalValue, 100)
+        XCTAssertEqual(afterPurchase.cashBalanceGBP?.decimalValue, 880)
+        XCTAssertEqual(afterPurchase.holdingsMarketValueGBP?.decimalValue, 120)
+        XCTAssertEqual(afterPurchase.totalPortfolioValueGBP?.decimalValue, 1_000)
+        XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, 880)
+    }
+
     private func makePortfolio(in context: NSManagedObjectContext) -> Portfolio {
         Portfolio(context: context, name: "Test", startingCapitalGBP: 1_000)
     }
