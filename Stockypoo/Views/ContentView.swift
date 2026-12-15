@@ -720,10 +720,7 @@ private struct PortfolioPerformanceView: View {
     )
     private var portfolios: FetchedResults<Portfolio>
 
-    @FetchRequest(
-        sortDescriptors: [NSSortDescriptor(key: "snapshotDate", ascending: true)],
-        predicate: NSPredicate(format: "portfolio.isArchived == NO")
-    )
+    @FetchRequest
     private var snapshots: FetchedResults<PortfolioPerformanceSnapshot>
 
     @State private var selectedPortfolioKey = "all"
@@ -732,6 +729,17 @@ private struct PortfolioPerformanceView: View {
     @State private var showingHistoryGenerator = false
     @State private var isBackfillingPerformanceHistory = false
     @State private var aggregatePointsCache: [PortfolioPerformancePoint] = []
+
+    init() {
+        let request = NSFetchRequest<PortfolioPerformanceSnapshot>(
+            entityName: "PortfolioPerformanceSnapshot"
+        )
+        request.sortDescriptors = [NSSortDescriptor(key: "snapshotDate", ascending: true)]
+        request.predicate = NSPredicate(format: "portfolio.isArchived == NO")
+        request.fetchBatchSize = 250
+        request.relationshipKeyPathsForPrefetching = ["portfolio"]
+        _snapshots = FetchRequest(fetchRequest: request, animation: .none)
+    }
 
     private var selectedPortfolios: [Portfolio] {
         guard selectedPortfolioKey != "all",
