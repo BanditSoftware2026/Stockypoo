@@ -146,7 +146,7 @@ struct PortfolioPerformanceAggregation {
                         let date = portfolio.startDate
                             ?? portfolio.createdAt
                             ?? earliestSnapshotByPortfolio[portfolio.objectID]
-                        return date.map(utcStartOfDay(for:)) ?? .distantFuture
+                        return date.map { utcStartOfDay(for: $0) } ?? .distantFuture
                     }()
                 )
             }
