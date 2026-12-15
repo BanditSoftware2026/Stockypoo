@@ -178,7 +178,7 @@ struct InvestmentPurchaseService {
             holding.updatedAt = Date()
 
             // Rebuild current cash from the dated ledgers, then refresh any
-            // genuine daily snapshots affected by this historical transaction.
+            // existing daily snapshots affected by this historical transaction.
             let currentCash = try cashHistory.cashBalance(
                 for: portfolio,
                 asOf: Date(),
@@ -476,24 +476,18 @@ struct PortfolioCashHistoryService {
         in context: NSManagedObjectContext
     ) throws -> Decimal {
         let cash = try cashBalance(for: portfolio, asOf: date, in: context)
-        let reserve = try taxReserve(for: portfolio, asOf: date, dividends: nil, in: context)
+        let reserve = try taxReserve(for: portfolio, asOf: date, in: context)
         return cash - reserve
     }
 
     private func taxReserve(
         for portfolio: Portfolio,
         asOf date: Date,
-        dividends suppliedDividends: [DividendRecord]?,
         in context: NSManagedObjectContext
     ) throws -> Decimal {
-        let dividends: [DividendRecord]
-        if let suppliedDividends {
-            dividends = suppliedDividends
-        } else {
-            let request = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
-            request.predicate = NSPredicate(format: "portfolio == %@", portfolio)
-            dividends = try context.fetch(request)
-        }
+        let dividendRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        dividendRequest.predicate = NSPredicate(format: "portfolio == %@", portfolio)
+        let dividends = try context.fetch(dividendRequest)
         let dividendDates = Dictionary(
             uniqueKeysWithValues: dividends.compactMap { record -> (UUID, Date)? in
                 guard let id = record.id, let paymentDate = record.paymentDate else {
