@@ -24,7 +24,8 @@ struct PortfolioPerformanceAggregation {
         for portfolios: [Portfolio],
         snapshots: [PortfolioPerformanceSnapshot]
     ) -> [PortfolioPerformancePoint] {
-        let selectedIDs = Set(portfolios.map(\.objectID))
+        let activePortfolios = portfolios.filter { !$0.isArchived }
+        let selectedIDs = Set(activePortfolios.map(\.objectID))
         let relevantSnapshots = snapshots.filter {
             guard let portfolio = $0.portfolio else { return false }
             return selectedIDs.contains(portfolio.objectID)
@@ -48,17 +49,17 @@ struct PortfolioPerformanceAggregation {
             // inception date, not merely from the date its first snapshot
             // happened to be recorded. Otherwise its entire value appears as
             // a misleading jump when its first snapshot finally exists.
-            let activePortfolios = portfolios.filter { portfolio in
+            let portfoliosInScope = activePortfolios.filter { portfolio in
                 let inceptionDate = portfolio.startDate ?? portfolio.createdAt
                     ?? snapshotsByPortfolio[portfolio.objectID]?
                         .compactMap { $0.snapshotDate ?? $0.createdAt }.min()
                     ?? .distantFuture
                 return inceptionDate <= date
             }
-            guard !activePortfolios.isEmpty else { return nil }
+            guard !portfoliosInScope.isEmpty else { return nil }
 
             var total: Decimal = .zero
-            for portfolio in activePortfolios {
+            for portfolio in portfoliosInScope {
                 guard
                     let portfolioSnapshots = snapshotsByPortfolio[portfolio.objectID],
                     let snapshot = portfolioSnapshots
