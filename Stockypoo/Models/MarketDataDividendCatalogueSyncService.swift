@@ -17,6 +17,7 @@ struct MarketDataDividendCatalogueSyncSummary {
     let pendingCount: Int
     let paymentsProcessedCount: Int
     let paymentsFailedCount: Int
+    let paymentsDeferred: Bool
 
     var totalCount: Int { results.filter { !$0.isDeferred }.count + pendingCount }
     var succeededCount: Int { results.filter { $0.succeeded }.count }
@@ -115,7 +116,8 @@ struct MarketDataDividendCatalogueSyncService {
             },
             pendingCount: run.pendingCount,
             paymentsProcessedCount: paymentSummary.processedCount,
-            paymentsFailedCount: paymentSummary.failedCount
+            paymentsFailedCount: paymentSummary.failedCount,
+            paymentsDeferred: !processPayments
         )
     }
 }
