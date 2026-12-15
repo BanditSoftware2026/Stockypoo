@@ -20,6 +20,10 @@ struct MarketIndexCatalogueView: View {
     @State private var selectedPortfolioID: NSManagedObjectID?
     @State private var errorMessage: String?
 
+    init(portfolio: Portfolio? = nil) {
+        _selectedPortfolioID = State(initialValue: portfolio?.objectID)
+    }
+
     private var selectedPortfolio: Portfolio? {
         portfolios.first { $0.objectID == selectedPortfolioID }
     }
