@@ -84,61 +84,103 @@ struct PortfolioPerformanceAggregation {
         for portfolios: [Portfolio],
         snapshots: [PortfolioPerformanceSnapshot]
     ) -> [PortfolioPerformancePoint] {
+        struct SnapshotValue {
+            let date: Date
+            let valueGBP: Decimal?
+            let isComplete: Bool
+        }
+
         let activePortfolios = portfolios.filter { !$0.isArchived }
         let selectedIDs = Set(activePortfolios.map(\.objectID))
-        let relevantSnapshots = snapshots.filter {
-            guard let portfolio = $0.portfolio else { return false }
-            return selectedIDs.contains(portfolio.objectID)
-        }
+        var snapshotsByPortfolio: [NSManagedObjectID: [SnapshotValue]] = [:]
+        var earliestSnapshotByPortfolio: [NSManagedObjectID: Date] = [:]
+        var allDates = Set<Date>()
 
-        let entries = relevantSnapshots.compactMap {
-            snapshot -> (NSManagedObjectID, PortfolioPerformanceSnapshot)? in
-            guard let portfolioID = snapshot.portfolio?.objectID else { return nil }
-            return (portfolioID, snapshot)
-        }
-        let snapshotsByPortfolio = Dictionary(
-            grouping: entries,
-            by: { $0.0 }
-        ).mapValues { $0.map { $0.1 } }
-
-        let dates = Set(relevantSnapshots.compactMap { $0.snapshotDate ?? $0.createdAt })
-            .sorted()
-
-        return dates.compactMap { date in
-            // A portfolio belongs in the combined valuation from its actual
-            // inception date, not merely from the date its first snapshot
-            // happened to be recorded. Otherwise its entire value appears as
-            // a misleading jump when its first snapshot finally exists.
-            let portfoliosInScope = activePortfolios.filter { portfolio in
-                let inceptionDate = portfolio.startDate ?? portfolio.createdAt
-                    ?? snapshotsByPortfolio[portfolio.objectID]?
-                        .compactMap { $0.snapshotDate ?? $0.createdAt }.min()
-                    ?? .distantFuture
-                return inceptionDate <= date
+        // Read each Core Data relationship and snapshot value once, then work
+        // with sorted value types rather than repeatedly faulting relationships.
+        for snapshot in snapshots {
+            guard let portfolioID = snapshot.portfolio?.objectID,
+                  selectedIDs.contains(portfolioID),
+                  let date = snapshot.snapshotDate ?? snapshot.createdAt else {
+                continue
             }
-            guard !portfoliosInScope.isEmpty else { return nil }
 
+            snapshotsByPortfolio[portfolioID, default: []].append(
+                SnapshotValue(
+                    date: date,
+                    valueGBP: snapshot.totalPortfolioValueGBP?.decimalValue,
+                    isComplete: snapshot.isValuationComplete
+                )
+            )
+            earliestSnapshotByPortfolio[portfolioID] = min(
+                earliestSnapshotByPortfolio[portfolioID] ?? date,
+                date
+            )
+            allDates.insert(date)
+        }
+
+        for portfolioID in snapshotsByPortfolio.keys {
+            snapshotsByPortfolio[portfolioID]?.sort { $0.date < $1.date }
+        }
+
+        let inceptionDates = Dictionary(
+            uniqueKeysWithValues: activePortfolios.map { portfolio in
+                (
+                    portfolio.objectID,
+                    portfolio.startDate
+                        ?? portfolio.createdAt
+                        ?? earliestSnapshotByPortfolio[portfolio.objectID]
+                        ?? .distantFuture
+                )
+            }
+        )
+
+        let dates = allDates.sorted()
+        var snapshotIndexes = Dictionary(
+            uniqueKeysWithValues: activePortfolios.map { ($0.objectID, 0) }
+        )
+        var latestValues: [NSManagedObjectID: SnapshotValue] = [:]
+        var points: [PortfolioPerformancePoint] = []
+        points.reserveCapacity(dates.count)
+
+        for date in dates {
             var total: Decimal = .zero
-            for portfolio in portfoliosInScope {
-                guard
-                    let portfolioSnapshots = snapshotsByPortfolio[portfolio.objectID],
-                    let snapshot = portfolioSnapshots
-                        .filter({ ($0.snapshotDate ?? $0.createdAt ?? .distantPast) <= date })
-                        .max(by: {
-                            ($0.snapshotDate ?? $0.createdAt ?? .distantPast)
-                                < ($1.snapshotDate ?? $1.createdAt ?? .distantPast)
-                        }),
-                    snapshot.isValuationComplete,
-                    let value = snapshot.totalPortfolioValueGBP
-                else {
-                    // Never plot a combined value that silently omits a portfolio.
-                    return nil
+            var hasPortfolioInScope = false
+            var isComplete = true
+
+            for portfolio in activePortfolios {
+                let portfolioID = portfolio.objectID
+                guard let inceptionDate = inceptionDates[portfolioID],
+                      inceptionDate <= date else {
+                    continue
                 }
-                total += value.decimalValue
+
+                hasPortfolioInScope = true
+                let portfolioSnapshots = snapshotsByPortfolio[portfolioID] ?? []
+                var index = snapshotIndexes[portfolioID] ?? 0
+
+                while index < portfolioSnapshots.count,
+                      portfolioSnapshots[index].date <= date {
+                    latestValues[portfolioID] = portfolioSnapshots[index]
+                    index += 1
+                }
+                snapshotIndexes[portfolioID] = index
+
+                guard let latest = latestValues[portfolioID],
+                      latest.isComplete,
+                      let value = latest.valueGBP else {
+                    isComplete = false
+                    break
+                }
+                total += value
             }
 
-            return PortfolioPerformancePoint(date: date, valueGBP: total)
+            if hasPortfolioInScope && isComplete {
+                points.append(PortfolioPerformancePoint(date: date, valueGBP: total))
+            }
         }
+
+        return points
     }
 }
 
@@ -176,24 +218,33 @@ struct PortfolioPerformanceSnapshotService {
         )
         request.fetchLimit = 1
 
-        let snapshot = try context.fetch(request).first
-            ?? PortfolioPerformanceSnapshot(context: context)
+        let existingSnapshot = try context.fetch(request).first
+        let snapshot = existingSnapshot ?? PortfolioPerformanceSnapshot(context: context)
+        let isNewSnapshot = existingSnapshot == nil
 
         if snapshot.id == nil {
             snapshot.id = UUID()
         }
 
+        let isComplete = !valuation.hasIncompleteValuation
+        // A temporary missing price/FX response must not erase a previously
+        // valid valuation for this day. Keep the last known complete snapshot.
+        if !isComplete,
+           snapshot.isValuationComplete,
+           snapshot.totalPortfolioValueGBP != nil {
+            return snapshot
+        }
+
         let cashBalance = cashBalanceOverride
             ?? (portfolio.cashBalanceGBP ?? .zero).decimalValue
         let startingCapital = (portfolio.startingCapitalGBP ?? .zero).decimalValue
-        let isComplete = !valuation.hasIncompleteValuation
         let totalValue = isComplete
             ? cashBalance + valuation.totalMarketValueGBP
             : nil
 
         snapshot.portfolio = portfolio
         snapshot.snapshotDate = snapshotDate
-        snapshot.createdAt = date
+        if isNewSnapshot { snapshot.createdAt = date }
         snapshot.cashBalanceGBP = NSDecimalNumber(decimal: cashBalance)
         snapshot.holdingsMarketValueGBP = NSDecimalNumber(
             decimal: valuation.totalMarketValueGBP
