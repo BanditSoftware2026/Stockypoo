@@ -1,6 +1,7 @@
 import SwiftUI
 import Charts
 import CoreData
+import Combine
 
 struct ContentView: View {
 
@@ -26,6 +27,7 @@ struct ContentView: View {
     @State private var deleteErrorMessage = ""
 
     private let portfolioOrderKey = "portfolioDisplayOrder"
+    private let dailySnapshotKey = "ContentView.lastDailySnapshotUTC"
 
     var body: some View {
         NavigationStack {
@@ -113,14 +115,20 @@ struct ContentView: View {
         }
         .onAppear {
             loadPortfolioOrder()
-            recordDailySnapshots()
+            recordDailySnapshotsIfNeeded()
         }
     }
 
-    private func recordDailySnapshots() {
-        let currentPortfolios = Array(portfolios)
+    private func recordDailySnapshotsIfNeeded() {
         let snapshotDate = Date()
+        let dayNumber = Int(
+            UTCDateBoundary.startOfDay(for: snapshotDate).timeIntervalSince1970 / 86_400
+        )
+        guard UserDefaults.standard.integer(forKey: dailySnapshotKey) != dayNumber else {
+            return
+        }
 
+        let currentPortfolios = activePortfolios
         Task { @MainActor in
             await ExchangeRatePreparationService().prepareRates(
                 for: currentPortfolios,
@@ -137,8 +145,9 @@ struct ContentView: View {
                 if context.hasChanges {
                     try context.save()
                 }
+                UserDefaults.standard.set(dayNumber, forKey: dailySnapshotKey)
             } catch {
-                print("ContentView recordDailySnapshots", error)
+                print("ContentView recordDailySnapshotsIfNeeded", error)
             }
         }
     }
@@ -628,7 +637,7 @@ private struct NewPortfolioView: View {
             name: trimmedName,
             notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
             startingCapitalGBP: startingCapital,
-            startDate: startDate
+            startDate: UTCDateBoundary.localCalendarDayAsUTC(for: startDate)
         )
 
         do {
@@ -862,14 +871,22 @@ private struct PortfolioPerformanceView: View {
         .onChange(of: selectedPortfolioKey) { _ in
             refreshAggregatePoints()
         }
-        .onChange(of: snapshots.count) { _ in
-            refreshAggregatePoints()
-        }
         .onReceive(
             NotificationCenter.default.publisher(
                 for: .NSManagedObjectContextObjectsDidChange,
                 object: context
             )
+            .filter { notification in
+                let changedObjects = (
+                    notification.userInfo?[NSInsertedObjectsKey] as? Set<NSManagedObject> ?? []
+                )
+                .union(notification.userInfo?[NSUpdatedObjectsKey] as? Set<NSManagedObject> ?? [])
+                .union(notification.userInfo?[NSDeletedObjectsKey] as? Set<NSManagedObject> ?? [])
+                return changedObjects.contains {
+                    $0 is PortfolioPerformanceSnapshot || $0 is Portfolio
+                }
+            }
+            .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
         ) { _ in
             refreshAggregatePoints()
         }
@@ -907,12 +924,9 @@ private struct PortfolioPerformanceView: View {
 
         // Only run the repair once per portfolio and code version. Capture
         // identifiers on the view context; never pass managed objects across queues.
-        let utcDayNumber = Int(
-            UTCDateBoundary.startOfDay(for: Date()).timeIntervalSince1970 / 86_400
-        )
         let keysByID = Dictionary(
             uniqueKeysWithValues: portfolioIDs.map {
-                ($0, "performanceHistory.rebuilt.v4.\($0.uuidString).\(utcDayNumber)")
+                ($0, "performanceHistory.rebuilt.v4.\($0.uuidString)")
             }
         )
         let idsNeedingRepair = portfolioIDs.filter { id in
@@ -1320,7 +1334,7 @@ private struct PerformanceHistoryGeneratorView: View {
             case "3Y": periodOffset = DateComponents(year: -3)
             default: periodOffset = DateComponents(year: -5)
             }
-            let firstDay = calendar.date(byAdding: periodOffset, to: today) ?? today
+            let requestedFirstDay = calendar.date(byAdding: periodOffset, to: today) ?? today
             let service = PortfolioMarketValuationService()
             // Replace previous synthetic data so changing the period or portfolio
             // produces a clean, consistent test series. Genuine snapshots are untouched.
@@ -1360,9 +1374,17 @@ private struct PerformanceHistoryGeneratorView: View {
                     continue
                 }
 
-                // Synthetic history deliberately starts before the portfolio's real creation date.
-                // This is test-only data and does not alter the portfolio itself.
-                let startDate = firstDay
+                // Synthetic history is limited to the portfolio's real inception.
+                // Earlier dates are outside its lifetime and aggregation ignores them.
+                let inceptionDate: Date
+                if let portfolioStartDate = portfolio.startDate {
+                    inceptionDate = UTCDateBoundary.localCalendarDayAsUTC(for: portfolioStartDate)
+                } else if let createdAt = portfolio.createdAt {
+                    inceptionDate = UTCDateBoundary.localCalendarDayAsUTC(for: createdAt)
+                } else {
+                    inceptionDate = requestedFirstDay
+                }
+                let startDate = max(requestedFirstDay, inceptionDate)
                 let daySpan = max(1, calendar.dateComponents([.day], from: startDate, to: today).day ?? 1)
                 let seed = Double((portfolio.id?.uuidString.unicodeScalars.map { Int($0.value) }.reduce(0, +) ?? 1) % 997) / 997.0
                 let targetReturn = -0.15 + seed * 0.50
@@ -1594,7 +1616,7 @@ private struct DividendIncomeView: View {
             Section {
                 Picker("Portfolio", selection: $selectedPortfolioID) {
                     Text("All Portfolios").tag("all")
-                    ForEach(portfolios, id: \.objectID) { portfolio in
+                    ForEach(portfolios.filter { !$0.isArchived }, id: \.objectID) { portfolio in
                         Text(portfolio.name ?? "Untitled Portfolio")
                             .tag(portfolio.id?.uuidString ?? "")
                     }
