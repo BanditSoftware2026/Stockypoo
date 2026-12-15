@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F90000000000000000000003 /* StockypooV8.xcdatamodel in Sources */ = {isa = PBXBuildFile; fileRef = F90000000000000000000002 /* StockypooV8.xcdatamodel */; };
+		F80000000000000000000003 /* MarketIndexCatalogueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000004 /* MarketIndexCatalogueView.swift */; };
+		F80000000000000000000001 /* MarketIndices.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000002 /* MarketIndices.swift */; };
 		E40000000000000000000001 /* LondonStrategicEdgeProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40000000000000000000002 /* LondonStrategicEdgeProvider.swift */; };
 		E40000000000000000000003 /* LondonStrategicEdgeProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40000000000000000000004 /* LondonStrategicEdgeProviderTests.swift */; };
 		9A0000000000000000000001 /* TaxSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0000000000000000000002 /* TaxSettingsView.swift */; };
@@ -85,6 +88,9 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		F90000000000000000000002 /* StockypooV8.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV8.xcdatamodel; sourceTree = "<group>"; };
+		F80000000000000000000004 /* MarketIndexCatalogueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketIndexCatalogueView.swift; sourceTree = "<group>"; };
+		F80000000000000000000002 /* MarketIndices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketIndices.swift; sourceTree = "<group>"; };
 		E40000000000000000000002 /* LondonStrategicEdgeProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeProvider.swift; sourceTree = "<group>"; };
 		E40000000000000000000004 /* LondonStrategicEdgeProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeProviderTests.swift; sourceTree = "<group>"; };
 		9A0000000000000000000002 /* TaxSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaxSettingsView.swift; sourceTree = "<group>"; };
@@ -416,6 +422,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F90000000000000000000003 /* StockypooV8.xcdatamodel in Sources */,
+				F80000000000000000000003 /* MarketIndexCatalogueView.swift in Sources */,
+				F80000000000000000000001 /* MarketIndices.swift in Sources */,
 				95E0FEE630CAE1D400F7251E /* Stockypoo.xcdatamodeld in Sources */,
 				95BD440C30CAB86700C6662A /* Portfolio.swift in Sources */,
 				95BD43FE30CAB85900C6662A /* StockypooApp.swift in Sources */,
@@ -747,6 +756,7 @@
 		95BD441430CABE0900C6662A /* Stockypoo.xcdatamodeld */ = {
 			isa = XCVersionGroup;
 			children = (
+				F90000000000000000000002 /* StockypooV8.xcdatamodel */,
 				95BD441530CABE0900C6662A /* Stockypoo.xcdatamodel */,
 				95BD441630CABE0900C6662A /* StockypooV2.xcdatamodel */,
 				95BD441730CABE0900C6662A /* StockypooV3.xcdatamodel */,
@@ -754,8 +764,9 @@
 				C50000000000000000000002 /* StockypooV5.xcdatamodel */,
 				C60000000000000000000002 /* StockypooV6.xcdatamodel */,
 				C70000000000000000000002 /* StockypooV7.xcdatamodel */,
+				F90000000000000000000002 /* StockypooV8.xcdatamodel */,
 			);
-			currentVersion = C70000000000000000000002 /* StockypooV7.xcdatamodel */;
+			currentVersion = F90000000000000000000002 /* StockypooV8.xcdatamodel */;
 			path = Stockypoo.xcdatamodeld;
 			sourceTree = "<group>";
 			versionGroupType = wrapper.xcdatamodel;
