@@ -1521,7 +1521,7 @@ private struct PortfolioEditView: View {
         portfolio.name = trimmedName
         portfolio.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         if canEditStartDate {
-            portfolio.startDate = startDate
+            portfolio.startDate = UTCDateBoundary.localCalendarDayAsUTC(for: startDate)
         }
         do {
             try context.save()
