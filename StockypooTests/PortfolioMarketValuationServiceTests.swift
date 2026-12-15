@@ -58,8 +58,8 @@ final class PortfolioMarketValuationServiceTests: XCTestCase {
         let ledgerHoldingRequest = NSFetchRequest<Holding>(entityName: "Holding")
         ledgerHoldingRequest.predicate = NSPredicate(format: "portfolio == %@ AND stock == %@", portfolio, stock)
         let ledgerHolding = try XCTUnwrap(context.fetch(ledgerHoldingRequest).first)
-        ledgerHolding.openingBalanceQuantity = NSDecimalNumber.zero
-        ledgerHolding.openingBalanceCostBasisGBP = NSDecimalNumber.zero
+        ledgerHolding.openingBalanceQuantityDecimal = NSDecimalNumber.zero
+        ledgerHolding.openingBalanceCostBasisGBPDecimal = NSDecimalNumber.zero
         _ = TradeTransaction(
             context: context,
             portfolio: portfolio,
@@ -227,8 +227,8 @@ final class PortfolioMarketValuationServiceTests: XCTestCase {
         let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
         holdingRequest.predicate = NSPredicate(format: "portfolio == %@ AND stock == %@", portfolio, stock)
         let ledgerHolding = try XCTUnwrap(context.fetch(holdingRequest).first)
-        ledgerHolding.openingBalanceQuantity = NSDecimalNumber.zero
-        ledgerHolding.openingBalanceCostBasisGBP = NSDecimalNumber.zero
+        ledgerHolding.openingBalanceQuantityDecimal = NSDecimalNumber.zero
+        ledgerHolding.openingBalanceCostBasisGBPDecimal = NSDecimalNumber.zero
         _ = TradeTransaction(
             context: context,
             portfolio: portfolio,
