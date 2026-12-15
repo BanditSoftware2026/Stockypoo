@@ -5,6 +5,28 @@ import CoreData
 
 final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
 
+    func testLocalDatePickerDayConvertsToUTCDateOnlyWithoutShiftingDay() throws {
+        let selectedDate = Calendar.current.date(from: DateComponents(
+            year: 2026,
+            month: 6,
+            day: 15,
+            hour: 0
+        ))!
+        let storedDate = UTCDateBoundary.localCalendarDayAsUTC(for: selectedDate)
+        var utcCalendar = Calendar(identifier: .gregorian)
+        utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        let components = utcCalendar.dateComponents(
+            [.year, .month, .day, .hour],
+            from: storedDate
+        )
+
+        XCTAssertEqual(components.year, 2026)
+        XCTAssertEqual(components.month, 6)
+        XCTAssertEqual(components.day, 15)
+        XCTAssertEqual(components.hour, 0)
+    }
+
     func testPortfolioCreationNormalisesStartDateToUTCMidnight() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
