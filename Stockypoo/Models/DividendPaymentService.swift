@@ -252,7 +252,10 @@ struct DividendAutoProcessingService {
 
         let fxRequests = Set(preparation.0.compactMap { job -> HistoricalExchangeRateRequest? in
             let currency = MarketDataCurrencyCode.normalized(job.currencyCode)
-            guard currency != "GBP" else { return nil }
+            guard currency != "GBP",
+                  !MarketDataCurrencyCode.isPence(job.currencyCode) else {
+                return nil
+            }
             return HistoricalExchangeRateRequest(
                 currencyCode: currency,
                 date: job.paymentDate
