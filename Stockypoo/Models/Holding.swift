@@ -10,6 +10,28 @@ extension Holding {
         set { setValue(newValue, forKey: "openingBalanceAsOf") }
     }
 
+    /// Immutable quantity at the reviewed opening-balance date, before later trades.
+    var openingBalanceQuantity: Decimal? {
+        get { (value(forKey: "openingBalanceQuantity") as? NSDecimalNumber)?.decimalValue }
+        set {
+            setValue(
+                newValue.map { NSDecimalNumber(decimal: $0) },
+                forKey: "openingBalanceQuantity"
+            )
+        }
+    }
+
+    /// Cost basis attached to the immutable opening quantity.
+    var openingBalanceCostBasisGBP: Decimal? {
+        get { (value(forKey: "openingBalanceCostBasisGBP") as? NSDecimalNumber)?.decimalValue }
+        set {
+            setValue(
+                newValue.map { NSDecimalNumber(decimal: $0) },
+                forKey: "openingBalanceCostBasisGBP"
+            )
+        }
+    }
+
     /// True until the user has checked the migration-estimated opening date.
     var needsOpeningBalanceDateReview: Bool {
         get { (value(forKey: "openingBalanceDateNeedsReview") as? NSNumber)?.boolValue ?? false }
@@ -30,7 +52,10 @@ extension Holding {
         self.stock = stock
         self.quantity = NSDecimalNumber(decimal: quantity)
         self.averageCostPerShareGBP = NSDecimalNumber(decimal: averageCostPerShareGBP)
-        totalCostBasisGBP = NSDecimalNumber(decimal: quantity * averageCostPerShareGBP)
+        let openingCostBasis = quantity * averageCostPerShareGBP
+        totalCostBasisGBP = NSDecimalNumber(decimal: openingCostBasis)
+        openingBalanceQuantity = quantity
+        openingBalanceCostBasisGBP = openingCostBasis
         self.openingBalanceDate = openingBalanceAsOf
         needsOpeningBalanceDateReview = false
         updatedAt = Date()
