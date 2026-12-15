@@ -907,9 +907,12 @@ private struct PortfolioPerformanceView: View {
 
         // Only run the repair once per portfolio and code version. Capture
         // identifiers on the view context; never pass managed objects across queues.
+        let utcDayNumber = Int(
+            UTCDateBoundary.startOfDay(for: Date()).timeIntervalSince1970 / 86_400
+        )
         let keysByID = Dictionary(
             uniqueKeysWithValues: portfolioIDs.map {
-                ($0, "performanceHistory.rebuilt.v3.\($0.uuidString)")
+                ($0, "performanceHistory.rebuilt.v4.\($0.uuidString).\(utcDayNumber)")
             }
         )
         let idsNeedingRepair = portfolioIDs.filter { id in
