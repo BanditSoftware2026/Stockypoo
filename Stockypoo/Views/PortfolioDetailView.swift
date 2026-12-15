@@ -1326,7 +1326,7 @@ private struct DividendPaymentDetailRow: View {
                     .font(.subheadline)
                     .fontWeight(.semibold)
 
-                Text((record.paymentDate ?? Date()).formatted(date: .abbreviated, time: .omitted))
+                Text(record.paymentDate?.formatted(date: .abbreviated, time: .omitted) ?? "—")
                     .font(.caption)
                     .foregroundColor(.secondary)
 
