@@ -88,6 +88,7 @@ struct MarketDataDividendCatalogueSyncService {
         // outside the per-stock runner so the dividend allowance is applied
         // chronologically across the complete catalogue.
         let paymentSummary: DividendAutoProcessingSummary
+        var paymentProcessingError: String?
         if processPayments {
             do {
                 paymentSummary = try await DividendAutoProcessingService()
@@ -101,6 +102,7 @@ struct MarketDataDividendCatalogueSyncService {
                 dividendCatalogueLogger.error(
                     "Dividend payment backfill failed: \(error.localizedDescription, privacy: .public)"
                 )
+                paymentProcessingError = error.localizedDescription
                 paymentSummary = DividendAutoProcessingSummary(
                     processedCount: 0,
                     alreadyProcessedCount: 0,
@@ -135,12 +137,7 @@ struct MarketDataDividendCatalogueSyncService {
             paymentsProcessedCount: paymentSummary.processedCount,
             paymentsFailedCount: paymentSummary.failedCount,
             paymentsDeferred: !processPayments,
-            paymentProcessingError: processPayments && paymentSummary.failedCount == 0
-                && paymentSummary.processedCount == 0
-                && paymentSummary.alreadyProcessedCount == 0
-                && paymentSummary.noEntitlementCount == 0
-                ? "Dividend payment processing did not complete; individual failure count is unavailable."
-                : nil
+            paymentProcessingError: paymentProcessingError
         )
     }
 }
