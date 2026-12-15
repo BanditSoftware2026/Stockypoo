@@ -307,7 +307,18 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
             value: 1_100
         )
 
-        let snapshots = [firstOpening, secondOpening, firstLatest]
+        let archivedPortfolio = makePortfolio(in: context)
+        archivedPortfolio.name = "Archived"
+        archivedPortfolio.startDate = firstDate
+        archivedPortfolio.isArchived = true
+        let archivedSnapshot = makeSnapshot(
+            in: context,
+            portfolio: archivedPortfolio,
+            date: thirdDate,
+            value: 100_000
+        )
+
+        let snapshots = [firstOpening, secondOpening, firstLatest, archivedSnapshot]
         let aggregation = PortfolioPerformanceAggregation()
 
         let firstOnly = aggregation.points(
@@ -322,6 +333,14 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
         )
         XCTAssertEqual(allPortfolios.map(\.date), [secondDate, thirdDate])
         XCTAssertEqual(allPortfolios.map(\.valueGBP), [1_500, 1_600])
+
+        // Even if a caller supplies archived portfolios, combined performance
+        // must include active portfolios only.
+        let activeOnly = aggregation.points(
+            for: [firstPortfolio, secondPortfolio, archivedPortfolio],
+            snapshots: snapshots
+        )
+        XCTAssertEqual(activeOnly.map(\.valueGBP), [1_500, 1_600])
 
         let secondOnly = aggregation.points(
             for: [secondPortfolio],
