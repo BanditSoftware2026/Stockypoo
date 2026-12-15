@@ -57,6 +57,7 @@ enum InvestmentShareHistoryError: Error, Equatable {
     case invalidTradeQuantity
     case invalidSplitRatio
     case negativeShareBalance
+    case invalidTradeType
 }
 
 /// Replays completed trades and stock splits without changing stored transactions.
@@ -108,7 +109,7 @@ struct InvestmentShareHistory {
                 format: "stock == %@ AND effectiveDate >= %@ AND effectiveDate < %@",
                 stock,
                 openingDayEnd as NSDate,
-                date as NSDate
+                UTCDateBoundary.endExclusive(for: date) as NSDate
             )
             let splits = try context.fetch(splitRequest)
             var quantity = (holding.quantity ?? .zero).decimalValue
@@ -127,9 +128,9 @@ struct InvestmentShareHistory {
             entityName: "StockSplitEvent"
         )
         splitRequest.predicate = NSPredicate(
-            format: "stock == %@ AND effectiveDate <= %@",
+            format: "stock == %@ AND effectiveDate < %@",
             stock,
-            date as NSDate
+            UTCDateBoundary.endExclusive(for: date) as NSDate
         )
         let splits = try context.fetch(splitRequest)
 
@@ -194,7 +195,12 @@ struct InvestmentShareHistory {
                     throw InvestmentShareHistoryError.invalidTradeQuantity
                 }
 
-                switch trade.tradeType {
+                guard let rawTradeType = trade.tradeTypeRawValue,
+                      let tradeType = TradeType(rawValue: rawTradeType) else {
+                    throw InvestmentShareHistoryError.invalidTradeType
+                }
+
+                switch tradeType {
                 case .buy:
                     quantity += tradeQuantity
                 case .sell:
