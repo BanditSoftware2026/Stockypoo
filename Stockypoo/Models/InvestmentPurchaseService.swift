@@ -77,6 +77,9 @@ struct InvestmentPurchaseService {
             throw InvestmentPurchaseError.missingIdentity
         }
 
+        let transactionDate = UTCDateBoundary.localCalendarDayAsUTC(for: executedAt)
+        let marketPriceDate = UTCDateBoundary.localCalendarDayAsUTC(for: marketPriceAsOf)
+
         let feeRate: Decimal
         if let banditFeeRate {
             feeRate = banditFeeRate
@@ -89,7 +92,7 @@ struct InvestmentPurchaseService {
         let cashHistory = PortfolioCashHistoryService()
         let availableCash = try cashHistory.availableCash(
             for: portfolio,
-            asOf: executedAt,
+            asOf: transactionDate,
             in: context
         )
 
@@ -112,7 +115,7 @@ struct InvestmentPurchaseService {
                 context: context,
                 portfolio: portfolio,
                 stock: stock,
-                openingBalanceAsOf: executedAt
+                openingBalanceAsOf: transactionDate
             )
 
         let tradeCountRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
@@ -146,8 +149,8 @@ struct InvestmentPurchaseService {
             tradeCurrencyCode: stock.currencyCode ?? "GBP",
             exchangeRateToGBP: exchangeRateToGBP,
             banditFeeGBP: feeGBP,
-            executedAt: executedAt,
-            marketPriceAsOf: marketPriceAsOf
+            executedAt: transactionDate,
+            marketPriceAsOf: marketPriceDate
         )
 
         do {
@@ -162,7 +165,7 @@ struct InvestmentPurchaseService {
             // A backdated buy can change the pooled cost basis of later sales.
             // Rebuild CGT records for every affected UK tax year.
             var processedTaxYears = Set<String>()
-            for sale in updatedHistory.sales where sale.executedAt >= executedAt {
+            for sale in updatedHistory.sales where sale.executedAt >= transactionDate {
                 let taxYear = Self.ukTaxYear(for: sale.executedAt)
                 guard processedTaxYears.insert(taxYear).inserted else { continue }
                 _ = try RealisedGainLossProcessingService().process(
@@ -209,7 +212,7 @@ struct InvestmentPurchaseService {
 
             try PortfolioPerformanceSnapshotService().rebuildSnapshots(
                 for: portfolio,
-                from: executedAt,
+                from: transactionDate,
                 using: cashHistory,
                 in: context
             )
