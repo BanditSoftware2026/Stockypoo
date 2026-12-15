@@ -1229,9 +1229,9 @@ private struct PerformanceHistoryGeneratorView: View {
     private var targetPortfolios: [Portfolio] {
         guard selectedPortfolioKey != "all",
               let id = UUID(uuidString: selectedPortfolioKey) else {
-            return Array(portfolios)
+            return portfolios.filter { !$0.isArchived }
         }
-        return portfolios.filter { $0.id == id }
+        return portfolios.filter { !$0.isArchived && $0.id == id }
     }
 
     var body: some View {
@@ -1385,6 +1385,10 @@ private struct PerformanceHistoryGeneratorView: View {
                     inceptionDate = requestedFirstDay
                 }
                 let startDate = max(requestedFirstDay, inceptionDate)
+                guard startDate <= today else {
+                    skippedCount += 1
+                    continue
+                }
                 let daySpan = max(1, calendar.dateComponents([.day], from: startDate, to: today).day ?? 1)
                 let seed = Double((portfolio.id?.uuidString.unicodeScalars.map { Int($0.value) }.reduce(0, +) ?? 1) % 997) / 997.0
                 let targetReturn = -0.15 + seed * 0.50
