@@ -135,8 +135,8 @@ struct InvestmentPurchaseService {
         // Capture an existing manual position before the first ledger trade.
         // Later projections can then replay it without relying on mutable totals.
         if !hasTradeHistory {
-            holding.openingBalanceQuantity = openingQuantity
-            holding.openingBalanceCostBasisGBP = openingCostBasis
+            holding.openingBalanceQuantity = NSDecimalNumber(decimal: openingQuantity)
+            holding.openingBalanceCostBasisGBP = NSDecimalNumber(decimal: openingCostBasis)
         }
 
         let transaction = TradeTransaction(
