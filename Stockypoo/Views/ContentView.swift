@@ -837,22 +837,6 @@ private struct PortfolioPerformanceView: View {
         adjustedPeriodReturn?.percentage
     }
 
-    private var periodChangeGBP: Decimal? {
-        guard chartPoints.count >= 2,
-              let currentPoint else {
-            return nil
-        }
-        return adjustedReturn(to: currentPoint)?.amountGBP
-    }
-
-    private var periodReturnPercentage: Decimal? {
-        guard chartPoints.count >= 2,
-              let currentPoint else {
-            return nil
-        }
-        return adjustedReturn(to: currentPoint)?.percentage
-    }
-
     private var chartSubtitle: String {
         guard let baselinePoint, let currentPoint else {
             return "A complete starting valuation is needed for this period."
