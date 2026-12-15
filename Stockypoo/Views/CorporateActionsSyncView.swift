@@ -213,7 +213,7 @@ struct CorporateActionsSyncView: View {
                 let paymentStatus = summary.paymentsDeferred
                     ? "payments deferred until split history completes"
                     : "\(summary.paymentsProcessedCount) historical payments credited, \(summary.paymentsFailedCount) payment calculations pending"
-                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.importedCount) dividend events imported or refreshed, \(paymentStatus); \(summary.deletedCount) events removed."
+                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.insertedOrUpdatedCount) dividend events inserted or refreshed, \(paymentStatus); \(summary.deletedCount) events removed."
                 dividendProgress = "Finished"
                 if summary.failedCount > 0 {
                     dividendFailureDetails = summary.results.compactMap {
@@ -258,7 +258,7 @@ struct CorporateActionsSyncView: View {
                         currentSplitStock = symbol
                     }
                 }
-                splitResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.pendingCount) queued for a later run, \(summary.importedCount) split events imported or refreshed; \(summary.deletedCount) removed."
+                splitResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.pendingCount) queued for a later run, \(summary.insertedOrUpdatedCount) split events imported or refreshed; \(summary.deletedCount) removed."
                 splitProgress = "Finished"
                 if summary.failedCount > 0 {
                     splitFailureDetails = summary.results.compactMap {
