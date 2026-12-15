@@ -4,6 +4,7 @@ import CoreData
 enum DividendCalculationError: Error, LocalizedError, Equatable {
     case missingDividendDetails
     case invalidTradeQuantity
+    case invalidTradeHistory
     case invalidTaxRate
     case combinedTaxRatesExceedOne
 
@@ -13,6 +14,8 @@ enum DividendCalculationError: Error, LocalizedError, Equatable {
             return "The dividend event is missing required details."
         case .invalidTradeQuantity:
             return "A completed trade has an invalid quantity."
+        case .invalidTradeHistory:
+            return "The investment share history contains an invalid transaction or stock split."
         case .invalidTaxRate:
             return "Tax rates must be between zero and one."
         case .combinedTaxRatesExceedOne:
@@ -110,6 +113,8 @@ struct DividendCalculationService {
                 before: exDate,
                 in: context
             )
+        } catch InvestmentShareHistoryError.invalidTradeType {
+            throw DividendCalculationError.invalidTradeHistory
         } catch {
             throw DividendCalculationError.invalidTradeQuantity
         }
