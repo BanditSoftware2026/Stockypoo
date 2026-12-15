@@ -311,7 +311,7 @@ struct InvestmentDetailView: View {
                 HStack(spacing: 6) {
                     Image(systemName: unrealisedGainLossGBP >= .zero ? "arrow.up.right" : "arrow.down.right")
                     Text(unrealisedGainLossGBP, format: .currency(code: "GBP"))
-                    Text("\\(unrealisedGainLossPercentage.formatted(.number.precision(.fractionLength(2))))%")
+                    Text(unrealisedGainLossPercentage.formatted(.number.precision(.fractionLength(2))) + "%")
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundColor(unrealisedGainLossGBP >= .zero ? .green : .red)
