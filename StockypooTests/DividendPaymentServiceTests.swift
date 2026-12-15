@@ -158,6 +158,57 @@ final class DividendPaymentServiceTests: XCTestCase {
         XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, 924)
     }
 
+    func testAutomaticDividendBackfillIncludesReviewedManualOpeningHolding() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = Portfolio(
+            context: context,
+            name: "Opening position",
+            startingCapitalGBP: 1_000,
+            startDate: utcDate(year: 2025, month: 1, day: 1)
+        )
+        let stock = makeStock(in: context)
+        _ = Holding(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: 25,
+            averageCostPerShareGBP: 8,
+            openingBalanceAsOf: utcDate(year: 2025, month: 1, day: 2)
+        )
+        let exDate = utcDate(year: 2026, month: 6, day: 1)
+        let paymentDate = utcDate(year: 2026, month: 6, day: 15)
+        _ = MarketDividendEvent(
+            context: context,
+            stock: stock,
+            exDate: exDate,
+            amountPerShare: Decimal(string: "0.2")!,
+            currencyCode: "USD",
+            paymentDate: paymentDate,
+            sourceIdentifier: "test-provider"
+        )
+        _ = ExchangeRate(
+            context: context,
+            rateDate: paymentDate,
+            baseCurrencyCode: "USD",
+            quoteCurrencyCode: "GBP",
+            rate: Decimal(string: "0.8")!,
+            sourceIdentifier: "test-provider"
+        )
+
+        let summary = try await DividendAutoProcessingService()
+            .processMaturedDividends(
+                in: context,
+                asOf: utcDate(year: 2026, month: 6, day: 20)
+            )
+
+        XCTAssertEqual(summary.processedCount, 1)
+        let request = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        let record = try XCTUnwrap(context.fetch(request).first)
+        XCTAssertEqual(record.sharesHeld?.decimalValue, 25)
+        XCTAssertEqual(record.grossAmountGBP?.decimalValue, 4)
+    }
+
     private func makeStock(in context: NSManagedObjectContext) -> Stock {
         Stock(
             context: context,
