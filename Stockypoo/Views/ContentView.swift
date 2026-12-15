@@ -720,6 +720,13 @@ private enum PortfolioPerformanceMetric: String, CaseIterable, Identifiable {
     }
 }
 
+private struct PortfolioPerformanceChartPoint: Identifiable {
+    let date: Date
+    let value: Double
+
+    var id: Date { date }
+}
+
 private struct PortfolioPerformanceView: View {
 
     @Environment(\.managedObjectContext) private var context
@@ -780,13 +787,54 @@ private struct PortfolioPerformanceView: View {
         chartPoints.last
     }
 
-    private func adjustedReturn(to point: PortfolioPerformancePoint) -> PortfolioPerformanceReturn? {
-        guard let baselinePoint else { return nil }
+    /// Prepare chart values once per view update. Do not run portfolio
+    /// aggregation from inside Swift Charts' per-mark builder: that closure
+    /// is evaluated repeatedly and was recalculating the full history for
+    /// every plotted point, making the metric picker appear frozen.
+    private var plottedChartPoints: [PortfolioPerformanceChartPoint] {
+        let points = chartPoints
+        guard let baselinePoint else { return [] }
+
+        let portfolios = selectedPortfolios
+        let aggregation = PortfolioPerformanceAggregation()
+
+        return points.map { point in
+            let value: Double
+            if selectedMetric == .value {
+                value = NSDecimalNumber(decimal: point.valueGBP).doubleValue
+            } else if point.date == baselinePoint.date {
+                value = 0
+            } else {
+                let percentage = aggregation.adjustedReturn(
+                    from: baselinePoint,
+                    to: point,
+                    for: portfolios
+                )?.percentage ?? .zero
+                value = NSDecimalNumber(decimal: percentage).doubleValue
+            }
+
+            return PortfolioPerformanceChartPoint(date: point.date, value: value)
+        }
+    }
+
+    private var adjustedPeriodReturn: PortfolioPerformanceReturn? {
+        guard let baselinePoint, let currentPoint, chartPoints.count >= 2 else {
+            return nil
+        }
+
         return PortfolioPerformanceAggregation().adjustedReturn(
             from: baselinePoint,
-            to: point,
+            to: currentPoint,
             for: selectedPortfolios
         )
+    }
+
+    private var periodChangeGBP: Decimal? {
+        adjustedPeriodReturn?.amountGBP
+    }
+
+    private var periodReturnPercentage: Decimal? {
+        adjustedPeriodReturn?.percentage
     }
 
     private var periodChangeGBP: Decimal? {
@@ -1026,32 +1074,24 @@ private struct PortfolioPerformanceView: View {
             Text(selectedMetric == .value ? "Portfolio value" : "Period return")
                 .font(.headline)
 
-            if let baselinePoint, baselinePoint.valueGBP > .zero, !chartPoints.isEmpty {
+            if let baselinePoint, baselinePoint.valueGBP > .zero, !plottedChartPoints.isEmpty {
                 Chart {
-                    ForEach(chartPoints) { point in
-                        let plottedValue: Double = selectedMetric == .value
-                            ? NSDecimalNumber(decimal: point.valueGBP).doubleValue
-                            : NSDecimalNumber(
-                                decimal: point.date == baselinePoint.date
-                                    ? .zero
-                                    : (adjustedReturn(to: point)?.percentage ?? .zero)
-                            ).doubleValue
-
+                    ForEach(plottedChartPoints) { point in
                         LineMark(
                             x: .value("Date", point.date),
-                            y: .value(selectedMetric.title, plottedValue)
+                            y: .value(selectedMetric.title, point.value)
                         )
                         .interpolationMethod(.monotone)
 
                         AreaMark(
                             x: .value("Date", point.date),
-                            y: .value(selectedMetric.title, plottedValue)
+                            y: .value(selectedMetric.title, point.value)
                         )
                         .opacity(0.10)
 
                         PointMark(
                             x: .value("Date", point.date),
-                            y: .value(selectedMetric.title, plottedValue)
+                            y: .value(selectedMetric.title, point.value)
                         )
                         .symbolSize(24)
                     }
