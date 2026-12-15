@@ -1,5 +1,11 @@
 import Foundation
 import CoreData
+import OSLog
+
+private let exchangeRateLogger = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "Stockypoo",
+    category: "ExchangeRatePreparation"
+)
 
 enum ExchangeRateLookupError: Error, LocalizedError, Equatable {
     case invalidCurrencyCode(String)
@@ -219,7 +225,7 @@ struct ExchangeRatePreparationService {
                 return currencies.sorted().map { RequiredRate(currencyCode: $0) }
             }
         } catch {
-            print("ExchangeRatePreparationService find required rates", error)
+            exchangeRateLogger.error("Finding required exchange rates failed: \\(error.localizedDescription, privacy: .public)")
             return
         }
 
@@ -394,7 +400,7 @@ struct ExchangeRatePreparationService {
                 }
             } catch {
                 // Fall back to the existing per-date provider lookup below.
-                print("ExchangeRatePreparationService historical USD range", error)
+                exchangeRateLogger.error("Fetching historical USD exchange rates failed: \\(error.localizedDescription, privacy: .public)")
             }
         }
 
