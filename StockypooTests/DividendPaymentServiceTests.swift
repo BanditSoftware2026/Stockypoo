@@ -83,6 +83,81 @@ final class DividendPaymentServiceTests: XCTestCase {
         XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, 1_000)
     }
 
+    func testAutomaticallyBackfillsMaturedDividendAndIsIdempotent() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let startDate = utcDate(year: 2025, month: 1, day: 1)
+        let exDate = utcDate(year: 2026, month: 6, day: 1)
+        let paymentDate = utcDate(year: 2026, month: 6, day: 15)
+        let processingDate = utcDate(year: 2026, month: 6, day: 20)
+        let portfolio = Portfolio(
+            context: context,
+            name: "Historical",
+            startingCapitalGBP: 1_000,
+            startDate: startDate
+        )
+        let stock = makeStock(in: context)
+
+        _ = TradeTransaction(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            tradeType: .buy,
+            quantity: 10,
+            pricePerShare: 10,
+            tradeCurrencyCode: "USD",
+            exchangeRateToGBP: Decimal(string: "0.8")!,
+            executedAt: utcDate(year: 2025, month: 2, day: 1)
+        )
+        portfolio.cashBalanceGBP = NSDecimalNumber(value: 920)
+
+        _ = MarketDividendEvent(
+            context: context,
+            stock: stock,
+            exDate: exDate,
+            amountPerShare: Decimal(string: "0.5")!,
+            currencyCode: "USD",
+            paymentDate: paymentDate,
+            sourceIdentifier: "test-provider"
+        )
+        _ = ExchangeRate(
+            context: context,
+            rateDate: paymentDate,
+            baseCurrencyCode: "USD",
+            quoteCurrencyCode: "GBP",
+            rate: Decimal(string: "0.8")!,
+            sourceIdentifier: "test-provider"
+        )
+
+        let service = DividendAutoProcessingService()
+        let first = try await service.processMaturedDividends(
+            in: context,
+            asOf: processingDate
+        )
+
+        XCTAssertEqual(first.processedCount, 1)
+        XCTAssertEqual(first.alreadyProcessedCount, 0)
+        XCTAssertEqual(first.noEntitlementCount, 0)
+
+        let dividendRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        let records = try context.fetch(dividendRequest)
+        XCTAssertEqual(records.count, 1)
+        XCTAssertEqual(records.first?.sharesHeld?.decimalValue, 10)
+        XCTAssertEqual(records.first?.grossAmountGBP?.decimalValue, 4)
+        XCTAssertEqual(records.first?.netAmountGBP?.decimalValue, 4)
+        XCTAssertEqual(records.first?.paymentDate, paymentDate)
+        XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, 924)
+
+        let second = try await service.processMaturedDividends(
+            in: context,
+            asOf: processingDate
+        )
+        XCTAssertEqual(second.processedCount, 0)
+        XCTAssertEqual(second.alreadyProcessedCount, 1)
+        XCTAssertEqual(try context.fetch(dividendRequest).count, 1)
+        XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, 924)
+    }
+
     private func makeStock(in context: NSManagedObjectContext) -> Stock {
         Stock(
             context: context,
