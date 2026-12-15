@@ -45,6 +45,131 @@ final class DividendCalculationServiceTests: XCTestCase {
         XCTAssertEqual(result.grossAmount, Decimal(string: "16.8")!)
     }
 
+    func testOpeningBalanceAndTradeReplayIncludeSplitEffectiveOnExDate() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let exDate = utcDate(year: 2026, month: 12, day: 10)
+
+        let openingPortfolio = makePortfolio(in: context, name: "Opening")
+        let openingHolding = Holding(
+            context: context,
+            portfolio: openingPortfolio,
+            stock: stock,
+            quantity: 10,
+            averageCostPerShareGBP: 5,
+            openingBalanceAsOf: utcDate(year: 2026, month: 12, day: 1)
+        )
+
+        let tradePortfolio = makePortfolio(in: context, name: "Trades")
+        _ = makeTrade(
+            in: context,
+            portfolio: tradePortfolio,
+            stock: stock,
+            type: .buy,
+            quantity: 10,
+            executedAt: utcDate(year: 2026, month: 12, day: 1, hour: 10)
+        )
+
+        _ = StockSplitEvent(
+            context: context,
+            stock: stock,
+            effectiveDate: utcDate(year: 2026, month: 12, day: 10, hour: 12),
+            numerator: 2,
+            denominator: 1,
+            sourceIdentifier: "test-provider"
+        )
+
+        let openingShares = try InvestmentShareHistory().sharesHeld(
+            by: openingPortfolio,
+            in: stock,
+            before: exDate,
+            in: context
+        )
+        let tradedShares = try InvestmentShareHistory().sharesHeld(
+            by: tradePortfolio,
+            in: stock,
+            before: exDate,
+            in: context
+        )
+
+        XCTAssertEqual(openingShares, 20)
+        XCTAssertEqual(tradedShares, 20)
+        XCTAssertEqual((openingHolding.quantity ?? .zero).decimalValue, 10)
+    }
+
+    func testOpeningPositionIsNotInflatedByPurchaseAfterExDate() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context)
+        let openingDate = utcDate(year: 2026, month: 12, day: 1)
+        let exDate = utcDate(year: 2026, month: 12, day: 10)
+
+        let holding = Holding(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: 100,
+            averageCostPerShareGBP: 5,
+            openingBalanceAsOf: openingDate
+        )
+        _ = makeTrade(
+            in: context,
+            portfolio: portfolio,
+            stock: stock,
+            type: .buy,
+            quantity: 50,
+            executedAt: utcDate(year: 2026, month: 12, day: 12, hour: 10)
+        )
+        // Simulate the current holding total after the later purchase.
+        holding.quantity = 150
+
+        let shares = try InvestmentShareHistory().sharesHeld(
+            by: portfolio,
+            in: stock,
+            before: exDate,
+            in: context
+        )
+
+        XCTAssertEqual(shares, 100)
+    }
+
+    func testOpeningPositionAndEarlierTradesAreReplayedTogether() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context)
+        let openingDate = utcDate(year: 2026, month: 12, day: 1)
+        let exDate = utcDate(year: 2026, month: 12, day: 10)
+
+        _ = Holding(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: 100,
+            averageCostPerShareGBP: 5,
+            openingBalanceAsOf: openingDate
+        )
+        _ = makeTrade(
+            in: context,
+            portfolio: portfolio,
+            stock: stock,
+            type: .buy,
+            quantity: 50,
+            executedAt: utcDate(year: 2026, month: 12, day: 5, hour: 10)
+        )
+
+        let shares = try InvestmentShareHistory().sharesHeld(
+            by: portfolio,
+            in: stock,
+            before: exDate,
+            in: context
+        )
+
+        XCTAssertEqual(shares, 150)
+    }
+
     func testUsesDividendTaxRateConfiguredForPaymentTaxYear() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
@@ -292,6 +417,46 @@ final class DividendCalculationServiceTests: XCTestCase {
             XCTAssertEqual(
                 error as? DividendCalculationError,
                 .invalidTradeQuantity
+            )
+        }
+    }
+
+    func testRejectsUnknownTradeTypeInsteadOfTreatingItAsBuy() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context)
+        let exDate = utcDate(year: 2026, month: 12, day: 10)
+
+        let trade = makeTrade(
+            in: context,
+            portfolio: portfolio,
+            stock: stock,
+            type: .buy,
+            quantity: 10,
+            executedAt: utcDate(year: 2026, month: 12, day: 1, hour: 10)
+        )
+        trade.tradeTypeRawValue = "unknown"
+
+        let event = makeDividendEvent(in: context, stock: stock, exDate: exDate)
+        makeRate(
+            in: context,
+            date: utcDate(year: 2027, month: 1, day: 8),
+            base: "USD",
+            quote: "GBP",
+            value: "1"
+        )
+
+        XCTAssertThrowsError(
+            try DividendCalculationService().calculate(
+                event: event,
+                for: portfolio,
+                in: context
+            )
+        ) { error in
+            XCTAssertEqual(
+                error as? DividendCalculationError,
+                .invalidTradeHistory
             )
         }
     }

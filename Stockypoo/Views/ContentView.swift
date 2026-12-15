@@ -1,6 +1,13 @@
 import SwiftUI
 import Charts
 import CoreData
+import Combine
+import OSLog
+
+private let portfolioViewLogger = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "Stockypoo",
+    category: "PortfolioViews"
+)
 
 struct ContentView: View {
 
@@ -24,11 +31,13 @@ struct ContentView: View {
     @State private var showingDeleteConfirmation = false
     @State private var showingDeleteError = false
     @State private var deleteErrorMessage = ""
+    @State private var isRecordingDailySnapshots = false
 
     private let portfolioOrderKey = "portfolioDisplayOrder"
+    private let dailySnapshotKey = "ContentView.lastDailySnapshotUTC"
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Group {
                 if portfolios.isEmpty {
                     emptyState
@@ -86,46 +95,49 @@ struct ContentView: View {
                 }
             }
             .sheet(isPresented: $showingStockCatalogue) {
-                NavigationView {
+                NavigationStack {
                     StockCatalogueView()
                 }
-                .navigationViewStyle(.stack)
             }
             .sheet(isPresented: $showingCreatePortfolio) {
-                NavigationView {
+                NavigationStack {
                     NewPortfolioView()
                 }
             }
             .sheet(isPresented: $showingProviderSettings) {
-                NavigationView {
+                NavigationStack {
                     ProviderSettingsView()
                 }
-                .navigationViewStyle(.stack)
             }
             .sheet(isPresented: $showingTaxSummary) {
-                NavigationView {
+                NavigationStack {
                     TaxSummaryView()
                 }
-                .navigationViewStyle(.stack)
             }
             .sheet(isPresented: $showingTaxSettings) {
-                NavigationView {
+                NavigationStack {
                     TaxSettingsView()
                 }
-                .navigationViewStyle(.stack)
             }
         }
-        .navigationViewStyle(.stack)
         .onAppear {
             loadPortfolioOrder()
-            recordDailySnapshots()
+            recordDailySnapshotsIfNeeded()
         }
     }
 
-    private func recordDailySnapshots() {
-        let currentPortfolios = Array(portfolios)
+    private func recordDailySnapshotsIfNeeded() {
         let snapshotDate = Date()
+        let dayNumber = Int(
+            UTCDateBoundary.startOfDay(for: snapshotDate).timeIntervalSince1970 / 86_400
+        )
+        guard UserDefaults.standard.integer(forKey: dailySnapshotKey) != dayNumber,
+              !isRecordingDailySnapshots else {
+            return
+        }
 
+        let currentPortfolios = activePortfolios
+        isRecordingDailySnapshots = true
         Task { @MainActor in
             await ExchangeRatePreparationService().prepareRates(
                 for: currentPortfolios,
@@ -142,9 +154,12 @@ struct ContentView: View {
                 if context.hasChanges {
                     try context.save()
                 }
+                UserDefaults.standard.set(dayNumber, forKey: dailySnapshotKey)
             } catch {
-                print("ContentView recordDailySnapshots", error)
+                portfolioViewLogger.error("Recording daily snapshots failed: \\(error.localizedDescription, privacy: .public)")
             }
+
+            isRecordingDailySnapshots = false
         }
     }
 
@@ -177,16 +192,13 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var activePortfolios: [Portfolio] {
-        let active = portfolios.filter { !$0.isArchived }
+    private func sortedPortfolios(_ values: [Portfolio]) -> [Portfolio] {
         let orderLookup = Dictionary(
-            uniqueKeysWithValues: portfolioOrder.enumerated().map { ($1, $0) }
+            portfolioOrder.enumerated().map { ($1, $0) },
+            uniquingKeysWith: { first, _ in first }
         )
-        return active.sorted { first, second in
-            let firstID = first.id
-            let secondID = second.id
-
-            guard let firstID, let secondID else {
+        return values.sorted { first, second in
+            guard let firstID = first.id, let secondID = second.id else {
                 return (first.createdAt ?? .distantPast) > (second.createdAt ?? .distantPast)
             }
 
@@ -197,6 +209,10 @@ struct ContentView: View {
             }
             return (first.createdAt ?? .distantPast) > (second.createdAt ?? .distantPast)
         }
+    }
+
+    private var activePortfolios: [Portfolio] {
+        sortedPortfolios(portfolios.filter { !$0.isArchived })
     }
 
     private func loadPortfolioOrder() {
@@ -230,25 +246,7 @@ struct ContentView: View {
     }
 
     private var archivedPortfolios: [Portfolio] {
-        let archived = portfolios.filter { $0.isArchived }
-        let orderLookup = Dictionary(
-            uniqueKeysWithValues: portfolioOrder.enumerated().map { ($1, $0) }
-        )
-        return archived.sorted { first, second in
-            let firstID = first.id
-            let secondID = second.id
-
-            guard let firstID, let secondID else {
-                return (first.createdAt ?? .distantPast) > (second.createdAt ?? .distantPast)
-            }
-
-            let firstOrder = orderLookup[firstID] ?? Int.max
-            let secondOrder = orderLookup[secondID] ?? Int.max
-            if firstOrder != secondOrder {
-                return firstOrder < secondOrder
-            }
-            return (first.createdAt ?? .distantPast) > (second.createdAt ?? .distantPast)
-        }
+        sortedPortfolios(portfolios.filter { $0.isArchived })
     }
 
     private func moveArchivedPortfolios(from source: IndexSet, to destination: Int) {
@@ -530,7 +528,7 @@ private struct PortfolioRow: View {
                     ? "Includes closing prices older than seven days for \(valuation.staleHoldingCount) holding\(valuation.staleHoldingCount == 1 ? "" : "s")."
                     : nil
             } catch {
-                print("PortfolioRow refreshPortfolioValuation", error)
+                portfolioViewLogger.error("Refreshing portfolio valuation failed: \\(error.localizedDescription, privacy: .public)")
                 valuationMessage = "Unable to recalculate the valuation. The last calculated value is retained where available."
             }
         }
@@ -623,11 +621,18 @@ private struct NewPortfolioView: View {
     }
 
     private func createPortfolio() {
-        let cleanedAmount = startingCapitalText
-            .replacingOccurrences(of: ",", with: "")
+        let enteredAmount = startingCapitalText
             .trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasValidNumberFormat = enteredAmount.range(
+            of: #"^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]{1,2})?$"#,
+            options: .regularExpression
+        ) != nil
+        let cleanedAmount = enteredAmount.replacingOccurrences(of: ",", with: "")
 
+        // Validate the complete input, including correctly grouped thousands,
+        // before Decimal parses it. This rejects valid numeric prefixes such as "12abc".
         guard
+            hasValidNumberFormat,
             let startingCapital = Decimal(
                 string: cleanedAmount,
                 locale: Locale(identifier: "en_GB")
@@ -644,7 +649,7 @@ private struct NewPortfolioView: View {
             name: trimmedName,
             notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
             startingCapitalGBP: startingCapital,
-            startDate: startDate
+            startDate: UTCDateBoundary.localCalendarDayAsUTC(for: startDate)
         )
 
         do {
@@ -720,95 +725,61 @@ private enum PortfolioPerformanceMetric: String, CaseIterable, Identifiable {
     }
 }
 
-private struct PortfolioPerformancePoint: Identifiable {
+private struct PortfolioPerformanceChartPoint: Identifiable {
     let date: Date
-    let valueGBP: Decimal
+    let value: Double
 
     var id: Date { date }
 }
 
 private struct PortfolioPerformanceView: View {
 
+    @Environment(\.managedObjectContext) private var context
+
     @FetchRequest(
         sortDescriptors: [NSSortDescriptor(key: "createdAt", ascending: true)]
     )
     private var portfolios: FetchedResults<Portfolio>
 
-    @FetchRequest(
-        sortDescriptors: [NSSortDescriptor(key: "snapshotDate", ascending: true)]
-    )
+    @FetchRequest
     private var snapshots: FetchedResults<PortfolioPerformanceSnapshot>
 
     @State private var selectedPortfolioKey = "all"
     @State private var selectedPeriod: PortfolioPerformancePeriod = .year
     @State private var selectedMetric: PortfolioPerformanceMetric = .value
     @State private var showingHistoryGenerator = false
+    @State private var isBackfillingPerformanceHistory = false
+    @State private var aggregatePointsCache: [PortfolioPerformancePoint] = []
+
+    init() {
+        let request = NSFetchRequest<PortfolioPerformanceSnapshot>(
+            entityName: "PortfolioPerformanceSnapshot"
+        )
+        request.sortDescriptors = [NSSortDescriptor(key: "snapshotDate", ascending: true)]
+        request.predicate = NSPredicate(format: "portfolio.isArchived == NO")
+        request.fetchBatchSize = 250
+        request.relationshipKeyPathsForPrefetching = ["portfolio"]
+        _snapshots = FetchRequest(fetchRequest: request, animation: .none)
+    }
 
     private var selectedPortfolios: [Portfolio] {
         guard selectedPortfolioKey != "all",
               let id = UUID(uuidString: selectedPortfolioKey) else {
-            return Array(portfolios)
+            return portfolios.filter { !$0.isArchived }
         }
 
-        return portfolios.filter { $0.id == id }
+        return portfolios.filter { !$0.isArchived && $0.id == id }
     }
 
     private var aggregatePoints: [PortfolioPerformancePoint] {
-        let selectedIDs = Set(selectedPortfolios.map(\.objectID))
-        let relevantSnapshots = snapshots.filter {
-            guard let portfolio = $0.portfolio else { return false }
-            return selectedIDs.contains(portfolio.objectID)
-        }
+        aggregatePointsCache
+    }
 
-        let grouped = Dictionary(grouping: relevantSnapshots) {
-            $0.snapshotDate ?? $0.createdAt ?? .distantPast
-        }
-        let firstSnapshotDateByPortfolio = Dictionary(
-            grouping: relevantSnapshots.compactMap { snapshot -> (NSManagedObjectID, Date)? in
-                guard let portfolioID = snapshot.portfolio?.objectID,
-                      let date = snapshot.snapshotDate ?? snapshot.createdAt else {
-                    return nil
-                }
-                return (portfolioID, date)
-            },
-            by: { $0.0 }
-        ).mapValues { entries in
-            entries.map { $0.1 }.min() ?? .distantPast
-        }
-
-        return grouped.keys.sorted().compactMap { date in
-            let eligiblePortfolios = selectedPortfolios.filter { portfolio in
-                // The first available snapshot defines the visible history start.
-                // This also permits deliberately backdated synthetic debug history.
-                let historyStart = firstSnapshotDateByPortfolio[portfolio.objectID]
-                    ?? (portfolio.startDate ?? portfolio.createdAt ?? .distantPast)
-                return historyStart <= date
-            }
-            guard !eligiblePortfolios.isEmpty else { return nil }
-
-            let snapshotsByPortfolio = Dictionary(
-                grouping: grouped[date] ?? [],
-                by: { $0.portfolio?.objectID }
-            )
-
-            var total: Decimal = .zero
-
-            for portfolio in eligiblePortfolios {
-                guard
-                    let dailySnapshots = snapshotsByPortfolio[portfolio.objectID],
-                    let snapshot = dailySnapshots.first,
-                    snapshot.isValuationComplete,
-                    let value = snapshot.totalPortfolioValueGBP
-                else {
-                    // Never plot a combined value that silently omits a portfolio.
-                    return nil
-                }
-
-                total += value.decimalValue
-            }
-
-            return PortfolioPerformancePoint(date: date, valueGBP: total)
-        }
+    private func refreshAggregatePoints() {
+        aggregatePointsCache = PortfolioPerformanceAggregation().points(
+            for: selectedPortfolios,
+            snapshots: Array(snapshots)
+        )
     }
 
     private var periodStartDate: Date {
@@ -816,11 +787,14 @@ private struct PortfolioPerformanceView: View {
     }
 
     private var baselinePoint: PortfolioPerformancePoint? {
-        if selectedPeriod == .all {
-            return aggregatePoints.first
+        let points = aggregatePoints
+        guard selectedPeriod != .all else {
+            return points.first
         }
 
-        return aggregatePoints.last { $0.date <= periodStartDate }
+        // If the portfolio has less history than the selected period,
+        // show the available history instead of hiding the chart.
+        return points.last { $0.date <= periodStartDate } ?? points.first
     }
 
     private var chartPoints: [PortfolioPerformancePoint] {
@@ -832,22 +806,54 @@ private struct PortfolioPerformanceView: View {
         chartPoints.last
     }
 
-    private var periodChangeGBP: Decimal? {
-        guard let baselinePoint, let currentPoint else { return nil }
-        return currentPoint.valueGBP - baselinePoint.valueGBP
+    /// Prepare chart values once per view update. Do not run portfolio
+    /// aggregation from inside Swift Charts' per-mark builder: that closure
+    /// is evaluated repeatedly and was recalculating the full history for
+    /// every plotted point, making the metric picker appear frozen.
+    private var plottedChartPoints: [PortfolioPerformanceChartPoint] {
+        let points = chartPoints
+        guard let baselinePoint else { return [] }
+
+        let portfolios = selectedPortfolios
+        let aggregation = PortfolioPerformanceAggregation()
+
+        return points.map { point in
+            let value: Double
+            if selectedMetric == .value {
+                value = NSDecimalNumber(decimal: point.valueGBP).doubleValue
+            } else if point.date == baselinePoint.date {
+                value = 0
+            } else {
+                let percentage = aggregation.adjustedReturn(
+                    from: baselinePoint,
+                    to: point,
+                    for: portfolios
+                )?.percentage ?? .zero
+                value = NSDecimalNumber(decimal: percentage).doubleValue
+            }
+
+            return PortfolioPerformanceChartPoint(date: point.date, value: value)
+        }
     }
 
-    private var periodReturnPercentage: Decimal? {
-        guard
-            let baselinePoint,
-            let currentPoint,
-            baselinePoint.valueGBP > .zero
-        else {
+    private var adjustedPeriodReturn: PortfolioPerformanceReturn? {
+        guard let baselinePoint, let currentPoint, chartPoints.count >= 2 else {
             return nil
         }
 
-        return (currentPoint.valueGBP - baselinePoint.valueGBP)
-            / baselinePoint.valueGBP * 100
+        return PortfolioPerformanceAggregation().adjustedReturn(
+            from: baselinePoint,
+            to: currentPoint,
+            for: selectedPortfolios
+        )
+    }
+
+    private var periodChangeGBP: Decimal? {
+        adjustedPeriodReturn?.amountGBP
+    }
+
+    private var periodReturnPercentage: Decimal? {
+        adjustedPeriodReturn?.percentage
     }
 
     private var chartSubtitle: String {
@@ -869,6 +875,33 @@ private struct PortfolioPerformanceView: View {
             .padding()
         }
         .background(Color(.systemGroupedBackground))
+.task {
+            refreshAggregatePoints()
+            await backfillPerformanceHistory()
+            refreshAggregatePoints()
+        }
+        .onChange(of: selectedPortfolioKey) { _ in
+            refreshAggregatePoints()
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(
+                for: .NSManagedObjectContextObjectsDidChange,
+                object: context
+            )
+            .filter { notification in
+                let changedObjects = (
+                    notification.userInfo?[NSInsertedObjectsKey] as? Set<NSManagedObject> ?? []
+                )
+                .union(notification.userInfo?[NSUpdatedObjectsKey] as? Set<NSManagedObject> ?? [])
+                .union(notification.userInfo?[NSDeletedObjectsKey] as? Set<NSManagedObject> ?? [])
+                return changedObjects.contains {
+                    $0 is PortfolioPerformanceSnapshot || $0 is Portfolio
+                }
+            }
+            .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
+        ) { _ in
+            refreshAggregatePoints()
+        }
         .navigationTitle("Performance")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -884,10 +917,91 @@ private struct PortfolioPerformanceView: View {
             #endif
         }
         .sheet(isPresented: $showingHistoryGenerator) {
-            NavigationView {
+            NavigationStack {
                 PerformanceHistoryGeneratorView()
             }
-            .navigationViewStyle(.stack)
+        }
+    }
+
+    @MainActor
+    private func backfillPerformanceHistory() async {
+        guard !isBackfillingPerformanceHistory else { return }
+
+        let portfolioIDs = Array(Set(
+            portfolios
+                .filter { !$0.isArchived }
+                .compactMap(\.id)
+        ))
+        guard !portfolioIDs.isEmpty else { return }
+
+        // Only run the repair once per portfolio and code version. Capture
+        // identifiers on the view context; never pass managed objects across queues.
+        // Remove legacy per-day keys created by the previous implementation.
+        for id in portfolioIDs {
+            let legacyPrefix = "performanceHistory.rebuilt.v4.\(id.uuidString)."
+            for key in UserDefaults.standard.dictionaryRepresentation().keys
+                where key.hasPrefix(legacyPrefix) {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
+        let keysByID = Dictionary(
+            uniqueKeysWithValues: portfolioIDs.map {
+                ($0, "performanceHistory.rebuilt.v4.\($0.uuidString)")
+            }
+        )
+        let idsNeedingRepair = portfolioIDs.filter { id in
+            guard let key = keysByID[id] else { return false }
+            return !UserDefaults.standard.bool(forKey: key)
+        }
+        guard !idsNeedingRepair.isEmpty,
+              let coordinator = context.persistentStoreCoordinator else {
+            return
+        }
+
+        isBackfillingPerformanceHistory = true
+        defer { isBackfillingPerformanceHistory = false }
+
+        let backgroundContext = NSManagedObjectContext(
+            concurrencyType: .privateQueueConcurrencyType
+        )
+        backgroundContext.persistentStoreCoordinator = coordinator
+        backgroundContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
+
+        do {
+            try await backgroundContext.perform {
+                do {
+                    let request = NSFetchRequest<Portfolio>(entityName: "Portfolio")
+                    request.predicate = NSPredicate(format: "id IN %@", idsNeedingRepair)
+                    let backgroundPortfolios = try backgroundContext.fetch(request)
+
+                    let service = PortfolioPerformanceSnapshotService()
+                    let cashHistory = PortfolioCashHistoryService()
+                    let valuationDate = Date()
+
+                    for portfolio in backgroundPortfolios {
+                        _ = try service.backfillMissingSnapshots(
+                            for: portfolio,
+                            asOf: valuationDate,
+                            using: cashHistory,
+                            in: backgroundContext
+                        )
+                    }
+
+                    if backgroundContext.hasChanges {
+                        try backgroundContext.save()
+                    }
+                } catch {
+                    backgroundContext.rollback()
+                    throw error
+                }
+            }
+
+            for id in idsNeedingRepair {
+                guard let key = keysByID[id] else { continue }
+                UserDefaults.standard.set(true, forKey: key)
+            }
+        } catch {
+            portfolioViewLogger.error("Backfilling performance history failed: \\(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -898,7 +1012,7 @@ private struct PortfolioPerformanceView: View {
 
             Picker("Portfolio", selection: $selectedPortfolioKey) {
                 Text("All Portfolios").tag("all")
-                ForEach(portfolios, id: \.objectID) { portfolio in
+                ForEach(portfolios.filter { !$0.isArchived }, id: \.objectID) { portfolio in
                     Text(portfolio.name ?? "Untitled Portfolio")
                         .tag(portfolio.id?.uuidString ?? "")
                 }
@@ -948,7 +1062,7 @@ private struct PortfolioPerformanceView: View {
 
     @ViewBuilder
     private var summarySection: some View {
-        if let currentPoint, let periodChangeGBP, let periodReturnPercentage {
+        if let currentPoint {
             VStack(alignment: .leading, spacing: 8) {
                 Text(selectedMetric == .value ? "CURRENT PORTFOLIO VALUE" : "RETURN OVER SELECTED PERIOD")
                     .font(.caption)
@@ -962,10 +1076,16 @@ private struct PortfolioPerformanceView: View {
                         .minimumScaleFactor(0.7)
                         .lineLimit(1)
 
-                    Text("\(periodChangeGBP.formatted(.currency(code: "GBP"))) (\(periodReturnPercentage.formatted(.number.precision(.fractionLength(2))))%) over \(selectedPeriod.title)")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundColor(periodChangeGBP >= .zero ? .green : .red)
-                } else {
+                    if let periodChangeGBP, let periodReturnPercentage {
+                        Text("\(periodChangeGBP.formatted(.currency(code: "GBP"))) (\(periodReturnPercentage.formatted(.number.precision(.fractionLength(2))))%) over \(selectedPeriod.title)")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundColor(periodChangeGBP >= .zero ? .green : .red)
+                    } else {
+                        Text("A second complete valuation is needed to calculate growth.")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
+                } else if let periodChangeGBP, let periodReturnPercentage {
                     Text("\(periodReturnPercentage.formatted(.number.precision(.fractionLength(2))))%")
                         .font(.system(size: 34, weight: .bold, design: .rounded))
                         .minimumScaleFactor(0.7)
@@ -973,6 +1093,14 @@ private struct PortfolioPerformanceView: View {
                         .foregroundColor(periodChangeGBP >= .zero ? .green : .red)
 
                     Text("\(periodChangeGBP.formatted(.currency(code: "GBP"))) change · from \(baselinePoint?.valueGBP.formatted(.currency(code: "GBP")) ?? "—")")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                } else {
+                    Text(currentPoint.valueGBP, format: .currency(code: "GBP"))
+                        .font(.system(size: 30, weight: .bold, design: .rounded))
+                        .minimumScaleFactor(0.7)
+                        .lineLimit(1)
+                    Text("A second complete valuation is needed to calculate return.")
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                 }
@@ -990,16 +1118,12 @@ private struct PortfolioPerformanceView: View {
                 Image(systemName: "chart.xyaxis.line")
                     .font(.title)
                     .foregroundColor(.secondary)
-                Text("Not enough performance history")
+                Text("No complete performance valuations")
                     .font(.subheadline.weight(.semibold))
-                Text(
-                    selectedPeriod == .all
-                        ? "Complete daily valuations will appear here as Stockypoo records them."
-                        : "There is no complete valuation at or before the start of this period. Try a longer period or All."
-                )
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
+                Text("Historical prices or exchange rates may be missing. Check the market data for this portfolio and try again.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
             .padding(22)
@@ -1008,33 +1132,36 @@ private struct PortfolioPerformanceView: View {
         }
     }
 
-    @ViewBuilder
     private var chartSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let plottedPoints = plottedChartPoints
+        return VStack(alignment: .leading, spacing: 12) {
             Text(selectedMetric == .value ? "Portfolio value" : "Period return")
                 .font(.headline)
 
-            if let baselinePoint, baselinePoint.valueGBP > .zero, !chartPoints.isEmpty {
+            if let baselinePoint, baselinePoint.valueGBP > .zero, !plottedPoints.isEmpty {
                 Chart {
-                    ForEach(chartPoints) { point in
-                        let plottedValue: Double = selectedMetric == .value
-                            ? NSDecimalNumber(decimal: point.valueGBP).doubleValue
-                            : NSDecimalNumber(
-                                decimal: (point.valueGBP - baselinePoint.valueGBP)
-                                    / baselinePoint.valueGBP * 100
-                            ).doubleValue
-
+                    ForEach(plottedPoints) { point in
                         LineMark(
                             x: .value("Date", point.date),
-                            y: .value(selectedMetric.title, plottedValue)
+                            y: .value(selectedMetric.title, point.value)
                         )
                         .interpolationMethod(.monotone)
 
                         AreaMark(
                             x: .value("Date", point.date),
-                            y: .value(selectedMetric.title, plottedValue)
+                            y: .value(selectedMetric.title, point.value)
                         )
                         .opacity(0.10)
+                    }
+
+                    if plottedPoints.count <= 60 {
+                        ForEach(plottedPoints) { point in
+                            PointMark(
+                                x: .value("Date", point.date),
+                                y: .value(selectedMetric.title, point.value)
+                            )
+                            .symbolSize(24)
+                        }
                     }
 
                     if selectedMetric == .returns {
@@ -1047,9 +1174,14 @@ private struct PortfolioPerformanceView: View {
                 .chartXAxis {
                     AxisMarks(values: .automatic(desiredCount: 5)) { _ in
                         AxisGridLine()
-                        AxisValueLabel(format: .dateTime.month(.abbreviated).year())
+                        if selectedPeriod == .month {
+                            AxisValueLabel(format: .dateTime.day().month(.abbreviated))
+                        } else {
+                            AxisValueLabel(format: .dateTime.month(.abbreviated).year())
+                        }
                     }
                 }
+                .chartYScale(domain: .automatic(includesZero: selectedMetric == .returns))
                 .chartYAxis {
                     AxisMarks(position: .leading) { _ in
                         AxisGridLine()
@@ -1078,11 +1210,13 @@ private struct PortfolioPerformanceView: View {
             Label("How performance is calculated", systemImage: "info.circle")
                 .font(.subheadline.weight(.semibold))
 
-            Text("Return is measured from the first complete valuation on or before the selected period's start, to the latest complete valuation. For All Portfolios, values are combined before the percentage is calculated; individual portfolio returns are not averaged.")
+            Text("Portfolio value includes cash and investments. Return is adjusted for initial capital added after the selected period begins, so new money is not mistaken for investment growth.")
 
-            Text("The combined chart only includes dates where every portfolio that had started by that date has a complete valuation. Incomplete dates are omitted rather than understating the total.")
+            Text("Return uses the Modified Dietz method: contributions are removed from the gain and weighted by how long they were invested during the selected period. This gives a fairer percentage when a portfolio is added part-way through a period.")
 
-            Text("Values include cash and investments, so dividends and trading costs are reflected. The current simulator does not support additional deposits or withdrawals after the initial starting capital.")
+            Text("For All Portfolios, values and external contributions are combined before calculating return. Archived portfolios are excluded. The simulator currently records each portfolio's initial starting capital but does not yet support separate deposits or withdrawals after creation.")
+
+            Text("A portfolio begins at its recorded starting capital on its inception date, so it does not appear as a sudden contribution when its first market valuation arrives. Incomplete refreshes do not replace the last complete valuation.")
         }
         .font(.caption)
         .foregroundColor(.secondary)
@@ -1115,9 +1249,9 @@ private struct PerformanceHistoryGeneratorView: View {
     private var targetPortfolios: [Portfolio] {
         guard selectedPortfolioKey != "all",
               let id = UUID(uuidString: selectedPortfolioKey) else {
-            return Array(portfolios)
+            return portfolios.filter { !$0.isArchived }
         }
-        return portfolios.filter { $0.id == id }
+        return portfolios.filter { !$0.isArchived && $0.id == id }
     }
 
     var body: some View {
@@ -1125,7 +1259,7 @@ private struct PerformanceHistoryGeneratorView: View {
             Section {
                 Picker("Portfolio", selection: $selectedPortfolioKey) {
                     Text("All Portfolios").tag("all")
-                    ForEach(portfolios, id: \.objectID) { portfolio in
+                    ForEach(portfolios.filter { !$0.isArchived }, id: \.objectID) { portfolio in
                         Text(portfolio.name ?? "Untitled Portfolio")
                             .tag(portfolio.id?.uuidString ?? "")
                     }
@@ -1220,7 +1354,7 @@ private struct PerformanceHistoryGeneratorView: View {
             case "3Y": periodOffset = DateComponents(year: -3)
             default: periodOffset = DateComponents(year: -5)
             }
-            let firstDay = calendar.date(byAdding: periodOffset, to: today) ?? today
+            let requestedFirstDay = calendar.date(byAdding: periodOffset, to: today) ?? today
             let service = PortfolioMarketValuationService()
             // Replace previous synthetic data so changing the period or portfolio
             // produces a clean, consistent test series. Genuine snapshots are untouched.
@@ -1260,9 +1394,21 @@ private struct PerformanceHistoryGeneratorView: View {
                     continue
                 }
 
-                // Synthetic history deliberately starts before the portfolio's real creation date.
-                // This is test-only data and does not alter the portfolio itself.
-                let startDate = firstDay
+                // Synthetic history is limited to the portfolio's real inception.
+                // Earlier dates are outside its lifetime and aggregation ignores them.
+                let inceptionDate: Date
+                if let portfolioStartDate = portfolio.startDate {
+                    inceptionDate = UTCDateBoundary.localCalendarDayAsUTC(for: portfolioStartDate)
+                } else if let createdAt = portfolio.createdAt {
+                    inceptionDate = UTCDateBoundary.localCalendarDayAsUTC(for: createdAt)
+                } else {
+                    inceptionDate = requestedFirstDay
+                }
+                let startDate = max(requestedFirstDay, inceptionDate)
+                guard startDate <= today else {
+                    skippedCount += 1
+                    continue
+                }
                 let daySpan = max(1, calendar.dateComponents([.day], from: startDate, to: today).day ?? 1)
                 let seed = Double((portfolio.id?.uuidString.unicodeScalars.map { Int($0.value) }.reduce(0, +) ?? 1) % 997) / 997.0
                 let targetReturn = -0.15 + seed * 0.50
@@ -1414,7 +1560,8 @@ private struct DividendIncomeView: View {
             guard let paymentDate = record.paymentDate else { return false }
             let matchesPortfolio = selectedPortfolioID == "all"
                 || record.portfolio?.id?.uuidString == selectedPortfolioID
-            return matchesPortfolio && (start == nil || paymentDate >= start!)
+            let isActivePortfolio = record.portfolio?.isArchived == false
+            return isActivePortfolio && matchesPortfolio && (start == nil || paymentDate >= start!)
         }
     }
 
@@ -1444,8 +1591,8 @@ private struct DividendIncomeView: View {
 
     private var monthlyIncome: [DividendIncomeMonth] {
         let grouped = Dictionary(grouping: selectedRecords) { record in
-            calendar.dateInterval(of: .month, for: record.paymentDate ?? Date())?.start
-                ?? calendar.startOfDay(for: record.paymentDate ?? Date())
+            calendar.dateInterval(of: .month, for: record.paymentDate ?? .distantPast)?.start
+                ?? calendar.startOfDay(for: record.paymentDate ?? .distantPast)
         }
         return grouped.keys.sorted().map { date in
             let gross = grouped[date, default: []].reduce(Decimal.zero) {
@@ -1493,7 +1640,7 @@ private struct DividendIncomeView: View {
             Section {
                 Picker("Portfolio", selection: $selectedPortfolioID) {
                     Text("All Portfolios").tag("all")
-                    ForEach(portfolios, id: \.objectID) { portfolio in
+                    ForEach(portfolios.filter { !$0.isArchived }, id: \.objectID) { portfolio in
                         Text(portfolio.name ?? "Untitled Portfolio")
                             .tag(portfolio.id?.uuidString ?? "")
                     }
@@ -1633,7 +1780,7 @@ private struct DividendIncomeView: View {
                     .monospacedDigit()
             }
             HStack {
-                Text((record.paymentDate ?? Date()).formatted(date: .abbreviated, time: .omitted))
+                Text(record.paymentDate?.formatted(date: .abbreviated, time: .omitted) ?? "—")
                 Spacer()
                 Text("Gross \(((record.grossAmountGBP ?? .zero).decimalValue).formatted(.currency(code: "GBP")))")
             }

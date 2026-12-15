@@ -7,7 +7,34 @@ extension Holding {
     /// Opening date for a manually entered or imported starting position.
     var openingBalanceDate: Date? {
         get { value(forKey: "openingBalanceAsOf") as? Date }
-        set { setValue(newValue, forKey: "openingBalanceAsOf") }
+        set {
+            setValue(
+                newValue.map { UTCDateBoundary.localCalendarDayAsUTC(for: $0) },
+                forKey: "openingBalanceAsOf"
+            )
+        }
+    }
+
+    /// Immutable quantity at the reviewed opening-balance date, before later trades.
+    var openingBalanceQuantityDecimal: Decimal? {
+        get { (value(forKey: "openingBalanceQuantity") as? NSDecimalNumber)?.decimalValue }
+        set {
+            setValue(
+                newValue.map { NSDecimalNumber(decimal: $0) },
+                forKey: "openingBalanceQuantity"
+            )
+        }
+    }
+
+    /// Cost basis attached to the immutable opening quantity.
+    var openingBalanceCostBasisGBPDecimal: Decimal? {
+        get { (value(forKey: "openingBalanceCostBasisGBP") as? NSDecimalNumber)?.decimalValue }
+        set {
+            setValue(
+                newValue.map { NSDecimalNumber(decimal: $0) },
+                forKey: "openingBalanceCostBasisGBP"
+            )
+        }
     }
 
     /// True until the user has checked the migration-estimated opening date.
@@ -30,8 +57,11 @@ extension Holding {
         self.stock = stock
         self.quantity = NSDecimalNumber(decimal: quantity)
         self.averageCostPerShareGBP = NSDecimalNumber(decimal: averageCostPerShareGBP)
-        totalCostBasisGBP = NSDecimalNumber(decimal: quantity * averageCostPerShareGBP)
-        self.openingBalanceDate = openingBalanceAsOf
+        let openingCostBasis = quantity * averageCostPerShareGBP
+        totalCostBasisGBP = NSDecimalNumber(decimal: openingCostBasis)
+        openingBalanceQuantityDecimal = quantity
+        openingBalanceCostBasisGBPDecimal = openingCostBasis
+        self.openingBalanceDate = UTCDateBoundary.localCalendarDayAsUTC(for: openingBalanceAsOf)
         needsOpeningBalanceDateReview = false
         updatedAt = Date()
     }

@@ -5,6 +5,63 @@ import CoreData
 
 final class RealisedGainLossServiceTests: XCTestCase {
 
+    func testBackdatedPurchaseReplaysLaterSalesAndUpdatesHoldingProjection() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        portfolio.startDate = utcDate(day: 1)
+        let stock = makeStock(in: context)
+
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 10, price: 10, fee: 0, day: 1
+        )
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .sell, quantity: 8, price: 15, fee: 0, day: 3
+        )
+
+        let result = try InvestmentPurchaseService(banditFeeRate: Decimal(string: "0.005")!).purchase(
+            stock: stock,
+            for: portfolio,
+            quantity: 5,
+            pricePerShare: 12,
+            exchangeRateToGBP: 1,
+            marketPriceAsOf: utcDate(day: 2),
+            executedAt: utcDate(day: 2),
+            in: context
+        )
+
+        XCTAssertEqual(
+            result.transaction.executedAt,
+            UTCDateBoundary.localCalendarDayAsUTC(for: utcDate(day: 2))
+        )
+        XCTAssertEqual((result.holding.quantity ?? .zero).decimalValue, 7)
+        XCTAssertEqual(
+            (portfolio.cashBalanceGBP ?? .zero).decimalValue,
+            Decimal(string: "99959.7")!
+        )
+        XCTAssertEqual(result.banditFeeGBP, Decimal(string: "0.3")!)
+
+        let history = try RealisedGainLossService().calculate(
+            for: portfolio,
+            stock: stock,
+            in: context
+        )
+        XCTAssertEqual(history.endingQuantity, 7)
+
+        let sale = try XCTUnwrap(history.sales.first)
+        let taxRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+        taxRequest.predicate = NSPredicate(format: "portfolio == %@", portfolio)
+        let taxRecords = try context.fetch(taxRequest)
+        XCTAssertEqual(taxRecords.count, 1)
+        XCTAssertEqual(
+            (taxRecords[0].taxableAmountGBP ?? .zero).decimalValue,
+            sale.realisedGainLossGBP
+        )
+        XCTAssertEqual(taxRecords[0].relatedTransaction?.id, sale.transactionID)
+    }
+
     func testAppliesStockSplitBeforeCalculatingSaleCostBasis() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
@@ -124,6 +181,39 @@ final class RealisedGainLossServiceTests: XCTestCase {
         XCTAssertEqual(result.endingCostBasisGBP, 100)
     }
 
+    func testRealisedGainLossReplaysOpeningPositionWithLaterTrades() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context)
+        _ = Holding(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: 100,
+            averageCostPerShareGBP: 5,
+            openingBalanceAsOf: utcDate(day: 1)
+        )
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 50, price: 20, fee: 0, day: 3
+        )
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .sell, quantity: 20, price: 18, fee: 0, day: 5
+        )
+
+        let result = try RealisedGainLossService().calculate(
+            for: portfolio,
+            stock: stock,
+            in: context
+        )
+
+        XCTAssertEqual(result.endingQuantity, 130)
+        XCTAssertEqual(result.endingCostBasisGBP, 1_300)
+        XCTAssertEqual(result.sales.first?.costBasisDisposedGBP, 200)
+    }
+
     func testHoldingProjectionRebuildsSplitAdjustedQuantityWithoutDoubleApplying() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
@@ -136,6 +226,8 @@ final class RealisedGainLossServiceTests: XCTestCase {
             quantity: 10,
             averageCostPerShareGBP: 10
         )
+        holding.openingBalanceQuantityDecimal = .zero
+        holding.openingBalanceCostBasisGBPDecimal = .zero
 
         _ = makeTrade(
             in: context, portfolio: portfolio, stock: stock,
@@ -166,7 +258,7 @@ final class RealisedGainLossServiceTests: XCTestCase {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
         let portfolio = makePortfolio(in: context)
-        portfolio.cashBalanceGBP = NSDecimalNumber.zero
+        portfolio.cashBalanceGBP = .zero
         let stock = makeStock(in: context)
 
         _ = makeTrade(
@@ -189,6 +281,8 @@ final class RealisedGainLossServiceTests: XCTestCase {
             quantity: 40,
             averageCostPerShareGBP: Decimal(string: "2.5")!
         )
+        holding.openingBalanceQuantityDecimal = .zero
+        holding.openingBalanceCostBasisGBPDecimal = .zero
 
         let result = try InvestmentSaleService().sell(
             stock: stock,
@@ -414,6 +508,97 @@ final class RealisedGainLossServiceTests: XCTestCase {
         XCTAssertEqual(result.saleCount, 0)
         XCTAssertEqual(result.totalRealisedGainLossGBP, .zero)
         XCTAssertEqual(result.totalCostBasisDisposedGBP, .zero)
+    }
+
+    func testHistoricalPurchaseRejectsCashThatWasNotAvailableOnSelectedDate() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        portfolio.startDate = utcDate(day: 1)
+        portfolio.startingCapitalGBP = 100
+        portfolio.cashBalanceGBP = 100
+        let stock = makeStock(in: context)
+
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 9, price: 10, fee: 0, day: 1
+        )
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .sell, quantity: 9, price: 10, fee: 0, day: 5
+        )
+
+        XCTAssertThrowsError(
+            try InvestmentPurchaseService(banditFeeRate: 0).purchase(
+                stock: stock,
+                for: portfolio,
+                quantity: 2,
+                pricePerShare: 10,
+                exchangeRateToGBP: 1,
+                marketPriceAsOf: utcDate(day: 3),
+                executedAt: utcDate(day: 3),
+                in: context
+            )
+        ) { error in
+            guard let purchaseError = error as? InvestmentPurchaseError,
+                  case .insufficientCash(let required, let available) = purchaseError else {
+                return XCTFail("Expected insufficientCash, got \(error)")
+            }
+            XCTAssertEqual(required, 20)
+            XCTAssertEqual(available, 10)
+        }
+
+        XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, 100)
+    }
+
+    func testCashHistoryIncludesNetDividendsAndDatedTaxReserve() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        portfolio.startDate = utcDate(day: 1)
+        portfolio.startingCapitalGBP = 1_000
+        let stock = makeStock(in: context)
+
+        let dividend = DividendRecord(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            dividendEventID: UUID(),
+            sharesHeld: 10,
+            grossAmountGBP: 100,
+            withholdingTaxGBP: 0,
+            estimatedDividendTaxGBP: 20,
+            paymentDate: utcDate(day: 4)
+        )
+        _ = TaxTransaction(
+            context: context,
+            portfolio: portfolio,
+            eventType: .dividend,
+            taxableAmountGBP: 100,
+            estimatedTaxGBP: 20,
+            taxYear: "2026/27",
+            dividendRecordID: dividend.id
+        )
+
+        let service = PortfolioCashHistoryService()
+        XCTAssertEqual(
+            try service.cashBalance(
+                for: portfolio, asOf: utcDate(day: 3), in: context
+            ),
+            1_000
+        )
+        XCTAssertEqual(
+            try service.cashBalance(
+                for: portfolio, asOf: utcDate(day: 4), in: context
+            ),
+            1_080
+        )
+        XCTAssertEqual(
+            try service.availableCash(
+                for: portfolio, asOf: utcDate(day: 4), in: context
+            ),
+            1_060
+        )
     }
 
     private func makePortfolio(

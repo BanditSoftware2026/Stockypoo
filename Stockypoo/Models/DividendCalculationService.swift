@@ -4,6 +4,7 @@ import CoreData
 enum DividendCalculationError: Error, LocalizedError, Equatable {
     case missingDividendDetails
     case invalidTradeQuantity
+    case invalidTradeHistory
     case invalidTaxRate
     case combinedTaxRatesExceedOne
 
@@ -13,6 +14,8 @@ enum DividendCalculationError: Error, LocalizedError, Equatable {
             return "The dividend event is missing required details."
         case .invalidTradeQuantity:
             return "A completed trade has an invalid quantity."
+        case .invalidTradeHistory:
+            return "The investment share history contains an invalid transaction or stock split."
         case .invalidTaxRate:
             return "Tax rates must be between zero and one."
         case .combinedTaxRatesExceedOne:
@@ -88,12 +91,19 @@ struct DividendCalculationService {
         guard withholdingTaxRate + resolvedDividendTaxRate <= 1 else {
             throw DividendCalculationError.combinedTaxRatesExceedOne
         }
-        let exchangeRateToGBP = try ExchangeRateLookupService().rate(
-            from: currencyCode,
-            to: "GBP",
-            on: conversionDate,
-            in: context
-        )
+        // London-listed shares are quoted in pence (GBX/GBp). Dividend
+        // amounts supplied in that currency convert directly at 100 pence/GBP.
+        let exchangeRateToGBP: Decimal
+        if MarketDataCurrencyCode.isPence(currencyCode) {
+            exchangeRateToGBP = Decimal(string: "0.01")!
+        } else {
+            exchangeRateToGBP = try ExchangeRateLookupService().rate(
+                from: currencyCode,
+                to: "GBP",
+                on: conversionDate,
+                in: context
+            )
+        }
 
         let sharesHeld: Decimal
         do {
@@ -103,6 +113,8 @@ struct DividendCalculationService {
                 before: exDate,
                 in: context
             )
+        } catch InvestmentShareHistoryError.invalidTradeType {
+            throw DividendCalculationError.invalidTradeHistory
         } catch {
             throw DividendCalculationError.invalidTradeQuantity
         }
@@ -114,13 +126,18 @@ struct DividendCalculationService {
 
         let dividendAllowanceGBP = storedRules?.dividendAllowanceGBP?.decimalValue ?? 500
         let priorDividendsRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
-        priorDividendsRequest.predicate = NSPredicate(
-            format: "paymentDate >= %@ AND paymentDate <= %@",
-            taxYearStart(for: conversionDate) as NSDate,
-            conversionDate as NSDate
-        )
+        // The dividend allowance is taxpayer-level and shared across
+        // portfolios. Filter in memory so pending, unsaved records in the
+        // current context are included consistently by Core Data.
+        priorDividendsRequest.includesPendingChanges = true
+        let taxYearStartDate = taxYearStart(for: conversionDate)
         let priorGrossDividendsGBP = try context.fetch(priorDividendsRequest).reduce(Decimal.zero) {
-            $0 + (($1.grossAmountGBP ?? .zero).decimalValue)
+            guard let paymentDate = $1.paymentDate,
+                  paymentDate >= taxYearStartDate,
+                  paymentDate <= conversionDate else {
+                return $0
+            }
+            return $0 + (($1.grossAmountGBP ?? .zero).decimalValue)
         }
         let remainingAllowanceGBP = max(.zero, dividendAllowanceGBP - priorGrossDividendsGBP)
         let taxableDividendGBP = max(.zero, grossAmountGBP - remainingAllowanceGBP)

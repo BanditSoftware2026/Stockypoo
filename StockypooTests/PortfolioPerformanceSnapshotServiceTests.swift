@@ -5,6 +5,42 @@ import CoreData
 
 final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
 
+    func testLocalDatePickerDayConvertsToUTCDateOnlyWithoutShiftingDay() throws {
+        let selectedDate = Calendar.current.date(from: DateComponents(
+            year: 2026,
+            month: 6,
+            day: 15,
+            hour: 0
+        ))!
+        let storedDate = UTCDateBoundary.localCalendarDayAsUTC(for: selectedDate)
+        var utcCalendar = Calendar(identifier: .gregorian)
+        utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        let components = utcCalendar.dateComponents(
+            [.year, .month, .day, .hour],
+            from: storedDate
+        )
+
+        XCTAssertEqual(components.year, 2026)
+        XCTAssertEqual(components.month, 6)
+        XCTAssertEqual(components.day, 15)
+        XCTAssertEqual(components.hour, 0)
+    }
+
+    func testPortfolioCreationNormalisesStartDateToUTCMidnight() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let suppliedDate = utcDate(2026, 12, 10, hour: 17)
+
+        let portfolio = Portfolio(
+            context: context,
+            name: "UTC date test",
+            startDate: suppliedDate
+        )
+
+        XCTAssertEqual(portfolio.startDate, utcDate(2026, 12, 10))
+    }
+
     func testRecordsCompletePortfolioSnapshot() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
@@ -61,6 +97,7 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
 
         XCTAssertEqual(try context.count(for: request), 1)
         XCTAssertEqual(second.id, firstID)
+        XCTAssertEqual(second.createdAt, first.createdAt)
         XCTAssertEqual(second.cashBalanceGBP?.decimalValue, 900)
         XCTAssertEqual(second.totalPortfolioValueGBP?.decimalValue, 920)
     }
@@ -86,6 +123,82 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
         XCTAssertNil(snapshot.totalReturnPercentage)
         XCTAssertEqual(snapshot.missingExchangeRateCount, 1)
         XCTAssertEqual(snapshot.cashBalanceGBP?.decimalValue, 500)
+    }
+
+    func testGenuineRebuildDetachesSnapshotFromDebugDeletionList() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context, symbol: "GBP", currency: "GBP")
+        makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 2, costBasis: 10)
+        let date = utcDate(2026, 12, 10)
+        makePrice(in: context, stock: stock, date: date, close: 12)
+
+        let snapshot = PortfolioPerformanceSnapshot(context: context)
+        let generatedID = UUID()
+        snapshot.id = generatedID
+        snapshot.portfolio = portfolio
+        snapshot.snapshotDate = date
+        snapshot.createdAt = date
+        snapshot.totalPortfolioValueGBP = 1
+        snapshot.isValuationComplete = true
+
+        let key = "Stockypoo.Debug.GeneratedPerformanceSnapshotIDs"
+        UserDefaults.standard.set([generatedID.uuidString], forKey: key)
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+
+        let rebuilt = try PortfolioPerformanceSnapshotService().recordSnapshot(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10, hour: 18),
+            in: context
+        )
+
+        XCTAssertNotEqual(rebuilt.id, generatedID)
+        XCTAssertFalse(
+            (UserDefaults.standard.stringArray(forKey: key) ?? [])
+                .contains(generatedID.uuidString)
+        )
+    }
+
+    func testIncompleteRefreshDoesNotReplacePreviouslyCompleteSnapshot() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        portfolio.cashBalanceGBP = 500
+        let stock = makeStock(in: context, symbol: "USD", currency: "USD")
+        makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 1, costBasis: 10)
+        let snapshotDate = utcDate(2026, 12, 10)
+        makePrice(in: context, stock: stock, date: snapshotDate, close: 20)
+        makeRate(
+            in: context,
+            date: snapshotDate,
+            base: "USD",
+            quote: "GBP",
+            value: "0.8"
+        )
+
+        let service = PortfolioPerformanceSnapshotService()
+        let original = try service.recordSnapshot(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10, hour: 9),
+            in: context
+        )
+        let originalTotal = try XCTUnwrap(original.totalPortfolioValueGBP?.decimalValue)
+        let originalCreatedAt = try XCTUnwrap(original.createdAt)
+
+        let rateRequest = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
+        let rates = try context.fetch(rateRequest)
+        rates.forEach(context.delete)
+
+        let refreshed = try service.recordSnapshot(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10, hour: 17),
+            in: context
+        )
+
+        XCTAssertTrue(refreshed.isValuationComplete)
+        XCTAssertEqual(refreshed.totalPortfolioValueGBP?.decimalValue, originalTotal)
+        XCTAssertEqual(refreshed.createdAt, originalCreatedAt)
     }
 
     func testRecordsSnapshotsForEveryPortfolio() throws {
@@ -124,6 +237,308 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
         XCTAssertNil(snapshot.totalReturnPercentage)
     }
 
+    func testBackdatedPurchaseRebuildsLaterDailyCashAndValuationSnapshots() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let start = utcDate(2026, 12, 10)
+        let portfolio = makePortfolio(in: context)
+        portfolio.startDate = start
+        let stock = makeStock(in: context, symbol: "ABC", currency: "GBP")
+
+        _ = TradeTransaction(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            tradeType: .buy,
+            quantity: 10,
+            pricePerShare: 10,
+            tradeCurrencyCode: "GBP",
+            exchangeRateToGBP: 1,
+            banditFeeGBP: 0,
+            executedAt: utcDate(2026, 12, 10, hour: 10)
+        )
+        portfolio.cashBalanceGBP = 900
+        makeHolding(
+            in: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: 10,
+            costBasis: 100
+        )
+        let ledgerHoldingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        ledgerHoldingRequest.predicate = NSPredicate(format: "portfolio == %@ AND stock == %@", portfolio, stock)
+        let ledgerHolding = try XCTUnwrap(context.fetch(ledgerHoldingRequest).first)
+        ledgerHolding.openingBalanceQuantityDecimal = .zero
+        ledgerHolding.openingBalanceCostBasisGBPDecimal = .zero
+        makePrice(in: context, stock: stock, date: start, close: 10)
+        makePrice(in: context, stock: stock, date: utcDate(2026, 12, 11), close: 10)
+        makePrice(in: context, stock: stock, date: utcDate(2026, 12, 12), close: 10)
+
+        let snapshotService = PortfolioPerformanceSnapshotService()
+        let beforePurchase = try snapshotService.recordSnapshot(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10, hour: 23),
+            in: context
+        )
+        let afterPurchase = try snapshotService.recordSnapshot(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 12, hour: 23),
+            in: context
+        )
+
+        _ = try InvestmentPurchaseService(banditFeeRate: 0).purchase(
+            stock: stock,
+            for: portfolio,
+            quantity: 2,
+            pricePerShare: 10,
+            exchangeRateToGBP: 1,
+            marketPriceAsOf: utcDate(2026, 12, 11),
+            executedAt: utcDate(2026, 12, 11, hour: 10),
+            in: context
+        )
+
+        XCTAssertEqual(beforePurchase.cashBalanceGBP?.decimalValue, 900)
+        XCTAssertEqual(beforePurchase.holdingsMarketValueGBP?.decimalValue, 100)
+        XCTAssertEqual(afterPurchase.cashBalanceGBP?.decimalValue, 880)
+        XCTAssertEqual(afterPurchase.holdingsMarketValueGBP?.decimalValue, 120)
+        XCTAssertEqual(afterPurchase.totalPortfolioValueGBP?.decimalValue, 1_000)
+        XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, 880)
+    }
+
+    func testBackfillsMissingDailySnapshotsFromRealPriceAndCashHistory() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let start = utcDate(2026, 12, 10)
+        let end = utcDate(2026, 12, 12)
+        let portfolio = makePortfolio(in: context)
+        portfolio.startDate = start
+        let stock = makeStock(in: context, symbol: "ABC", currency: "GBP")
+
+        _ = TradeTransaction(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            tradeType: .buy,
+            quantity: 10,
+            pricePerShare: 10,
+            tradeCurrencyCode: "GBP",
+            exchangeRateToGBP: 1,
+            banditFeeGBP: 0,
+            executedAt: utcDate(2026, 12, 10, hour: 10)
+        )
+        portfolio.cashBalanceGBP = 900
+        makeHolding(
+            in: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: 10,
+            costBasis: 100
+        )
+        let ledgerHoldingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        ledgerHoldingRequest.predicate = NSPredicate(format: "portfolio == %@ AND stock == %@", portfolio, stock)
+        let ledgerHolding = try XCTUnwrap(context.fetch(ledgerHoldingRequest).first)
+        ledgerHolding.openingBalanceQuantityDecimal = .zero
+        ledgerHolding.openingBalanceCostBasisGBPDecimal = .zero
+        makePrice(in: context, stock: stock, date: start, close: 10)
+        makePrice(in: context, stock: stock, date: utcDate(2026, 12, 11), close: 11)
+        makePrice(in: context, stock: stock, date: end, close: 12)
+
+        let service = PortfolioPerformanceSnapshotService()
+        let createdCount = try service.backfillMissingSnapshots(
+            for: portfolio,
+            asOf: end,
+            using: PortfolioCashHistoryService(),
+            in: context
+        )
+
+        let request = NSFetchRequest<PortfolioPerformanceSnapshot>(
+            entityName: "PortfolioPerformanceSnapshot"
+        )
+        request.predicate = NSPredicate(format: "portfolio == %@", portfolio)
+        request.sortDescriptors = [
+            NSSortDescriptor(key: "snapshotDate", ascending: true)
+        ]
+        let snapshots = try context.fetch(request)
+
+        XCTAssertEqual(createdCount, 3)
+        XCTAssertEqual(snapshots.count, 3)
+        XCTAssertEqual(snapshots[0].totalPortfolioValueGBP?.decimalValue, 1_000)
+        XCTAssertEqual(snapshots[1].totalPortfolioValueGBP?.decimalValue, 1_010)
+        XCTAssertEqual(snapshots[2].totalPortfolioValueGBP?.decimalValue, 1_020)
+        XCTAssertTrue(snapshots.allSatisfy(\.isValuationComplete))
+
+        // A previously complete snapshot can still contain a stale or
+        // incorrect valuation. Backfill must repair it from the ledgers.
+        snapshots[1].cashBalanceGBP = 99_000
+        snapshots[1].totalPortfolioValueGBP = 99_999
+
+        let repairedCount = try service.backfillMissingSnapshots(
+            for: portfolio,
+            asOf: end,
+            using: PortfolioCashHistoryService(),
+            in: context
+        )
+        XCTAssertEqual(repairedCount, 1)
+        XCTAssertEqual(snapshots[1].cashBalanceGBP?.decimalValue, 900)
+        XCTAssertEqual(snapshots[1].totalPortfolioValueGBP?.decimalValue, 1_010)
+        XCTAssertEqual(try context.count(for: request), 3)
+
+        let repeatedCount = try service.backfillMissingSnapshots(
+            for: portfolio,
+            asOf: end,
+            using: PortfolioCashHistoryService(),
+            in: context
+        )
+        XCTAssertEqual(repeatedCount, 0)
+        XCTAssertEqual(try context.count(for: request), 3)
+    }
+
+    func testAdjustedReturnExcludesStartingCapitalAddedDuringPeriod() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+
+        let historicalPortfolio = makePortfolio(in: context)
+        historicalPortfolio.startDate = utcDate(2023, 2, 10)
+        historicalPortfolio.startingCapitalGBP = 100_000
+
+        let newPortfolio = makePortfolio(in: context)
+        // Existing portfolios may use createdAt as their inception date.
+        newPortfolio.startDate = nil
+        newPortfolio.createdAt = utcDate(2026, 12, 10)
+        newPortfolio.startingCapitalGBP = 100_000
+
+        let baseline = PortfolioPerformancePoint(
+            date: utcDate(2025, 12, 15),
+            valueGBP: Decimal(string: "113817.52")!
+        )
+        let current = PortfolioPerformancePoint(
+            date: utcDate(2026, 12, 15),
+            valueGBP: 234_307.77
+        )
+
+        let result = try XCTUnwrap(
+            PortfolioPerformanceAggregation().adjustedReturn(
+                from: baseline,
+                to: current,
+                for: [historicalPortfolio, newPortfolio]
+            )
+        )
+
+        XCTAssertEqual(result.amountGBP, Decimal(string: "20490.25")!)
+
+        let weightedContribution = Decimal(100_000) * Decimal(5) / Decimal(365)
+        let expectedPercentage = Decimal(string: "20490.25")!
+            / (Decimal(string: "113817.52")! + weightedContribution) * 100
+        XCTAssertEqual(
+            NSDecimalNumber(decimal: result.percentage).doubleValue,
+            NSDecimalNumber(decimal: expectedPercentage).doubleValue,
+            accuracy: 0.0001
+        )
+    }
+
+    func testPerformanceAggregationFiltersPortfolioAndCarriesForwardLatestSnapshot() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let firstDate = utcDate(2026, 12, 10)
+        let secondDate = utcDate(2026, 12, 11)
+        let thirdDate = utcDate(2026, 12, 12)
+
+        let firstPortfolio = makePortfolio(in: context)
+        firstPortfolio.name = "First"
+        firstPortfolio.startDate = firstDate
+
+        let secondPortfolio = makePortfolio(in: context)
+        secondPortfolio.name = "Second"
+        // This portfolio existed from the beginning, but its first stored
+        // snapshot was recorded late. It must not suddenly enter the total
+        // only when that first snapshot appears.
+        secondPortfolio.startDate = firstDate
+
+        let firstOpening = makeSnapshot(
+            in: context,
+            portfolio: firstPortfolio,
+            date: firstDate,
+            value: 1_000
+        )
+        let secondIncomplete = PortfolioPerformanceSnapshot(context: context)
+        secondIncomplete.id = UUID()
+        secondIncomplete.portfolio = secondPortfolio
+        secondIncomplete.snapshotDate = firstDate
+        secondIncomplete.createdAt = firstDate
+        secondIncomplete.isValuationComplete = false
+
+        let secondOpening = makeSnapshot(
+            in: context,
+            portfolio: secondPortfolio,
+            date: secondDate,
+            value: 500
+        )
+        let firstLatest = makeSnapshot(
+            in: context,
+            portfolio: firstPortfolio,
+            date: thirdDate,
+            value: 1_100
+        )
+
+        let archivedPortfolio = makePortfolio(in: context)
+        archivedPortfolio.name = "Archived"
+        archivedPortfolio.startDate = firstDate
+        archivedPortfolio.isArchived = true
+        let archivedSnapshot = makeSnapshot(
+            in: context,
+            portfolio: archivedPortfolio,
+            date: thirdDate,
+            value: 100_000
+        )
+
+        let snapshots = [firstOpening, secondIncomplete, secondOpening, firstLatest, archivedSnapshot]
+        let aggregation = PortfolioPerformanceAggregation()
+
+        let firstOnly = aggregation.points(
+            for: [firstPortfolio],
+            snapshots: snapshots
+        )
+        XCTAssertEqual(firstOnly.map(\.valueGBP), [1_000, 1_100])
+
+        let allPortfolios = aggregation.points(
+            for: [firstPortfolio, secondPortfolio],
+            snapshots: snapshots
+        )
+        XCTAssertEqual(allPortfolios.map(\.date), [firstDate, secondDate, thirdDate])
+        XCTAssertEqual(allPortfolios.map(\.valueGBP), [2_000, 1_500, 1_600])
+
+        // Even if a caller supplies archived portfolios, combined performance
+        // must include active portfolios only.
+        let activeOnly = aggregation.points(
+            for: [firstPortfolio, secondPortfolio, archivedPortfolio],
+            snapshots: snapshots
+        )
+        XCTAssertEqual(activeOnly.map(\.valueGBP), [2_000, 1_500, 1_600])
+
+        let secondOnly = aggregation.points(
+            for: [secondPortfolio],
+            snapshots: snapshots
+        )
+        XCTAssertEqual(secondOnly.map(\.date), [firstDate, secondDate])
+        XCTAssertEqual(secondOnly.map(\.valueGBP), [1_000, 500])
+    }
+
+    private func makeSnapshot(
+        in context: NSManagedObjectContext,
+        portfolio: Portfolio,
+        date: Date,
+        value: Decimal
+    ) -> PortfolioPerformanceSnapshot {
+        let snapshot = PortfolioPerformanceSnapshot(context: context)
+        snapshot.id = UUID()
+        snapshot.portfolio = portfolio
+        snapshot.snapshotDate = date
+        snapshot.createdAt = date
+        snapshot.totalPortfolioValueGBP = NSDecimalNumber(decimal: value)
+        snapshot.isValuationComplete = true
+        return snapshot
+    }
+
     private func makePortfolio(in context: NSManagedObjectContext) -> Portfolio {
         Portfolio(context: context, name: "Test", startingCapitalGBP: 1_000)
     }
@@ -155,6 +570,23 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
         )
         holding.totalCostBasisGBP = NSDecimalNumber(decimal: costBasis)
         holding.openingBalanceDate = utcDate(2026, 12, 10)
+    }
+
+    private func makeRate(
+        in context: NSManagedObjectContext,
+        date: Date,
+        base: String,
+        quote: String,
+        value: String
+    ) {
+        _ = ExchangeRate(
+            context: context,
+            rateDate: date,
+            baseCurrencyCode: base,
+            quoteCurrencyCode: quote,
+            rate: Decimal(string: value)!,
+            sourceIdentifier: "test-provider"
+        )
     }
 
     private func makePrice(

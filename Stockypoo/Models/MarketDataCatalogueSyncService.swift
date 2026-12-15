@@ -40,7 +40,7 @@ struct MarketDataCatalogueSyncSummary {
     var totalCount: Int { results.filter { !$0.isDeferred }.count + pendingCount }
     var succeededCount: Int { results.filter { $0.succeeded }.count }
     var failedCount: Int { results.filter { !$0.succeeded && !$0.isDeferred }.count }
-    var importedCount: Int {
+    var insertedOrUpdatedCount: Int {
         results.reduce(0) {
             $0 + (($1.syncSummary?.imported.insertedCount ?? 0)
                 + ($1.syncSummary?.imported.updatedCount ?? 0))

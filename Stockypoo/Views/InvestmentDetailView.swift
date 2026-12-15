@@ -49,19 +49,41 @@ private struct InvestmentHistoryService {
             UTCDateBoundary.endExclusive(for: date) as NSDate
         )
         priceRequest.sortDescriptors = [
-            NSSortDescriptor(key: "tradingDate", ascending: true)
+            NSSortDescriptor(key: "tradingDate", ascending: true),
+            NSSortDescriptor(key: "fetchedAt", ascending: false)
         ]
         let priceBars = try context.fetch(priceRequest)
 
-        guard let earliestPriceDate = priceBars.first?.tradingDate else {
+        // A provider refresh or source change can leave more than one bar for
+        // the same stock and UTC trading day. A chart must have one point per
+        // day; otherwise Swift Charts joins same-day values with vertical spikes.
+        var latestPriceBarByDay: [Date: DailyPriceBar] = [:]
+        for bar in priceBars {
+            guard let tradingDate = bar.tradingDate else { continue }
+            let day = UTCDateBoundary.startOfDay(for: tradingDate)
+            guard let existing = latestPriceBarByDay[day] else {
+                latestPriceBarByDay[day] = bar
+                continue
+            }
+
+            if (bar.fetchedAt ?? .distantPast) > (existing.fetchedAt ?? .distantPast) {
+                latestPriceBarByDay[day] = bar
+            }
+        }
+
+        guard let earliestPriceDate = latestPriceBarByDay.keys.min() else {
             return []
         }
 
-        let startDate = range.startDate(from: date, earliestDate: earliestPriceDate)
-        let barsInRange = priceBars.filter {
-            guard let tradingDate = $0.tradingDate else { return false }
-            return tradingDate >= startDate
-        }
+        let startDate = UTCDateBoundary.startOfDay(
+            for: range.startDate(from: date, earliestDate: earliestPriceDate)
+        )
+        let barsInRange = latestPriceBarByDay.keys
+            .filter { $0 >= startDate }
+            .sorted()
+            .compactMap { day in
+                latestPriceBarByDay[day].map { (day, $0) }
+            }
 
         let fxLookup = ExchangeRateLookupService()
         let gainLossService = RealisedGainLossService()
@@ -91,9 +113,8 @@ private struct InvestmentHistoryService {
 
         var points: [InvestmentHistoryPoint] = []
 
-        for bar in barsInRange {
+        for (tradingDate, bar) in barsInRange {
             guard
-                let tradingDate = bar.tradingDate,
                 let closePrice = bar.closePrice?.decimalValue,
                 closePrice > .zero
             else {
@@ -290,7 +311,7 @@ struct InvestmentDetailView: View {
                 HStack(spacing: 6) {
                     Image(systemName: unrealisedGainLossGBP >= .zero ? "arrow.up.right" : "arrow.down.right")
                     Text(unrealisedGainLossGBP, format: .currency(code: "GBP"))
-                    Text("((unrealisedGainLossPercentage.formatted(.number.precision(.fractionLength(2))))%)")
+                    Text(unrealisedGainLossPercentage.formatted(.number.precision(.fractionLength(2))) + "%")
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundColor(unrealisedGainLossGBP >= .zero ? .green : .red)
@@ -381,6 +402,7 @@ struct InvestmentDetailView: View {
                         AxisValueLabel()
                     }
                 }
+                .chartYScale(domain: .automatic(includesZero: false))
                 .accessibilityLabel("Investment market value and invested capital history")
 
                 HStack(spacing: 16) {
@@ -493,7 +515,7 @@ struct InvestmentDetailView: View {
             } else {
                 ForEach(dividendRecords, id: \.objectID) { record in
                     HStack {
-                        Text((record.paymentDate ?? Date()).formatted(date: .abbreviated, time: .omitted))
+                        Text(record.paymentDate?.formatted(date: .abbreviated, time: .omitted) ?? "—")
                             .font(.subheadline)
                         Spacer()
                         Text((record.netAmountGBP ?? .zero).decimalValue, format: .currency(code: "GBP"))

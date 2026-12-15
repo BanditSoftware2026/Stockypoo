@@ -1,5 +1,11 @@
 import Foundation
 import CoreData
+import OSLog
+
+private let tradeTransactionLogger = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "Stockypoo",
+    category: "TradeTransaction"
+)
 
 // Core Data generates the TradeTransaction NSManagedObject subclass.
 extension TradeTransaction {
@@ -43,7 +49,16 @@ extension TradeTransaction {
     }
 
     var tradeType: TradeType {
-        get { TradeType(rawValue: tradeTypeRawValue ?? "buy") ?? .buy }
+        get {
+            guard let rawValue = tradeTypeRawValue,
+                  let resolvedType = TradeType(rawValue: rawValue) else {
+                tradeTransactionLogger.error(
+                    "Invalid trade type raw value: \(self.tradeTypeRawValue ?? "nil", privacy: .public)"
+                )
+                return .buy
+            }
+            return resolvedType
+        }
         set { tradeTypeRawValue = newValue.rawValue }
     }
 
@@ -57,6 +72,7 @@ enum InvestmentShareHistoryError: Error, Equatable {
     case invalidTradeQuantity
     case invalidSplitRatio
     case negativeShareBalance
+    case invalidTradeType
 }
 
 /// Replays completed trades and stock splits without changing stored transactions.
@@ -70,26 +86,71 @@ struct InvestmentShareHistory {
         in context: NSManagedObjectContext
     ) throws -> Decimal {
 
+        let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        holdingRequest.fetchLimit = 1
+        holdingRequest.predicate = NSPredicate(
+            format: "portfolio == %@ AND stock == %@",
+            portfolio,
+            stock
+        )
+        let holding = try context.fetch(holdingRequest).first
+
         let tradeRequest = NSFetchRequest<TradeTransaction>(
             entityName: "TradeTransaction"
         )
         tradeRequest.predicate = NSPredicate(
-            format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@ AND executedAt < %@",
+            format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
             portfolio,
             stock,
-            TransactionStatus.completed.rawValue,
-            date as NSDate
+            TransactionStatus.completed.rawValue
         )
-        let trades = try context.fetch(tradeRequest)
+        let allTrades = try context.fetch(tradeRequest)
+
+        let openingDate = holding?.openingBalanceDate
+        let storedOpeningQuantity = holding?.openingBalanceQuantityDecimal
+        let legacyOpeningQuantity = allTrades.isEmpty
+            ? (holding?.quantity ?? .zero).decimalValue
+            : .zero
+        let openingQuantity = (
+            storedOpeningQuantity
+                ?? (legacyOpeningQuantity > .zero ? legacyOpeningQuantity : nil)
+                ?? .zero
+        )
+        let hasOpeningBalance = holding?.needsOpeningBalanceDateReview == false
+            && openingQuantity > .zero
+            && openingDate.map { $0 < date } == true
+        let trades = allTrades.filter { trade in
+            guard let executedAt = trade.executedAt,
+                  executedAt < date else {
+                return false
+            }
+            guard hasOpeningBalance, let openingDate else { return true }
+            return executedAt >= openingDate
+        }
+
+        if trades.isEmpty && !hasOpeningBalance {
+            return .zero
+        }
 
         let splitRequest = NSFetchRequest<StockSplitEvent>(
             entityName: "StockSplitEvent"
         )
-        splitRequest.predicate = NSPredicate(
-            format: "stock == %@ AND effectiveDate <= %@",
-            stock,
-            date as NSDate
-        )
+        var splitPredicates = [
+            NSPredicate(
+                format: "stock == %@ AND effectiveDate < %@",
+                stock,
+                UTCDateBoundary.endExclusive(for: date) as NSDate
+            )
+        ]
+        if hasOpeningBalance, let openingDate {
+            splitPredicates.append(
+                NSPredicate(
+                    format: "effectiveDate >= %@",
+                    UTCDateBoundary.endExclusive(for: openingDate) as NSDate
+                )
+            )
+        }
+        splitRequest.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: splitPredicates)
         let splits = try context.fetch(splitRequest)
 
         enum HistoryEvent {
@@ -133,7 +194,7 @@ struct InvestmentShareHistory {
             return lhs.stableID < rhs.stableID
         }
 
-        var quantity: Decimal = .zero
+        var quantity: Decimal = hasOpeningBalance ? openingQuantity : .zero
 
         for event in orderedEvents {
             switch event {
@@ -153,7 +214,12 @@ struct InvestmentShareHistory {
                     throw InvestmentShareHistoryError.invalidTradeQuantity
                 }
 
-                switch trade.tradeType {
+                guard let rawTradeType = trade.tradeTypeRawValue,
+                      let tradeType = TradeType(rawValue: rawTradeType) else {
+                    throw InvestmentShareHistoryError.invalidTradeType
+                }
+
+                switch tradeType {
                 case .buy:
                     quantity += tradeQuantity
                 case .sell:

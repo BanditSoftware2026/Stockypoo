@@ -91,11 +91,10 @@ struct StockCatalogueView: View {
             }
         }
         .sheet(isPresented: $showingAddStock) {
-            NavigationView {
+            NavigationStack {
                 AddStockView()
                     .environment(\.managedObjectContext, context)
             }
-            .navigationViewStyle(.stack)
         }
         .alert("Remove investment from catalogue?", isPresented: $showingRemoveConfirmation) {
             Button("Cancel", role: .cancel) {
@@ -440,7 +439,7 @@ private struct StockDetailView: View {
                                 ?? Date()
                         },
                         set: { newDate in
-                            holding.openingBalanceDate = newDate
+                            holding.openingBalanceDate = UTCDateBoundary.localCalendarDayAsUTC(for: newDate)
                             holding.needsOpeningBalanceDateReview = false
                             saveHoldingDate()
                         }
@@ -770,7 +769,7 @@ private enum AddInvestmentSearchError: LocalizedError {
 
 struct StockCatalogueView_Previews: PreviewProvider {
     static var previews: some View {
-        NavigationView { StockCatalogueView() }
+        NavigationStack { StockCatalogueView() }
             .environment(\.managedObjectContext,
                          PersistenceController.shared.container.viewContext)
     }

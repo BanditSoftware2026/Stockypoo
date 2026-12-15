@@ -1,8 +1,14 @@
 import CoreData
 import Foundation
+import OSLog
 
 /// Owns the Core Data stack used by Stockypoo.
 final class PersistenceController {
+
+    private static let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "Stockypoo",
+        category: "PersistenceController"
+    )
 
     static let shared = PersistenceController()
 
@@ -27,6 +33,8 @@ final class PersistenceController {
             guard let error = error else {
                 if description.type != NSInMemoryStoreType {
                     Self.backfillLegacyOpeningBalanceDates(in: self.container.viewContext, storeURL: description.url)
+                    Self.normaliseLegacyDateOnlyFields(in: self.container.viewContext, storeURL: description.url)
+                    Self.backfillLegacyOpeningBalanceQuantities(in: self.container.viewContext, storeURL: description.url)
                 }
                 Self.normaliseStoredExchangeRates(in: self.container.viewContext)
                 do {
@@ -86,7 +94,7 @@ final class PersistenceController {
                         continue
                     }
 
-                    guard (holding.quantity ?? .zero).decimalValue > .zero else {
+                    guard Decimal(string: (holding.quantity ?? NSDecimalNumber.zero).stringValue) ?? .zero > .zero else {
                         holding.needsOpeningBalanceDateReview = false
                         continue
                     }
@@ -104,7 +112,113 @@ final class PersistenceController {
                 // Set the marker only after the backfill has been saved successfully.
                 UserDefaults.standard.set(true, forKey: migrationKey)
             } catch {
-                print("Opening balance date migration failed", error)
+                Self.logger.error("Opening balance date migration failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    /// Converts date-picker values saved before UTC date-only storage into
+    /// stable UTC-midnight dates. This prevents BST/local-time offsets shifting
+    /// portfolio inception and manual opening dates by one calendar day.
+    private static func normaliseLegacyDateOnlyFields(
+        in context: NSManagedObjectContext,
+        storeURL: URL?
+    ) {
+        let storeIdentity = storeURL?.standardizedFileURL.path ?? "default"
+        let migrationKey = "Stockypoo.utcDateOnlyNormalisation.v2.\(storeIdentity)"
+        guard !UserDefaults.standard.bool(forKey: migrationKey) else { return }
+
+        context.perform {
+            do {
+                let portfolioRequest = NSFetchRequest<Portfolio>(entityName: "Portfolio")
+                for portfolio in try context.fetch(portfolioRequest) {
+                    if let startDate = portfolio.startDate {
+                        portfolio.startDate = UTCDateBoundary.localCalendarDayAsUTC(for: startDate)
+                    }
+                }
+
+                let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+                for holding in try context.fetch(holdingRequest) {
+                    if let openingDate = holding.openingBalanceDate {
+                        holding.openingBalanceDate =
+                            UTCDateBoundary.localCalendarDayAsUTC(for: openingDate)
+                    }
+                }
+
+                // Historical purchase dates were previously stored as local
+                // date-picker midnights. Convert them once so ex-date comparisons
+                // and historical replay use the same UTC calendar-day boundary.
+                let tradeRequest = NSFetchRequest<TradeTransaction>(
+                    entityName: "TradeTransaction"
+                )
+                for trade in try context.fetch(tradeRequest) {
+                    if let executedAt = trade.executedAt {
+                        trade.executedAt =
+                            UTCDateBoundary.localCalendarDayAsUTC(for: executedAt)
+                    }
+                    if let marketPriceAsOf = trade.marketPriceAsOf {
+                        trade.marketPriceAsOf =
+                            UTCDateBoundary.localCalendarDayAsUTC(for: marketPriceAsOf)
+                    }
+                }
+
+                if context.hasChanges {
+                    try context.save()
+                }
+                UserDefaults.standard.set(true, forKey: migrationKey)
+            } catch {
+                Self.logger.error("UTC date-only migration failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    /// Copies legacy manual holdings into immutable opening-balance fields.
+    /// Holdings with completed trades are left untouched because their original
+    /// opening quantity can no longer be inferred reliably from mutable totals.
+    private static func backfillLegacyOpeningBalanceQuantities(
+        in context: NSManagedObjectContext,
+        storeURL: URL?
+    ) {
+        let storeIdentity = storeURL?.standardizedFileURL.path ?? "default"
+        let migrationKey = "Stockypoo.openingBalanceQuantityBackfill.v1.\(storeIdentity)"
+        guard !UserDefaults.standard.bool(forKey: migrationKey) else { return }
+
+        context.perform {
+            let request = NSFetchRequest<Holding>(entityName: "Holding")
+            request.predicate = NSPredicate(format: "openingBalanceQuantity == nil")
+
+            do {
+                let holdings = try context.fetch(request)
+                for holding in holdings {
+                    guard let portfolio = holding.portfolio,
+                          let stock = holding.stock else {
+                        continue
+                    }
+
+                    let tradeRequest = NSFetchRequest<TradeTransaction>(
+                        entityName: "TradeTransaction"
+                    )
+                    tradeRequest.predicate = NSPredicate(
+                        format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
+                        portfolio,
+                        stock,
+                        TransactionStatus.completed.rawValue
+                    )
+                    guard try context.count(for: tradeRequest) == 0 else {
+                        continue
+                    }
+
+                    holding.openingBalanceQuantityDecimal = (holding.quantity ?? .zero).decimalValue
+                    holding.openingBalanceCostBasisGBPDecimal =
+                        (holding.totalCostBasisGBP ?? NSDecimalNumber.zero).decimalValue
+                }
+
+                if context.hasChanges {
+                    try context.save()
+                }
+                UserDefaults.standard.set(true, forKey: migrationKey)
+            } catch {
+                Self.logger.error("Opening balance quantity migration failed: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
@@ -136,7 +250,7 @@ final class PersistenceController {
                 }
             } catch {
                 // Lookup also tolerates legacy values if cleanup fails.
-                print("ExchangeRate migration failed", error)
+                Self.logger.error("ExchangeRate migration failed: \(error.localizedDescription, privacy: .public)")
             }
         }
     }

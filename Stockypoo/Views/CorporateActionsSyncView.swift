@@ -67,7 +67,7 @@ struct CorporateActionsSyncView: View {
             } header: {
                 Text("Dividend history")
             } footer: {
-                Text("Uses your saved Alpha Vantage account and the existing dividend-event cache.")
+                Text("Refreshes stock splits first, then imports dividend events and automatically credits eligible historical payments to portfolios.")
             }
 
             Section {
@@ -182,18 +182,39 @@ struct CorporateActionsSyncView: View {
             do {
                 let alphaVantage = try provider()
                 let (start, end) = dateRange()
+
+                // Entitlements depend on the split-adjusted share count on the
+                // ex-dividend date, so refresh split history before backfilling.
+                let splitSummary = try await MarketDataStockSplitCatalogueSyncService()
+                    .synchroniseActiveStocks(
+                        from: start,
+                        through: end,
+                        using: alphaVantage,
+                        in: syncContext
+                    )
+                splitResult = "Prepared split history: \(splitSummary.succeededCount) successful, \(splitSummary.failedCount) failed."
+                try await syncContext.perform {
+                    if syncContext.hasChanges { try syncContext.save() }
+                }
+
                 let summary = try await MarketDataDividendCatalogueSyncService().synchroniseActiveStocks(
                     from: start,
                     through: end,
                     using: alphaVantage,
-                    in: syncContext
+                    in: syncContext,
+                    processPayments: splitSummary.failedCount == 0
+                        && splitSummary.pendingCount == 0
                 ) { completed, total, symbol in
                     DispatchQueue.main.async {
                         dividendProgress = "\(completed)/\(total)"
                         currentDividendStock = symbol
                     }
                 }
-                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.pendingCount) queued for a later run, \(summary.importedCount) events imported or refreshed; \(summary.deletedCount) removed."
+                let paymentStatus = summary.paymentsDeferred
+                    ? "payments deferred until split history completes"
+                    : "\(summary.paymentsProcessedCount) historical payments credited, \(summary.paymentsFailedCount) individual payment failures"
+                let paymentError = summary.paymentProcessingError.map { "; payment processing issue: \($0)" } ?? ""
+                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.insertedOrUpdatedCount) dividend events inserted or refreshed, \(paymentStatus)\(paymentError); \(summary.deletedCount) events removed."
                 dividendProgress = "Finished"
                 if summary.failedCount > 0 {
                     dividendFailureDetails = summary.results.compactMap {

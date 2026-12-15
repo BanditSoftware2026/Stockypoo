@@ -361,28 +361,25 @@ struct PortfolioDetailView: View {
             isPresented: $showingBuyInvestment,
             onDismiss: refreshMarketValuation
         ) {
-            NavigationView {
+            NavigationStack {
                 BuyInvestmentView(portfolio: portfolio)
                     .environment(\.managedObjectContext, context)
             }
-            .navigationViewStyle(.stack)
         }
         .sheet(
             isPresented: $showingSellInvestment,
             onDismiss: refreshMarketValuation
         ) {
-            NavigationView {
+            NavigationStack {
                 SellInvestmentView(portfolio: portfolio)
                     .environment(\.managedObjectContext, context)
             }
-            .navigationViewStyle(.stack)
         }
         .sheet(isPresented: $showingEditPortfolio) {
-            NavigationView {
+            NavigationStack {
                 PortfolioEditView(portfolio: portfolio, canEditStartDate: transactions.isEmpty)
                     .environment(\.managedObjectContext, context)
             }
-            .navigationViewStyle(.stack)
         }
         .confirmationDialog(
             "Archive this portfolio?",
@@ -753,17 +750,25 @@ struct PortfolioDetailView: View {
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4]))
 
                     ForEach(completePerformanceSnapshots, id: \.objectID) { snapshot in
-                        if let value = snapshot.totalPortfolioValueGBP {
+                        if let value = snapshot.totalPortfolioValueGBP,
+                           let date = snapshot.snapshotDate ?? snapshot.createdAt {
                             LineMark(
-                                x: .value("Date", snapshot.snapshotDate ?? snapshot.createdAt ?? Date()),
+                                x: .value("Date", date),
                                 y: .value("Portfolio value", value.doubleValue)
                             )
                             .interpolationMethod(.linear)
+                        }
+                    }
 
-                            PointMark(
-                                x: .value("Date", snapshot.snapshotDate ?? snapshot.createdAt ?? Date()),
-                                y: .value("Portfolio value", value.doubleValue)
-                            )
+                    if completePerformanceSnapshots.count <= 60 {
+                        ForEach(completePerformanceSnapshots, id: \.objectID) { snapshot in
+                            if let value = snapshot.totalPortfolioValueGBP,
+                               let date = snapshot.snapshotDate ?? snapshot.createdAt {
+                                PointMark(
+                                    x: .value("Date", date),
+                                    y: .value("Portfolio value", value.doubleValue)
+                                )
+                            }
                         }
                     }
                 }
@@ -1326,7 +1331,7 @@ private struct DividendPaymentDetailRow: View {
                     .font(.subheadline)
                     .fontWeight(.semibold)
 
-                Text((record.paymentDate ?? Date()).formatted(date: .abbreviated, time: .omitted))
+                Text(record.paymentDate?.formatted(date: .abbreviated, time: .omitted) ?? "—")
                     .font(.caption)
                     .foregroundColor(.secondary)
 
@@ -1516,7 +1521,7 @@ private struct PortfolioEditView: View {
         portfolio.name = trimmedName
         portfolio.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         if canEditStartDate {
-            portfolio.startDate = startDate
+            portfolio.startDate = UTCDateBoundary.localCalendarDayAsUTC(for: startDate)
         }
         do {
             try context.save()

@@ -1,5 +1,11 @@
 import Foundation
 import CoreData
+import OSLog
+
+private let dividendCatalogueLogger = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "Stockypoo",
+    category: "DividendCatalogueSync"
+)
 
 struct MarketDataDividendCatalogueSyncItemResult {
     let stockID: UUID
@@ -15,11 +21,15 @@ struct MarketDataDividendCatalogueSyncItemResult {
 struct MarketDataDividendCatalogueSyncSummary {
     let results: [MarketDataDividendCatalogueSyncItemResult]
     let pendingCount: Int
+    let paymentsProcessedCount: Int
+    let paymentsFailedCount: Int
+    let paymentsDeferred: Bool
+    let paymentProcessingError: String?
 
     var totalCount: Int { results.filter { !$0.isDeferred }.count + pendingCount }
     var succeededCount: Int { results.filter { $0.succeeded }.count }
     var failedCount: Int { results.filter { !$0.succeeded && !$0.isDeferred }.count }
-    var importedCount: Int {
+    var insertedOrUpdatedCount: Int {
         results.reduce(0) {
             $0 + (($1.syncSummary?.imported.insertedCount ?? 0)
                 + ($1.syncSummary?.imported.updatedCount ?? 0))
@@ -52,6 +62,7 @@ struct MarketDataDividendCatalogueSyncService {
         using provider: MarketDataProvider,
         in context: NSManagedObjectContext,
         fetchedAt: Date = Date(),
+        processPayments: Bool = true,
         progress: ((Int, Int, String) -> Void)? = nil
     ) async throws -> MarketDataDividendCatalogueSyncSummary {
         let run = try await runner.synchronise(
@@ -72,6 +83,45 @@ struct MarketDataDividendCatalogueSyncService {
             )
         }
 
+        // Once every stock's event history is imported, backfill all matured
+        // portfolio dividends in payment-date order. This is deliberately
+        // outside the per-stock runner so the dividend allowance is applied
+        // chronologically across the complete catalogue.
+        let paymentSummary: DividendAutoProcessingSummary
+        var paymentProcessingError: String?
+        if processPayments {
+            do {
+                paymentSummary = try await DividendAutoProcessingService()
+                    .processMaturedDividends(in: context, asOf: fetchedAt)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // The catalogue import has already succeeded. Preserve its
+                // per-stock results. A batch failure cannot tell us how many
+                // individual payments failed, so report it separately.
+                dividendCatalogueLogger.error(
+                    "Dividend payment backfill failed: \(error.localizedDescription, privacy: .public)"
+                )
+                paymentProcessingError = error.localizedDescription
+                paymentSummary = DividendAutoProcessingSummary(
+                    processedCount: 0,
+                    alreadyProcessedCount: 0,
+                    noEntitlementCount: 0,
+                    failedCount: 0
+                )
+            }
+        } else {
+            paymentSummary = DividendAutoProcessingSummary(
+                processedCount: 0,
+                alreadyProcessedCount: 0,
+                noEntitlementCount: 0,
+                failedCount: 0
+            )
+        }
+        dividendCatalogueLogger.info(
+            "Dividend backfill processed \(paymentSummary.processedCount), already processed \(paymentSummary.alreadyProcessedCount), without entitlement \(paymentSummary.noEntitlementCount), failed \(paymentSummary.failedCount)"
+        )
+
         return MarketDataDividendCatalogueSyncSummary(
             results: run.results.map {
                 MarketDataDividendCatalogueSyncItemResult(
@@ -83,7 +133,11 @@ struct MarketDataDividendCatalogueSyncService {
                     isDeferred: $0.isDeferred
                 )
             },
-            pendingCount: run.pendingCount
+            pendingCount: run.pendingCount,
+            paymentsProcessedCount: paymentSummary.processedCount,
+            paymentsFailedCount: paymentSummary.failedCount,
+            paymentsDeferred: !processPayments,
+            paymentProcessingError: paymentProcessingError
         )
     }
 }

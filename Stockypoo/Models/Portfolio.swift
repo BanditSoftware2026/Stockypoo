@@ -17,7 +17,7 @@ extension Portfolio {
         self.name = name
         self.notes = notes
         createdAt = Date()
-        self.startDate = startDate
+        self.startDate = UTCDateBoundary.localCalendarDayAsUTC(for: startDate)
         self.startingCapitalGBP = NSDecimalNumber(decimal: startingCapitalGBP)
         cashBalanceGBP = NSDecimalNumber(decimal: startingCapitalGBP)
         taxReserveGBP = NSDecimalNumber.zero

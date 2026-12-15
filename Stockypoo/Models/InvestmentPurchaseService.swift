@@ -8,6 +8,7 @@ enum InvestmentPurchaseError: Error, LocalizedError {
     case invalidExchangeRate
     case insufficientCash(required: Decimal, available: Decimal)
     case missingIdentity
+    case beforePortfolioStartDate
 
     var errorDescription: String? {
         switch self {
@@ -23,6 +24,8 @@ enum InvestmentPurchaseError: Error, LocalizedError {
             return "This purchase requires £\(required.formatted()) but the portfolio has only £\(available.formatted()) available."
         case .missingIdentity:
             return "The portfolio or investment is missing required information."
+        case .beforePortfolioStartDate:
+            return "A purchase cannot be dated before the portfolio started."
         }
     }
 }
@@ -50,6 +53,7 @@ struct InvestmentPurchaseService {
         pricePerShare: Decimal,
         exchangeRateToGBP: Decimal,
         marketPriceAsOf: Date,
+        executedAt: Date = Date(),
         in context: NSManagedObjectContext
     ) throws -> InvestmentPurchaseResult {
 
@@ -65,10 +69,16 @@ struct InvestmentPurchaseService {
         guard exchangeRateToGBP > .zero else {
             throw InvestmentPurchaseError.invalidExchangeRate
         }
-        guard let stockID = stock.id,
-              let portfolioID = portfolio.id else {
+        if let startDate = portfolio.startDate,
+           UTCDateBoundary.localCalendarDayAsUTC(for: executedAt) < UTCDateBoundary.startOfDay(for: startDate) {
+            throw InvestmentPurchaseError.beforePortfolioStartDate
+        }
+        guard stock.id != nil, portfolio.id != nil else {
             throw InvestmentPurchaseError.missingIdentity
         }
+
+        let transactionDate = UTCDateBoundary.localCalendarDayAsUTC(for: executedAt)
+        let marketPriceDate = UTCDateBoundary.localCalendarDayAsUTC(for: marketPriceAsOf)
 
         let feeRate: Decimal
         if let banditFeeRate {
@@ -79,7 +89,12 @@ struct InvestmentPurchaseService {
         let grossValueGBP = quantity * pricePerShare * exchangeRateToGBP
         let feeGBP = grossValueGBP * feeRate
         let totalCostGBP = grossValueGBP + feeGBP
-        let availableCash = portfolio.availableCashGBP
+        let cashHistory = PortfolioCashHistoryService()
+        let availableCash = try cashHistory.availableCash(
+            for: portfolio,
+            asOf: transactionDate,
+            in: context
+        )
 
         guard totalCostGBP <= availableCash else {
             throw InvestmentPurchaseError.insufficientCash(
@@ -95,13 +110,12 @@ struct InvestmentPurchaseService {
             portfolio,
             stock
         )
-
         let holding = try context.fetch(holdingRequest).first
             ?? Holding(
                 context: context,
                 portfolio: portfolio,
                 stock: stock,
-                openingBalanceAsOf: marketPriceAsOf
+                openingBalanceAsOf: transactionDate
             )
 
         let tradeCountRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
@@ -113,23 +127,17 @@ struct InvestmentPurchaseService {
         )
         let hasTradeHistory = try context.count(for: tradeCountRequest) > 0
 
-        let existingHistory = try RealisedGainLossService().calculate(
-            for: portfolio,
-            stock: stock,
-            in: context
-        )
+        // Preserve manually-entered opening positions when the first ledger
+        // transaction is created. Once a ledger exists, its replay is authoritative.
+        let openingQuantity = (holding.quantity ?? .zero).decimalValue
+        let openingCostBasis = (holding.totalCostBasisGBP ?? .zero).decimalValue
 
-        // A manually/opening holding may have no trade ledger yet. Preserve that
-        // stored balance instead of replacing it with zero on the first purchase.
-        let oldQuantity = hasTradeHistory
-            ? existingHistory.endingQuantity
-            : (holding.quantity ?? .zero).decimalValue
-        let oldCostBasis = hasTradeHistory
-            ? existingHistory.endingCostBasisGBP
-            : (holding.totalCostBasisGBP ?? .zero).decimalValue
-
-        let newQuantity = oldQuantity + quantity
-        let newCostBasis = oldCostBasis + totalCostGBP
+        // Capture an existing manual position before the first ledger trade.
+        // Later projections can then replay it without relying on mutable totals.
+        if !hasTradeHistory {
+            holding.openingBalanceQuantityDecimal = openingQuantity
+            holding.openingBalanceCostBasisGBPDecimal = openingCostBasis
+        }
 
         let transaction = TradeTransaction(
             context: context,
@@ -141,39 +149,79 @@ struct InvestmentPurchaseService {
             tradeCurrencyCode: stock.currencyCode ?? "GBP",
             exchangeRateToGBP: exchangeRateToGBP,
             banditFeeGBP: feeGBP,
-            marketPriceAsOf: marketPriceAsOf
-        )
-
-        _ = BanditBankEntry(
-            context: context,
-            transactionID: transaction.id ?? UUID(),
-            portfolio: portfolio,
-            transactionValueGBP: grossValueGBP,
-            feeRate: feeRate,
-            feeAmountGBP: feeGBP,
-            transaction: transaction
-        )
-
-        holding.quantity = NSDecimalNumber(decimal: newQuantity)
-        holding.totalCostBasisGBP = NSDecimalNumber(decimal: newCostBasis)
-        holding.averageCostPerShareGBP = NSDecimalNumber(
-            decimal: newCostBasis / newQuantity
-        )
-        holding.updatedAt = Date()
-
-        portfolio.cashBalanceGBP = NSDecimalNumber(
-            decimal: (portfolio.cashBalanceGBP ?? .zero).decimalValue - totalCostGBP
+            executedAt: transactionDate,
+            marketPriceAsOf: marketPriceDate
         )
 
         do {
+            // Replaying after inserting the dated transaction correctly applies
+            // it before or after existing sales and stock splits as appropriate.
+            let updatedHistory = try RealisedGainLossService().calculate(
+                for: portfolio,
+                stock: stock,
+                in: context
+            )
+
+            // A backdated buy can change the pooled cost basis of later sales.
+            // Rebuild CGT records for every affected UK tax year.
+            var processedTaxYears = Set<String>()
+            for sale in updatedHistory.sales where sale.executedAt >= transactionDate {
+                let taxYear = Self.ukTaxYear(for: sale.executedAt)
+                guard processedTaxYears.insert(taxYear).inserted else { continue }
+                _ = try RealisedGainLossProcessingService().process(
+                    updatedHistory,
+                    for: portfolio,
+                    stock: stock,
+                    taxYearDate: sale.executedAt,
+                    in: context
+                )
+            }
+
+            let newQuantity = hasTradeHistory
+                ? updatedHistory.endingQuantity
+                : openingQuantity + quantity
+            let newCostBasis = hasTradeHistory
+                ? updatedHistory.endingCostBasisGBP
+                : openingCostBasis + totalCostGBP
+
+            _ = BanditBankEntry(
+                context: context,
+                transactionID: transaction.id ?? UUID(),
+                portfolio: portfolio,
+                transactionValueGBP: grossValueGBP,
+                feeRate: feeRate,
+                feeAmountGBP: feeGBP,
+                transaction: transaction
+            )
+
+            holding.quantity = NSDecimalNumber(decimal: newQuantity)
+            holding.totalCostBasisGBP = NSDecimalNumber(decimal: newCostBasis)
+            holding.averageCostPerShareGBP = NSDecimalNumber(
+                decimal: newQuantity > .zero ? newCostBasis / newQuantity : .zero
+            )
+            holding.updatedAt = Date()
+
+            // Rebuild current cash from the dated ledgers, then refresh any
+            // existing daily snapshots affected by this historical transaction.
+            let currentCash = try cashHistory.cashBalance(
+                for: portfolio,
+                asOf: Date(),
+                in: context
+            )
+            portfolio.cashBalanceGBP = NSDecimalNumber(decimal: currentCash)
+
+            try PortfolioPerformanceSnapshotService().rebuildSnapshots(
+                for: portfolio,
+                from: transactionDate,
+                using: cashHistory,
+                in: context
+            )
+
             try context.save()
         } catch {
             context.rollback()
             throw error
         }
-
-        _ = stockID
-        _ = portfolioID
 
         return InvestmentPurchaseResult(
             transaction: transaction,
@@ -181,6 +229,17 @@ struct InvestmentPurchaseService {
             banditFeeGBP: feeGBP,
             totalCostGBP: totalCostGBP
         )
+    }
+
+    private static func ukTaxYear(for date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/London")!
+        let year = calendar.component(.year, from: date)
+        let taxYearStart = calendar.date(
+            from: DateComponents(year: year, month: 4, day: 6)
+        )!
+        let startYear = date >= taxYearStart ? year : year - 1
+        return String(format: "%d/%02d", startYear, (startYear + 1) % 100)
     }
 }
 
@@ -386,3 +445,101 @@ struct InvestmentSaleService {
     }
 }
 
+
+
+/// Reconstructs portfolio cash from its original capital and dated cash events.
+/// Trade and dividend records remain the source of truth; cashBalanceGBP is
+/// maintained as the current projection for fast UI access.
+struct PortfolioCashHistoryService {
+
+    func cashBalance(
+        for portfolio: Portfolio,
+        asOf date: Date,
+        in context: NSManagedObjectContext
+    ) throws -> Decimal {
+        let startingCapital = (portfolio.startingCapitalGBP ?? .zero).decimalValue
+        var cash = startingCapital
+
+        let tradeRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        var tradePredicates = [
+            NSPredicate(
+                format: "portfolio == %@ AND statusRawValue == %@ AND executedAt <= %@",
+                portfolio,
+                TransactionStatus.completed.rawValue,
+                date as NSDate
+            )
+        ]
+        if let startDate = portfolio.startDate {
+            tradePredicates.append(
+                NSPredicate(format: "executedAt >= %@", startDate as NSDate)
+            )
+        }
+        tradeRequest.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: tradePredicates)
+
+        for trade in try context.fetch(tradeRequest) {
+            cash += (trade.cashChangeGBP ?? .zero).decimalValue
+        }
+
+        let dividendRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        var dividendPredicates = [
+            NSPredicate(
+                format: "portfolio == %@ AND paymentDate <= %@",
+                portfolio,
+                date as NSDate
+            )
+        ]
+        if let startDate = portfolio.startDate {
+            dividendPredicates.append(
+                NSPredicate(format: "paymentDate >= %@", startDate as NSDate)
+            )
+        }
+        dividendRequest.predicate = NSCompoundPredicate(
+            andPredicateWithSubpredicates: dividendPredicates
+        )
+
+        let dividends = try context.fetch(dividendRequest)
+        for dividend in dividends {
+            cash += (dividend.netAmountGBP ?? .zero).decimalValue
+        }
+
+        return cash
+    }
+
+    func availableCash(
+        for portfolio: Portfolio,
+        asOf date: Date,
+        in context: NSManagedObjectContext
+    ) throws -> Decimal {
+        let cash = try cashBalance(for: portfolio, asOf: date, in: context)
+        let reserve = try taxReserve(for: portfolio, asOf: date, in: context)
+        return cash - reserve
+    }
+
+    private func taxReserve(
+        for portfolio: Portfolio,
+        asOf date: Date,
+        in context: NSManagedObjectContext
+    ) throws -> Decimal {
+        let dividendRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        dividendRequest.predicate = NSPredicate(format: "portfolio == %@", portfolio)
+        let dividends = try context.fetch(dividendRequest)
+        let dividendDates = Dictionary(
+            uniqueKeysWithValues: dividends.compactMap { record -> (UUID, Date)? in
+                guard let id = record.id, let paymentDate = record.paymentDate else {
+                    return nil
+                }
+                return (id, paymentDate)
+            }
+        )
+
+        let request = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+        request.predicate = NSPredicate(format: "portfolio == %@", portfolio)
+
+        return try context.fetch(request).reduce(Decimal.zero) { total, record in
+            let eventDate = record.relatedTransaction?.executedAt
+                ?? record.dividendRecordID.flatMap { dividendDates[$0] }
+            guard let eventDate, eventDate <= date else { return total }
+            return total + (record.estimatedTaxGBP ?? .zero).decimalValue
+        }
+    }
+}

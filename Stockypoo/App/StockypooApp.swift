@@ -1,6 +1,12 @@
 import SwiftUI
 import CoreData
 import BackgroundTasks
+import OSLog
+
+private let backgroundSyncLogger = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "Stockypoo",
+    category: "BackgroundSync"
+)
 
 @main
 struct StockypooApp: App {
@@ -62,7 +68,7 @@ private enum MarketDataBackgroundSync {
         do {
             try BGTaskScheduler.shared.submit(request)
         } catch {
-            print("Market data background scheduling failed", error)
+            backgroundSyncLogger.error("Market data background scheduling failed: \\(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -76,7 +82,7 @@ private enum MarketDataBackgroundSync {
             } catch is CancellationError {
                 task.setTaskCompleted(success: false)
             } catch {
-                print("Market data background sync failed", error)
+                backgroundSyncLogger.error("Market data background sync failed: \\(error.localizedDescription, privacy: .public)")
                 task.setTaskCompleted(success: false)
             }
         }
@@ -112,23 +118,28 @@ private enum MarketDataBackgroundSync {
                     ? Date(timeIntervalSince1970: savedStartTimestamp)
                     : defaultStartDate)
 
-                _ = try await MarketDataDividendCatalogueSyncService().synchroniseActiveStocks(
-                    from: startDate,
-                    through: endDate,
-                    using: provider,
-                    in: context
-                )
+                // Load split history before calculating dividend entitlements so
+                // share counts reflect all corporate actions on each ex-date.
+                let splitSummary = try await MarketDataStockSplitCatalogueSyncService()
+                    .synchroniseActiveStocks(
+                        from: startDate,
+                        through: endDate,
+                        using: provider,
+                        in: context
+                    )
                 try await context.perform {
                     if context.hasChanges { try context.save() }
                 }
 
                 try Task.checkCancellation()
 
-                _ = try await MarketDataStockSplitCatalogueSyncService().synchroniseActiveStocks(
+                _ = try await MarketDataDividendCatalogueSyncService().synchroniseActiveStocks(
                     from: startDate,
                     through: endDate,
                     using: provider,
-                    in: context
+                    in: context,
+                    processPayments: splitSummary.failedCount == 0
+                        && splitSummary.pendingCount == 0
                 )
                 try await context.perform {
                     if context.hasChanges { try context.save() }
@@ -136,7 +147,7 @@ private enum MarketDataBackgroundSync {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                print("Corporate actions background sync failed", error)
+                backgroundSyncLogger.error("Corporate actions background sync failed: \\(error.localizedDescription, privacy: .public)")
                 if firstError == nil { firstError = error }
             }
         }
