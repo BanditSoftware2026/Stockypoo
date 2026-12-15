@@ -103,6 +103,41 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
         XCTAssertEqual(snapshot.cashBalanceGBP?.decimalValue, 500)
     }
 
+    func testGenuineRebuildDetachesSnapshotFromDebugDeletionList() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context, symbol: "GBP", currency: "GBP")
+        makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 2, costBasis: 10)
+        let date = utcDate(2026, 12, 10)
+        makePrice(in: context, stock: stock, date: date, close: 12)
+
+        let snapshot = PortfolioPerformanceSnapshot(context: context)
+        let generatedID = UUID()
+        snapshot.id = generatedID
+        snapshot.portfolio = portfolio
+        snapshot.snapshotDate = date
+        snapshot.createdAt = date
+        snapshot.totalPortfolioValueGBP = 1
+        snapshot.isValuationComplete = true
+
+        let key = "Stockypoo.Debug.GeneratedPerformanceSnapshotIDs"
+        UserDefaults.standard.set([generatedID.uuidString], forKey: key)
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+
+        let rebuilt = try PortfolioPerformanceSnapshotService().recordSnapshot(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10, hour: 18),
+            in: context
+        )
+
+        XCTAssertNotEqual(rebuilt.id, generatedID)
+        XCTAssertFalse(
+            (UserDefaults.standard.stringArray(forKey: key) ?? [])
+                .contains(generatedID.uuidString)
+        )
+    }
+
     func testIncompleteRefreshDoesNotReplacePreviouslyCompleteSnapshot() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
