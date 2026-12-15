@@ -88,12 +88,19 @@ struct DividendCalculationService {
         guard withholdingTaxRate + resolvedDividendTaxRate <= 1 else {
             throw DividendCalculationError.combinedTaxRatesExceedOne
         }
-        let exchangeRateToGBP = try ExchangeRateLookupService().rate(
-            from: currencyCode,
-            to: "GBP",
-            on: conversionDate,
-            in: context
-        )
+        // London-listed shares are quoted in pence (GBX/GBp). Dividend
+        // amounts supplied in that currency convert directly at 100 pence/GBP.
+        let exchangeRateToGBP: Decimal
+        if MarketDataCurrencyCode.isPence(currencyCode) {
+            exchangeRateToGBP = Decimal(string: "0.01")!
+        } else {
+            exchangeRateToGBP = try ExchangeRateLookupService().rate(
+                from: currencyCode,
+                to: "GBP",
+                on: conversionDate,
+                in: context
+            )
+        }
 
         let sharesHeld: Decimal
         do {
