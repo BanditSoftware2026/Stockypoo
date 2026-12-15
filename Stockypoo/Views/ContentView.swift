@@ -743,10 +743,10 @@ private struct PortfolioPerformanceView: View {
     private var selectedPortfolios: [Portfolio] {
         guard selectedPortfolioKey != "all",
               let id = UUID(uuidString: selectedPortfolioKey) else {
-            return Array(portfolios)
+            return portfolios.filter { !$0.isArchived }
         }
 
-        return portfolios.filter { $0.id == id }
+        return portfolios.filter { !$0.isArchived && $0.id == id }
     }
 
     private var aggregatePoints: [PortfolioPerformancePoint] {
@@ -848,7 +848,7 @@ private struct PortfolioPerformanceView: View {
     private func backfillPerformanceHistory() {
         guard !isBackfillingPerformanceHistory else { return }
 
-        let currentPortfolios = Array(portfolios)
+        let currentPortfolios = portfolios.filter { !$0.isArchived }
         guard !currentPortfolios.isEmpty else { return }
 
         // Version the one-time repair so this rebuild runs once after the
@@ -898,7 +898,7 @@ private struct PortfolioPerformanceView: View {
 
             Picker("Portfolio", selection: $selectedPortfolioKey) {
                 Text("All Portfolios").tag("all")
-                ForEach(portfolios, id: \.objectID) { portfolio in
+                ForEach(portfolios.filter { !$0.isArchived }, id: \.objectID) { portfolio in
                     Text(portfolio.name ?? "Untitled Portfolio")
                         .tag(portfolio.id?.uuidString ?? "")
                 }
