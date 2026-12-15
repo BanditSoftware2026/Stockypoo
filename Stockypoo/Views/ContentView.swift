@@ -884,9 +884,11 @@ private struct PortfolioPerformanceView: View {
     private func backfillPerformanceHistory() async {
         guard !isBackfillingPerformanceHistory else { return }
 
-        let portfolioIDs = portfolios
-            .filter { !$0.isArchived }
-            .compactMap(\.id)
+        let portfolioIDs = Array(Set(
+            portfolios
+                .filter { !$0.isArchived }
+                .compactMap(\.id)
+        ))
         guard !portfolioIDs.isEmpty else { return }
 
         // Only run the repair once per portfolio and code version. Capture
