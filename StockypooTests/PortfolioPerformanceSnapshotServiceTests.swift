@@ -208,6 +208,11 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
             quantity: 10,
             costBasis: 100
         )
+        let ledgerHoldingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        ledgerHoldingRequest.predicate = NSPredicate(format: "portfolio == %@ AND stock == %@", portfolio, stock)
+        let ledgerHolding = try XCTUnwrap(context.fetch(ledgerHoldingRequest).first)
+        ledgerHolding.openingBalanceQuantity = .zero
+        ledgerHolding.openingBalanceCostBasisGBP = .zero
         makePrice(in: context, stock: stock, date: start, close: 10)
         makePrice(in: context, stock: stock, date: utcDate(2026, 12, 11), close: 10)
         makePrice(in: context, stock: stock, date: utcDate(2026, 12, 12), close: 10)
@@ -272,6 +277,11 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
             quantity: 10,
             costBasis: 100
         )
+        let ledgerHoldingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        ledgerHoldingRequest.predicate = NSPredicate(format: "portfolio == %@ AND stock == %@", portfolio, stock)
+        let ledgerHolding = try XCTUnwrap(context.fetch(ledgerHoldingRequest).first)
+        ledgerHolding.openingBalanceQuantity = .zero
+        ledgerHolding.openingBalanceCostBasisGBP = .zero
         makePrice(in: context, stock: stock, date: start, close: 10)
         makePrice(in: context, stock: stock, date: utcDate(2026, 12, 11), close: 11)
         makePrice(in: context, stock: stock, date: end, close: 12)
