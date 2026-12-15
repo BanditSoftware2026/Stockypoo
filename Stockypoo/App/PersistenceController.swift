@@ -179,7 +179,7 @@ final class PersistenceController {
 
         context.perform {
             let request = NSFetchRequest<Holding>(entityName: "Holding")
-            request.predicate = NSPredicate(format: "openingBalanceQuantity == nil")
+            request.predicate = NSPredicate(format: "openingBalanceQuantityDecimal == nil")
 
             do {
                 let holdings = try context.fetch(request)
@@ -202,8 +202,8 @@ final class PersistenceController {
                         continue
                     }
 
-                    holding.openingBalanceQuantity = (holding.quantity ?? .zero).decimalValue
-                    holding.openingBalanceCostBasisGBP =
+                    holding.openingBalanceQuantityDecimal = (holding.quantity ?? .zero).decimalValue
+                    holding.openingBalanceCostBasisGBPDecimal =
                         (holding.totalCostBasisGBP ?? .zero).decimalValue
                 }
 
