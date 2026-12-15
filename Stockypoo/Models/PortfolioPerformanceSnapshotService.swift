@@ -218,6 +218,12 @@ struct PortfolioPerformanceAggregation {
 /// Re-running on the same day updates the existing snapshot.
 struct PortfolioPerformanceSnapshotService {
 
+    private static let utcCalendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar
+    }()
+
     private let valuationService = PortfolioMarketValuationService()
 
     func recordSnapshot(
@@ -523,16 +529,12 @@ struct PortfolioPerformanceSnapshotService {
     }
 
     private func utcEndOfDay(for date: Date) -> Date {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let start = calendar.startOfDay(for: date)
-        return calendar.date(byAdding: .day, value: 1, to: start)!
+        let start = Self.utcCalendar.startOfDay(for: date)
+        return Self.utcCalendar.date(byAdding: .day, value: 1, to: start)!
             .addingTimeInterval(-1)
     }
 
     private func utcStartOfDay(for date: Date) -> Date {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        return calendar.startOfDay(for: date)
+        Self.utcCalendar.startOfDay(for: date)
     }
 }
