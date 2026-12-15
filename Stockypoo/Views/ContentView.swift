@@ -180,7 +180,8 @@ struct ContentView: View {
     private var activePortfolios: [Portfolio] {
         let active = portfolios.filter { !$0.isArchived }
         let orderLookup = Dictionary(
-            uniqueKeysWithValues: portfolioOrder.enumerated().map { ($1, $0) }
+            portfolioOrder.enumerated().map { ($1, $0) },
+            uniquingKeysWith: { first, _ in first }
         )
         return active.sorted { first, second in
             let firstID = first.id
@@ -232,7 +233,8 @@ struct ContentView: View {
     private var archivedPortfolios: [Portfolio] {
         let archived = portfolios.filter { $0.isArchived }
         let orderLookup = Dictionary(
-            uniqueKeysWithValues: portfolioOrder.enumerated().map { ($1, $0) }
+            portfolioOrder.enumerated().map { ($1, $0) },
+            uniquingKeysWith: { first, _ in first }
         )
         return archived.sorted { first, second in
             let firstID = first.id
@@ -1078,9 +1080,19 @@ private struct PortfolioPerformanceView: View {
         }
     }
 
-    @ViewBuilder
     private var chartSection: some View {
         let plottedPoints = plottedChartPoints
+        let displayedPoints: [PortfolioPerformanceChartPoint]
+        if plottedPoints.count > 60 {
+            let stride = max(1, Int(ceil(Double(plottedPoints.count) / 60.0)))
+            displayedPoints = plottedPoints.enumerated().compactMap { index, point in
+                index.isMultiple(of: stride) || index == plottedPoints.count - 1
+                    ? point
+                    : nil
+            }
+        } else {
+            displayedPoints = plottedPoints
+        }
 
         return VStack(alignment: .leading, spacing: 12) {
             Text(selectedMetric == .value ? "Portfolio value" : "Period return")
@@ -1088,7 +1100,7 @@ private struct PortfolioPerformanceView: View {
 
             if let baselinePoint, baselinePoint.valueGBP > .zero, !plottedPoints.isEmpty {
                 Chart {
-                    ForEach(plottedPoints) { point in
+                    ForEach(displayedPoints) { point in
                         LineMark(
                             x: .value("Date", point.date),
                             y: .value(selectedMetric.title, point.value)
@@ -1118,9 +1130,14 @@ private struct PortfolioPerformanceView: View {
                 .chartXAxis {
                     AxisMarks(values: .automatic(desiredCount: 5)) { _ in
                         AxisGridLine()
-                        AxisValueLabel(format: .dateTime.month(.abbreviated).year())
+                        if selectedPeriod == .month {
+                            AxisValueLabel(format: .dateTime.day().month(.abbreviated))
+                        } else {
+                            AxisValueLabel(format: .dateTime.month(.abbreviated).year())
+                        }
                     }
                 }
+                .chartYScale(domain: .automatic(includesZero: selectedMetric == .returns))
                 .chartYAxis {
                     AxisMarks(position: .leading) { _ in
                         AxisGridLine()
