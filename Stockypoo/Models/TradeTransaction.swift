@@ -114,28 +114,6 @@ struct InvestmentShareHistory {
         }
 
         let splitRequest = NSFetchRequest<StockSplitEvent>(
-                entityName: "StockSplitEvent"
-            )
-            splitRequest.predicate = NSPredicate(
-                format: "stock == %@ AND effectiveDate >= %@ AND effectiveDate < %@",
-                stock,
-                openingDayEnd as NSDate,
-                UTCDateBoundary.endExclusive(for: date) as NSDate
-            )
-            let splits = try context.fetch(splitRequest)
-            var quantity = (holding.quantity ?? .zero).decimalValue
-            for split in splits {
-                let numerator = (split.numerator ?? .zero).decimalValue
-                let denominator = (split.denominator ?? .zero).decimalValue
-                guard numerator > .zero, denominator > .zero else {
-                    throw InvestmentShareHistoryError.invalidSplitRatio
-                }
-                quantity *= numerator / denominator
-            }
-            return quantity
-        }
-
-        let splitRequest = NSFetchRequest<StockSplitEvent>(
             entityName: "StockSplitEvent"
         )
         var splitPredicates = [
