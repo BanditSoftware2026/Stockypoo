@@ -67,7 +67,7 @@ struct CorporateActionsSyncView: View {
             } header: {
                 Text("Dividend history")
             } footer: {
-                Text("Uses your saved Alpha Vantage account and the existing dividend-event cache.")
+                Text("Refreshes stock splits first, then imports dividend events and automatically credits eligible historical payments to portfolios.")
             }
 
             Section {
@@ -182,6 +182,21 @@ struct CorporateActionsSyncView: View {
             do {
                 let alphaVantage = try provider()
                 let (start, end) = dateRange()
+
+                // Entitlements depend on the split-adjusted share count on the
+                // ex-dividend date, so refresh split history before backfilling.
+                let splitSummary = try await MarketDataStockSplitCatalogueSyncService()
+                    .synchroniseActiveStocks(
+                        from: start,
+                        through: end,
+                        using: alphaVantage,
+                        in: syncContext
+                    )
+                splitResult = "Prepared split history: \(splitSummary.succeededCount) successful, \(splitSummary.failedCount) failed."
+                try await syncContext.perform {
+                    if syncContext.hasChanges { try syncContext.save() }
+                }
+
                 let summary = try await MarketDataDividendCatalogueSyncService().synchroniseActiveStocks(
                     from: start,
                     through: end,
