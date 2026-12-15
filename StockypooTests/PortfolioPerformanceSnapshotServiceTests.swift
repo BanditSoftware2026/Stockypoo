@@ -270,6 +270,47 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
         XCTAssertEqual(try context.count(for: request), 3)
     }
 
+    func testAdjustedReturnExcludesStartingCapitalAddedDuringPeriod() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+
+        let historicalPortfolio = makePortfolio(in: context)
+        historicalPortfolio.startDate = utcDate(2023, 2, 10)
+        historicalPortfolio.startingCapitalGBP = 100_000
+
+        let newPortfolio = makePortfolio(in: context)
+        newPortfolio.startDate = utcDate(2026, 12, 10)
+        newPortfolio.startingCapitalGBP = 100_000
+
+        let baseline = PortfolioPerformancePoint(
+            date: utcDate(2025, 12, 15),
+            valueGBP: 114_000
+        )
+        let current = PortfolioPerformancePoint(
+            date: utcDate(2026, 12, 15),
+            valueGBP: 234_307.77
+        )
+
+        let result = try XCTUnwrap(
+            PortfolioPerformanceAggregation().adjustedReturn(
+                from: baseline,
+                to: current,
+                for: [historicalPortfolio, newPortfolio]
+            )
+        )
+
+        XCTAssertEqual(result.amountGBP, Decimal(string: "20490.25")!)
+
+        let weightedContribution = Decimal(100_000) * Decimal(5) / Decimal(365)
+        let expectedPercentage = Decimal(string: "20490.25")!
+            / (Decimal(114_000) + weightedContribution) * 100
+        XCTAssertEqual(
+            NSDecimalNumber(decimal: result.percentage).doubleValue,
+            NSDecimalNumber(decimal: expectedPercentage).doubleValue,
+            accuracy: 0.0001
+        )
+    }
+
     func testPerformanceAggregationFiltersPortfolioAndCarriesForwardLatestSnapshot() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
