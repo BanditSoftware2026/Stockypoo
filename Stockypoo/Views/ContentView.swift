@@ -1082,18 +1082,6 @@ private struct PortfolioPerformanceView: View {
 
     private var chartSection: some View {
         let plottedPoints = plottedChartPoints
-        let displayedPoints: [PortfolioPerformanceChartPoint]
-        if plottedPoints.count > 60 {
-            let stride = max(1, Int(ceil(Double(plottedPoints.count) / 60.0)))
-            displayedPoints = plottedPoints.enumerated().compactMap { index, point in
-                index.isMultiple(of: stride) || index == plottedPoints.count - 1
-                    ? point
-                    : nil
-            }
-        } else {
-            displayedPoints = plottedPoints
-        }
-
         return VStack(alignment: .leading, spacing: 12) {
             Text(selectedMetric == .value ? "Portfolio value" : "Period return")
                 .font(.headline)
