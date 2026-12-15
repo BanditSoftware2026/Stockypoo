@@ -47,7 +47,7 @@ struct PortfolioPerformanceAggregation {
             else {
                 continue
             }
-            let contributionDate = utcStartOfDay(for: rawContributionDate)
+            let contributionDate = UTCDateBoundary.startOfDay(for: rawContributionDate)
             guard contributionDate > baseline.date,
                   contributionDate <= current.date else {
                 continue
@@ -134,7 +134,7 @@ struct PortfolioPerformanceAggregation {
                         let date = portfolio.startDate
                             ?? portfolio.createdAt
                             ?? earliestSnapshotByPortfolio[portfolio.objectID]
-                        return date.map { utcStartOfDay(for: $0) } ?? .distantFuture
+                        return date.map { UTCDateBoundary.startOfDay(for: $0) } ?? .distantFuture
                     }()
                 )
             }
