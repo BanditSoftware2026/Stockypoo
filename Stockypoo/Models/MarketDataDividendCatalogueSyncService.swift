@@ -16,6 +16,7 @@ struct MarketDataDividendCatalogueSyncSummary {
     let results: [MarketDataDividendCatalogueSyncItemResult]
     let pendingCount: Int
     let paymentsProcessedCount: Int
+    let paymentsFailedCount: Int
 
     var totalCount: Int { results.filter { !$0.isDeferred }.count + pendingCount }
     var succeededCount: Int { results.filter { $0.succeeded }.count }
@@ -85,7 +86,9 @@ struct MarketDataDividendCatalogueSyncService {
             "already processed",
             paymentSummary.alreadyProcessedCount,
             "without entitlement",
-            paymentSummary.noEntitlementCount
+            paymentSummary.noEntitlementCount,
+            "failed",
+            paymentSummary.failedCount
         )
 
         return MarketDataDividendCatalogueSyncSummary(
@@ -100,7 +103,8 @@ struct MarketDataDividendCatalogueSyncService {
                 )
             },
             pendingCount: run.pendingCount,
-            paymentsProcessedCount: paymentSummary.processedCount
+            paymentsProcessedCount: paymentSummary.processedCount,
+            paymentsFailedCount: paymentSummary.failedCount
         )
     }
 }
