@@ -107,7 +107,7 @@ struct InvestmentShareHistory {
         let allTrades = try context.fetch(tradeRequest)
 
         let openingDate = holding?.openingBalanceDate
-        let storedOpeningQuantity = holding?.openingBalanceQuantity
+        let storedOpeningQuantity = holding?.openingBalanceQuantityDecimal
         let legacyOpeningQuantity = allTrades.isEmpty
             ? (holding?.quantity ?? .zero).decimalValue
             : .zero
