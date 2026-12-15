@@ -46,6 +46,17 @@ final class RealisedGainLossServiceTests: XCTestCase {
             in: context
         )
         XCTAssertEqual(history.endingQuantity, 7)
+
+        let sale = try XCTUnwrap(history.sales.first)
+        let taxRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+        taxRequest.predicate = NSPredicate(format: "portfolio == %@", portfolio)
+        let taxRecords = try context.fetch(taxRequest)
+        XCTAssertEqual(taxRecords.count, 1)
+        XCTAssertEqual(
+            (taxRecords[0].taxableAmountGBP ?? .zero).decimalValue,
+            sale.realisedGainLossGBP
+        )
+        XCTAssertEqual(taxRecords[0].relatedTransaction?.id, sale.transactionID)
     }
 
     func testAppliesStockSplitBeforeCalculatingSaleCostBasis() throws {
