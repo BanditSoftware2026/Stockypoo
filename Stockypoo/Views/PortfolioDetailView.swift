@@ -361,28 +361,25 @@ struct PortfolioDetailView: View {
             isPresented: $showingBuyInvestment,
             onDismiss: refreshMarketValuation
         ) {
-            NavigationView {
+            NavigationStack {
                 BuyInvestmentView(portfolio: portfolio)
                     .environment(\.managedObjectContext, context)
             }
-            .navigationViewStyle(.stack)
         }
         .sheet(
             isPresented: $showingSellInvestment,
             onDismiss: refreshMarketValuation
         ) {
-            NavigationView {
+            NavigationStack {
                 SellInvestmentView(portfolio: portfolio)
                     .environment(\.managedObjectContext, context)
             }
-            .navigationViewStyle(.stack)
         }
         .sheet(isPresented: $showingEditPortfolio) {
-            NavigationView {
+            NavigationStack {
                 PortfolioEditView(portfolio: portfolio, canEditStartDate: transactions.isEmpty)
                     .environment(\.managedObjectContext, context)
             }
-            .navigationViewStyle(.stack)
         }
         .confirmationDialog(
             "Archive this portfolio?",
