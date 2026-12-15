@@ -1000,7 +1000,7 @@ private struct PortfolioPerformanceView: View {
                 UserDefaults.standard.set(true, forKey: key)
             }
         } catch {
-            print("PortfolioPerformanceView backfillPerformanceHistory", error)
+            portfolioViewLogger.error("Backfilling performance history failed: \\(error.localizedDescription, privacy: .public)")
         }
     }
 
