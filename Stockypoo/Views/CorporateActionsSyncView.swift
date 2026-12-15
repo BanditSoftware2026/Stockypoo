@@ -201,7 +201,9 @@ struct CorporateActionsSyncView: View {
                     from: start,
                     through: end,
                     using: alphaVantage,
-                    in: syncContext
+                    in: syncContext,
+                    processPayments: splitSummary.failedCount == 0
+                        && splitSummary.pendingCount == 0
                 ) { completed, total, symbol in
                     DispatchQueue.main.async {
                         dividendProgress = "\(completed)/\(total)"
