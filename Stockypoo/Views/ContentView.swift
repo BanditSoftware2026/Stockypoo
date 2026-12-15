@@ -605,7 +605,13 @@ private struct NewPortfolioView: View {
             .replacingOccurrences(of: ",", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
+        // Decimal(string:) can accept a valid numeric prefix and ignore
+        // trailing characters. Validate the entire cleaned input first.
         guard
+            cleanedAmount.range(
+                of: #"^[0-9]+(?:\\.[0-9]{1,2})?$"#,
+                options: .regularExpression
+            ) != nil,
             let startingCapital = Decimal(
                 string: cleanedAmount,
                 locale: Locale(identifier: "en_GB")
