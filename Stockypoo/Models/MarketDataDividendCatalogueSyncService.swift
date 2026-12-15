@@ -72,6 +72,21 @@ struct MarketDataDividendCatalogueSyncService {
             )
         }
 
+        // Once every stock's event history is imported, backfill all matured
+        // portfolio dividends in payment-date order. This is deliberately
+        // outside the per-stock runner so the dividend allowance is applied
+        // chronologically across the complete catalogue.
+        let paymentSummary = try await DividendAutoProcessingService()
+            .processMaturedDividends(in: context, asOf: fetchedAt)
+        print(
+            "MarketDataDividendCatalogueSyncService posted portfolio dividends",
+            paymentSummary.processedCount,
+            "already processed",
+            paymentSummary.alreadyProcessedCount,
+            "without entitlement",
+            paymentSummary.noEntitlementCount
+        )
+
         return MarketDataDividendCatalogueSyncSummary(
             results: run.results.map {
                 MarketDataDividendCatalogueSyncItemResult(
