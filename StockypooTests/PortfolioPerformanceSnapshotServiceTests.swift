@@ -244,6 +244,22 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
         XCTAssertEqual(snapshots[2].totalPortfolioValueGBP?.decimalValue, 1_020)
         XCTAssertTrue(snapshots.allSatisfy(\.isValuationComplete))
 
+        // A previously complete snapshot can still contain a stale or
+        // incorrect valuation. Backfill must repair it from the ledgers.
+        snapshots[1].cashBalanceGBP = 99_000
+        snapshots[1].totalPortfolioValueGBP = 99_999
+
+        let repairedCount = try service.backfillMissingSnapshots(
+            for: portfolio,
+            asOf: end,
+            using: PortfolioCashHistoryService(),
+            in: context
+        )
+        XCTAssertEqual(repairedCount, 1)
+        XCTAssertEqual(snapshots[1].cashBalanceGBP?.decimalValue, 900)
+        XCTAssertEqual(snapshots[1].totalPortfolioValueGBP?.decimalValue, 1_010)
+        XCTAssertEqual(try context.count(for: request), 3)
+
         let repeatedCount = try service.backfillMissingSnapshots(
             for: portfolio,
             asOf: end,
