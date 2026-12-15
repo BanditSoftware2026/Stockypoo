@@ -223,8 +223,8 @@ final class RealisedGainLossServiceTests: XCTestCase {
             quantity: 10,
             averageCostPerShareGBP: 10
         )
-        holding.openingBalanceQuantityDecimal = NSDecimalNumber.zero
-        holding.openingBalanceCostBasisGBPDecimal = NSDecimalNumber.zero
+        holding.openingBalanceQuantityDecimal = .zero
+        holding.openingBalanceCostBasisGBPDecimal = .zero
 
         _ = makeTrade(
             in: context, portfolio: portfolio, stock: stock,
@@ -255,7 +255,7 @@ final class RealisedGainLossServiceTests: XCTestCase {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
         let portfolio = makePortfolio(in: context)
-        portfolio.cashBalanceGBP = NSDecimalNumber.zero
+        portfolio.cashBalanceGBP = .zero
         let stock = makeStock(in: context)
 
         _ = makeTrade(
@@ -278,8 +278,8 @@ final class RealisedGainLossServiceTests: XCTestCase {
             quantity: 40,
             averageCostPerShareGBP: Decimal(string: "2.5")!
         )
-        holding.openingBalanceQuantityDecimal = NSDecimalNumber.zero
-        holding.openingBalanceCostBasisGBPDecimal = NSDecimalNumber.zero
+        holding.openingBalanceQuantityDecimal = .zero
+        holding.openingBalanceCostBasisGBPDecimal = .zero
 
         let result = try InvestmentSaleService().sell(
             stock: stock,
