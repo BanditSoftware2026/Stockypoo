@@ -235,6 +235,7 @@
 		95BD440030CAB86700C6662A /* Models */ = {
 			isa = PBXGroup;
 			children = (
+				F80000000000000000000002 /* MarketIndices.swift */,
 				F30000000000000000000002 /* SimulationRules.swift */,
 				F30000000000000000000004 /* HistoricalTaxYearDefaultsSeeder.swift */,
 				95BD440130CAB86700C6662A /* TradeTransaction.swift */,
@@ -275,6 +276,7 @@
 		95BD441130CAB87100C6662A /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				F80000000000000000000004 /* MarketIndexCatalogueView.swift */,
 				95BD441230CAB87100C6662A /* ContentView.swift */,
 				A10000000000000000000002 /* PortfolioDetailView.swift */,
 				F60000000000000000000002 /* InvestmentDetailView.swift */,
