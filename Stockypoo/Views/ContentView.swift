@@ -609,7 +609,7 @@ private struct NewPortfolioView: View {
         // trailing characters. Validate the entire cleaned input first.
         guard
             cleanedAmount.range(
-                of: #"^[0-9]+(?:\\.[0-9]{1,2})?$"#,
+                of: #"^[0-9]+(?:\.[0-9]{1,2})?$"#,
                 options: .regularExpression
             ) != nil,
             let startingCapital = Decimal(
