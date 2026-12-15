@@ -153,6 +153,21 @@ struct InvestmentPurchaseService {
                 in: context
             )
 
+            // A backdated buy can change the pooled cost basis of later sales.
+            // Rebuild CGT records for every affected UK tax year.
+            var processedTaxYears = Set<String>()
+            for sale in updatedHistory.sales where sale.executedAt >= executedAt {
+                let taxYear = Self.ukTaxYear(for: sale.executedAt)
+                guard processedTaxYears.insert(taxYear).inserted else { continue }
+                _ = try RealisedGainLossProcessingService().process(
+                    updatedHistory,
+                    for: portfolio,
+                    stock: stock,
+                    taxYearDate: sale.executedAt,
+                    in: context
+                )
+            }
+
             let newQuantity = hasTradeHistory
                 ? updatedHistory.endingQuantity
                 : openingQuantity + quantity
@@ -205,6 +220,17 @@ struct InvestmentPurchaseService {
             banditFeeGBP: feeGBP,
             totalCostGBP: totalCostGBP
         )
+    }
+
+    private static func ukTaxYear(for date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/London")!
+        let year = calendar.component(.year, from: date)
+        let taxYearStart = calendar.date(
+            from: DateComponents(year: year, month: 4, day: 6)
+        )!
+        let startYear = date >= taxYearStart ? year : year - 1
+        return String(format: "%d/%02d", startYear, (startYear + 1) % 100)
     }
 }
 
