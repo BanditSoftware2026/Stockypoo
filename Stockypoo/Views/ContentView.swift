@@ -720,13 +720,6 @@ private enum PortfolioPerformanceMetric: String, CaseIterable, Identifiable {
     }
 }
 
-private struct PortfolioPerformancePoint: Identifiable {
-    let date: Date
-    let valueGBP: Decimal
-
-    var id: Date { date }
-}
-
 private struct PortfolioPerformanceView: View {
 
     @FetchRequest(
@@ -754,51 +747,10 @@ private struct PortfolioPerformanceView: View {
     }
 
     private var aggregatePoints: [PortfolioPerformancePoint] {
-        let selectedIDs = Set(selectedPortfolios.map(\.objectID))
-        let relevantSnapshots = snapshots.filter {
-            guard let portfolio = $0.portfolio else { return false }
-            return selectedIDs.contains(portfolio.objectID)
-        }
-
-        let snapshotsByPortfolio = Dictionary(
-            grouping: relevantSnapshots,
-            by: { $0.portfolio!.objectID }
+        PortfolioPerformanceAggregation().points(
+            for: selectedPortfolios,
+            snapshots: Array(snapshots)
         )
-        let firstSnapshotDateByPortfolio = snapshotsByPortfolio.mapValues { portfolioSnapshots in
-            portfolioSnapshots.compactMap(\.snapshotDate).min() ?? .distantPast
-        }
-        let dates = Set(relevantSnapshots.compactMap(\.snapshotDate)).sorted()
-
-        return dates.compactMap { date in
-            let eligiblePortfolios = selectedPortfolios.filter { portfolio in
-                let historyStart = firstSnapshotDateByPortfolio[portfolio.objectID]
-                    ?? (portfolio.startDate ?? portfolio.createdAt ?? .distantPast)
-                return historyStart <= date
-            }
-            guard !eligiblePortfolios.isEmpty else { return nil }
-
-            var total: Decimal = .zero
-
-            for portfolio in eligiblePortfolios {
-                guard
-                    let portfolioSnapshots = snapshotsByPortfolio[portfolio.objectID],
-                    let snapshot = portfolioSnapshots
-                        .filter({ ($0.snapshotDate ?? .distantPast) <= date })
-                        .max(by: {
-                            ($0.snapshotDate ?? .distantPast) < ($1.snapshotDate ?? .distantPast)
-                        }),
-                    snapshot.isValuationComplete,
-                    let value = snapshot.totalPortfolioValueGBP
-                else {
-                    // Never plot a combined value that silently omits a portfolio.
-                    return nil
-                }
-
-                total += value.decimalValue
-            }
-
-            return PortfolioPerformancePoint(date: date, valueGBP: total)
-        }
     }
 
     private var periodStartDate: Date {
