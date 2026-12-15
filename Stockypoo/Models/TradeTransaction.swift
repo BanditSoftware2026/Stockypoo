@@ -71,38 +71,49 @@ struct InvestmentShareHistory {
         in context: NSManagedObjectContext
     ) throws -> Decimal {
 
+        let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        holdingRequest.fetchLimit = 1
+        holdingRequest.predicate = NSPredicate(
+            format: "portfolio == %@ AND stock == %@",
+            portfolio,
+            stock
+        )
+        let holding = try context.fetch(holdingRequest).first
+
         let tradeRequest = NSFetchRequest<TradeTransaction>(
             entityName: "TradeTransaction"
         )
         tradeRequest.predicate = NSPredicate(
-            format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@ AND executedAt < %@",
+            format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
             portfolio,
             stock,
-            TransactionStatus.completed.rawValue,
-            date as NSDate
+            TransactionStatus.completed.rawValue
         )
-        let trades = try context.fetch(tradeRequest)
+        let allTrades = try context.fetch(tradeRequest)
+        let trades = allTrades.filter {
+            guard let executedAt = $0.executedAt else { return false }
+            return executedAt < date
+        }
 
-        // A manually entered opening position has no TradeTransaction rows.
-        // Use it only when its reviewed opening date proves it existed before
-        // the ex-date; uncertain migrated dates must not create dividend income.
-        if trades.isEmpty {
-            let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
-            holdingRequest.fetchLimit = 1
-            holdingRequest.predicate = NSPredicate(
-                format: "portfolio == %@ AND stock == %@",
-                portfolio,
-                stock
-            )
-            guard let holding = try context.fetch(holdingRequest).first,
-                  !holding.needsOpeningBalanceDateReview,
-                  let openingDate = holding.openingBalanceDate,
-                  openingDate < date else {
-                return .zero
-            }
+        let openingDate = holding?.openingBalanceDate
+        let storedOpeningQuantity = holding?.openingBalanceQuantity
+        let legacyOpeningQuantity = allTrades.isEmpty
+            ? (holding?.quantity ?? .zero).decimalValue
+            : .zero
+        let openingQuantity = (
+            storedOpeningQuantity
+                ?? (legacyOpeningQuantity > .zero ? legacyOpeningQuantity : nil)
+                ?? .zero
+        )
+        let hasOpeningBalance = holding?.needsOpeningBalanceDateReview == false
+            && openingQuantity > .zero
+            && openingDate.map { $0 < date } == true
 
-            let openingDayEnd = UTCDateBoundary.endExclusive(for: openingDate)
-            let splitRequest = NSFetchRequest<StockSplitEvent>(
+        if trades.isEmpty && !hasOpeningBalance {
+            return .zero
+        }
+
+        let splitRequest = NSFetchRequest<StockSplitEvent>(
                 entityName: "StockSplitEvent"
             )
             splitRequest.predicate = NSPredicate(
@@ -127,11 +138,22 @@ struct InvestmentShareHistory {
         let splitRequest = NSFetchRequest<StockSplitEvent>(
             entityName: "StockSplitEvent"
         )
-        splitRequest.predicate = NSPredicate(
-            format: "stock == %@ AND effectiveDate < %@",
-            stock,
-            UTCDateBoundary.endExclusive(for: date) as NSDate
-        )
+        var splitPredicates = [
+            NSPredicate(
+                format: "stock == %@ AND effectiveDate < %@",
+                stock,
+                UTCDateBoundary.endExclusive(for: date) as NSDate
+            )
+        ]
+        if hasOpeningBalance, let openingDate {
+            splitPredicates.append(
+                NSPredicate(
+                    format: "effectiveDate >= %@",
+                    UTCDateBoundary.endExclusive(for: openingDate) as NSDate
+                )
+            )
+        }
+        splitRequest.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: splitPredicates)
         let splits = try context.fetch(splitRequest)
 
         enum HistoryEvent {
@@ -175,7 +197,7 @@ struct InvestmentShareHistory {
             return lhs.stableID < rhs.stableID
         }
 
-        var quantity: Decimal = .zero
+        var quantity: Decimal = hasOpeningBalance ? openingQuantity : .zero
 
         for event in orderedEvents {
             switch event {
