@@ -198,7 +198,7 @@ struct DividendAutoProcessingService {
                     }
 
                     if let portfolioStart = portfolio.startDate,
-                       utcStartOfDay(for: exDate) < utcStartOfDay(for: portfolioStart) {
+                       UTCDateBoundary.startOfDay(for: exDate) < UTCDateBoundary.startOfDay(for: portfolioStart) {
                         continue
                     }
 
