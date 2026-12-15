@@ -100,10 +100,13 @@ struct RealisedGainLossService {
         let holding = try context.fetch(holdingRequest).first
         let openingDate = holding?.openingBalanceDate
         let storedOpeningQuantity = holding?.openingBalanceQuantity ?? .zero
+        let openingIsInRange = date.map {
+            openingDate.map { $0 < UTCDateBoundary.endExclusive(for: $0) } ?? false
+        } ?? true
         let hasOpeningBalance = holding?.needsOpeningBalanceDateReview == false
             && storedOpeningQuantity > .zero
             && openingDate != nil
-            && (date == nil || openingDate! < UTCDateBoundary.endExclusive(for: date!))
+            && openingIsInRange
         let openingQuantity = hasOpeningBalance ? storedOpeningQuantity : .zero
         let openingCostBasis = hasOpeningBalance
             ? (holding?.openingBalanceCostBasisGBP ?? .zero)
