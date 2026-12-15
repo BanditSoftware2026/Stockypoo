@@ -780,27 +780,29 @@ private struct PortfolioPerformanceView: View {
         chartPoints.last
     }
 
+    private func adjustedReturn(to point: PortfolioPerformancePoint) -> PortfolioPerformanceReturn? {
+        guard let baselinePoint else { return nil }
+        return PortfolioPerformanceAggregation().adjustedReturn(
+            from: baselinePoint,
+            to: point,
+            for: selectedPortfolios
+        )
+    }
+
     private var periodChangeGBP: Decimal? {
         guard chartPoints.count >= 2,
-              let baselinePoint,
               let currentPoint else {
             return nil
         }
-        return currentPoint.valueGBP - baselinePoint.valueGBP
+        return adjustedReturn(to: currentPoint)?.amountGBP
     }
 
     private var periodReturnPercentage: Decimal? {
-        guard
-            chartPoints.count >= 2,
-            let baselinePoint,
-            let currentPoint,
-            baselinePoint.valueGBP > .zero
-        else {
+        guard chartPoints.count >= 2,
+              let currentPoint else {
             return nil
         }
-
-        return (currentPoint.valueGBP - baselinePoint.valueGBP)
-            / baselinePoint.valueGBP * 100
+        return adjustedReturn(to: currentPoint)?.percentage
     }
 
     private var chartSubtitle: String {
@@ -1030,8 +1032,9 @@ private struct PortfolioPerformanceView: View {
                         let plottedValue: Double = selectedMetric == .value
                             ? NSDecimalNumber(decimal: point.valueGBP).doubleValue
                             : NSDecimalNumber(
-                                decimal: (point.valueGBP - baselinePoint.valueGBP)
-                                    / baselinePoint.valueGBP * 100
+                                decimal: point.date == baselinePoint.date
+                                    ? .zero
+                                    : (adjustedReturn(to: point)?.percentage ?? .zero)
                             ).doubleValue
 
                         LineMark(
@@ -1094,11 +1097,11 @@ private struct PortfolioPerformanceView: View {
             Label("How performance is calculated", systemImage: "info.circle")
                 .font(.subheadline.weight(.semibold))
 
-            Text("Return is measured from the latest complete valuation on or before the selected period's start, or the earliest available valuation when the portfolio has less history, to the latest complete valuation. For All Portfolios, values are combined before the percentage is calculated; individual portfolio returns are not averaged.")
+            Text("Portfolio value includes cash and investments. Return is adjusted for initial capital added after the selected period begins, so new money is not mistaken for investment growth.")
 
-            Text("For combined performance, each portfolio contributes its latest complete valuation on or before each chart date. A portfolio is included only after its own performance history begins. Incomplete valuations are omitted rather than understating the total.")
+            Text("Return uses the Modified Dietz method: contributions are removed from the gain and weighted by how long they were invested during the selected period. This gives a fairer percentage when a portfolio is added part-way through a period.")
 
-            Text("Values include cash and investments, so dividends and trading costs are reflected. The current simulator does not support additional deposits or withdrawals after the initial starting capital.")
+            Text("For All Portfolios, values and external contributions are combined before calculating return. Archived portfolios are excluded. The simulator currently records each portfolio's initial starting capital but does not yet support separate deposits or withdrawals after creation.")
         }
         .font(.caption)
         .foregroundColor(.secondary)
