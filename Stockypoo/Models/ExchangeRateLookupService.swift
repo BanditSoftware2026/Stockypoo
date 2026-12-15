@@ -300,7 +300,7 @@ struct ExchangeRatePreparationService {
             } catch {
                 // Keep valuation available. It will report this holding as
                 // missing FX rather than failing the entire portfolio screen.
-                print("ExchangeRatePreparationService fetch \(currency)/GBP", error)
+                exchangeRateLogger.error("Fetching \\(currency, privacy: .public)/GBP failed: \\(error.localizedDescription, privacy: .public)")
             }
         }
     }
