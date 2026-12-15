@@ -11,6 +11,15 @@ enum UTCDateBoundary {
         return calendar.startOfDay(for: date)
     }
 
+    /// Converts the calendar date selected in the user's local time zone
+    /// into a stable UTC-midnight date-only value.
+    static func localCalendarDayAsUTC(for date: Date) -> Date {
+        let components = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar.date(from: components)!
+    }
+
     static func endExclusive(for date: Date) -> Date {
         let dayStart = UTCDateBoundary.startOfDay(for: date)
         var calendar = Calendar(identifier: .gregorian)
