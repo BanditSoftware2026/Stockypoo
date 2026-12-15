@@ -208,7 +208,7 @@ struct CorporateActionsSyncView: View {
                         currentDividendStock = symbol
                     }
                 }
-                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.pendingCount) queued for a later run, \(summary.importedCount) events imported or refreshed; \(summary.deletedCount) removed."
+                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.pendingCount) queued; \(summary.importedCount) dividend events imported or refreshed, \(summary.paymentsProcessedCount) historical payments credited; \(summary.deletedCount) events removed."
                 dividendProgress = "Finished"
                 if summary.failedCount > 0 {
                     dividendFailureDetails = summary.results.compactMap {
