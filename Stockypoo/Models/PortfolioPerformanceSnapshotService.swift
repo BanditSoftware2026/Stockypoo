@@ -18,6 +18,7 @@ struct PortfolioPerformanceSnapshotService {
     func recordSnapshot(
         for portfolio: Portfolio,
         asOf date: Date,
+        cashBalanceGBP cashBalanceOverride: Decimal? = nil,
         in context: NSManagedObjectContext
     ) throws -> PortfolioPerformanceSnapshot {
 
@@ -49,7 +50,8 @@ struct PortfolioPerformanceSnapshotService {
             snapshot.id = UUID()
         }
 
-        let cashBalance = (portfolio.cashBalanceGBP ?? .zero).decimalValue
+        let cashBalance = cashBalanceOverride
+            ?? (portfolio.cashBalanceGBP ?? .zero).decimalValue
         let startingCapital = (portfolio.startingCapitalGBP ?? .zero).decimalValue
         let isComplete = !valuation.hasIncompleteValuation
         let totalValue = isComplete
@@ -93,6 +95,46 @@ struct PortfolioPerformanceSnapshotService {
         return snapshot
     }
 
+    /// Recalculates existing snapshots from the transaction date onward.
+    /// The snapshot service's existing historical valuation replays holdings and splits.
+    func rebuildSnapshots(
+        for portfolio: Portfolio,
+        from transactionDate: Date,
+        using cashHistory: PortfolioCashHistoryService,
+        in context: NSManagedObjectContext
+    ) throws {
+        let firstSnapshotDate = utcStartOfDay(for: transactionDate)
+        let lastSnapshotDate = utcStartOfDay(for: Date())
+        let request = NSFetchRequest<PortfolioPerformanceSnapshot>(
+            entityName: "PortfolioPerformanceSnapshot"
+        )
+        request.predicate = NSPredicate(
+            format: "portfolio == %@ AND snapshotDate >= %@ AND snapshotDate <= %@",
+            portfolio,
+            firstSnapshotDate as NSDate,
+            lastSnapshotDate as NSDate
+        )
+        request.sortDescriptors = [
+            NSSortDescriptor(key: "snapshotDate", ascending: true)
+        ]
+
+        for snapshot in try context.fetch(request) {
+            guard let snapshotDate = snapshot.snapshotDate else { continue }
+            let endOfDay = utcEndOfDay(for: snapshotDate)
+            let cash = try cashHistory.cashBalance(
+                for: portfolio,
+                asOf: endOfDay,
+                in: context
+            )
+            _ = try recordSnapshot(
+                for: portfolio,
+                asOf: endOfDay,
+                cashBalanceGBP: cash,
+                in: context
+            )
+        }
+    }
+
     /// Records a daily snapshot for each supplied portfolio.
     /// The caller is responsible for saving the context.
     func recordSnapshots(
@@ -103,6 +145,14 @@ struct PortfolioPerformanceSnapshotService {
         try portfolios.map { portfolio in
             try recordSnapshot(for: portfolio, asOf: date, in: context)
         }
+    }
+
+    private func utcEndOfDay(for date: Date) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let start = calendar.startOfDay(for: date)
+        return calendar.date(byAdding: .day, value: 1, to: start)!
+            .addingTimeInterval(-1)
     }
 
     private func utcStartOfDay(for date: Date) -> Date {
