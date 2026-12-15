@@ -309,7 +309,7 @@ struct ExchangeRatePreparationService {
         // range in one request, avoiding one API call for every dividend date.
         let usdDates = requests
             .filter { MarketDataCurrencyCode.normalized($0.currencyCode) == "USD" }
-            .map(\\.date)
+            .map(\.date)
         if let firstDate = usdDates.min(),
            let lastDate = usdDates.max(),
            let key = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
