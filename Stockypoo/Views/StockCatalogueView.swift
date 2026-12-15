@@ -440,7 +440,7 @@ private struct StockDetailView: View {
                                 ?? Date()
                         },
                         set: { newDate in
-                            holding.openingBalanceDate = newDate
+                            holding.openingBalanceDate = UTCDateBoundary.localCalendarDayAsUTC(for: newDate)
                             holding.needsOpeningBalanceDateReview = false
                             saveHoldingDate()
                         }
