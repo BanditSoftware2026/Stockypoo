@@ -212,8 +212,9 @@ struct CorporateActionsSyncView: View {
                 }
                 let paymentStatus = summary.paymentsDeferred
                     ? "payments deferred until split history completes"
-                    : "\(summary.paymentsProcessedCount) historical payments credited, \(summary.paymentsFailedCount) payment calculations pending"
-                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.insertedOrUpdatedCount) dividend events inserted or refreshed, \(paymentStatus); \(summary.deletedCount) events removed."
+                    : "\(summary.paymentsProcessedCount) historical payments credited, \(summary.paymentsFailedCount) individual payment failures"
+                let paymentError = summary.paymentProcessingError.map { "; payment processing issue: \($0)" } ?? ""
+                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.insertedOrUpdatedCount) dividend events inserted or refreshed, \(paymentStatus)\(paymentError); \(summary.deletedCount) events removed."
                 dividendProgress = "Finished"
                 if summary.failedCount > 0 {
                     dividendFailureDetails = summary.results.compactMap {
