@@ -145,6 +145,13 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
             executedAt: utcDate(2026, 12, 10, hour: 10)
         )
         portfolio.cashBalanceGBP = 900
+        makeHolding(
+            in: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: 10,
+            costBasis: 100
+        )
         makePrice(in: context, stock: stock, date: start, close: 10)
         makePrice(in: context, stock: stock, date: utcDate(2026, 12, 11), close: 10)
         makePrice(in: context, stock: stock, date: utcDate(2026, 12, 12), close: 10)
