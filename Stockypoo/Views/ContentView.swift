@@ -177,17 +177,13 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var activePortfolios: [Portfolio] {
-        let active = portfolios.filter { !$0.isArchived }
+    private func sortedPortfolios(_ values: [Portfolio]) -> [Portfolio] {
         let orderLookup = Dictionary(
             portfolioOrder.enumerated().map { ($1, $0) },
             uniquingKeysWith: { first, _ in first }
         )
-        return active.sorted { first, second in
-            let firstID = first.id
-            let secondID = second.id
-
-            guard let firstID, let secondID else {
+        return values.sorted { first, second in
+            guard let firstID = first.id, let secondID = second.id else {
                 return (first.createdAt ?? .distantPast) > (second.createdAt ?? .distantPast)
             }
 
@@ -198,6 +194,10 @@ struct ContentView: View {
             }
             return (first.createdAt ?? .distantPast) > (second.createdAt ?? .distantPast)
         }
+    }
+
+    private var activePortfolios: [Portfolio] {
+        sortedPortfolios(portfolios.filter { !$0.isArchived })
     }
 
     private func loadPortfolioOrder() {
@@ -231,26 +231,7 @@ struct ContentView: View {
     }
 
     private var archivedPortfolios: [Portfolio] {
-        let archived = portfolios.filter { $0.isArchived }
-        let orderLookup = Dictionary(
-            portfolioOrder.enumerated().map { ($1, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        return archived.sorted { first, second in
-            let firstID = first.id
-            let secondID = second.id
-
-            guard let firstID, let secondID else {
-                return (first.createdAt ?? .distantPast) > (second.createdAt ?? .distantPast)
-            }
-
-            let firstOrder = orderLookup[firstID] ?? Int.max
-            let secondOrder = orderLookup[secondID] ?? Int.max
-            if firstOrder != secondOrder {
-                return firstOrder < secondOrder
-            }
-            return (first.createdAt ?? .distantPast) > (second.createdAt ?? .distantPast)
-        }
+        sortedPortfolios(portfolios.filter { $0.isArchived })
     }
 
     private func moveArchivedPortfolios(from source: IndexSet, to destination: Int) {
@@ -1205,7 +1186,7 @@ private struct PerformanceHistoryGeneratorView: View {
             Section {
                 Picker("Portfolio", selection: $selectedPortfolioKey) {
                     Text("All Portfolios").tag("all")
-                    ForEach(portfolios, id: \.objectID) { portfolio in
+                    ForEach(portfolios.filter { !$0.isArchived }, id: \.objectID) { portfolio in
                         Text(portfolio.name ?? "Untitled Portfolio")
                             .tag(portfolio.id?.uuidString ?? "")
                     }
@@ -1494,7 +1475,8 @@ private struct DividendIncomeView: View {
             guard let paymentDate = record.paymentDate else { return false }
             let matchesPortfolio = selectedPortfolioID == "all"
                 || record.portfolio?.id?.uuidString == selectedPortfolioID
-            return matchesPortfolio && (start == nil || paymentDate >= start!)
+            let isActivePortfolio = record.portfolio?.isArchived == false
+            return isActivePortfolio && matchesPortfolio && (start == nil || paymentDate >= start!)
         }
     }
 
@@ -1524,8 +1506,8 @@ private struct DividendIncomeView: View {
 
     private var monthlyIncome: [DividendIncomeMonth] {
         let grouped = Dictionary(grouping: selectedRecords) { record in
-            calendar.dateInterval(of: .month, for: record.paymentDate ?? Date())?.start
-                ?? calendar.startOfDay(for: record.paymentDate ?? Date())
+            calendar.dateInterval(of: .month, for: record.paymentDate ?? .distantPast)?.start
+                ?? calendar.startOfDay(for: record.paymentDate ?? .distantPast)
         }
         return grouped.keys.sorted().map { date in
             let gross = grouped[date, default: []].reduce(Decimal.zero) {
