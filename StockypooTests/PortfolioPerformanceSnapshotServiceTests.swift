@@ -61,6 +61,7 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
 
         XCTAssertEqual(try context.count(for: request), 1)
         XCTAssertEqual(second.id, firstID)
+        XCTAssertEqual(second.createdAt, first.createdAt)
         XCTAssertEqual(second.cashBalanceGBP?.decimalValue, 900)
         XCTAssertEqual(second.totalPortfolioValueGBP?.decimalValue, 920)
     }
