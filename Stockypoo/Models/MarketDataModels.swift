@@ -5,26 +5,25 @@ import CoreData
 /// This lets date-only market data include records whose timestamps are later
 /// than midnight on the valuation date.
 enum UTCDateBoundary {
+    private static let calendar: Calendar = {
+        var value = Calendar(identifier: .gregorian)
+        value.timeZone = TimeZone(secondsFromGMT: 0)!
+        return value
+    }()
+
     static func startOfDay(for date: Date) -> Date {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        return calendar.startOfDay(for: date)
+        calendar.startOfDay(for: date)
     }
 
     /// Converts the calendar date selected in the user's local time zone
     /// into a stable UTC-midnight date-only value.
     static func localCalendarDayAsUTC(for date: Date) -> Date {
         let components = Calendar.current.dateComponents([.year, .month, .day], from: date)
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         return calendar.date(from: components)!
     }
 
     static func endExclusive(for date: Date) -> Date {
-        let dayStart = UTCDateBoundary.startOfDay(for: date)
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        return calendar.date(byAdding: .day, value: 1, to: dayStart)!
+        calendar.date(byAdding: .day, value: 1, to: startOfDay(for: date))!
     }
 }
 
