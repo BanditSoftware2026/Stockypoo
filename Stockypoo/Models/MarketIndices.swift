@@ -1,38 +1,17 @@
 import Foundation
 import CoreData
 
-// Core Data generates the @NSManaged properties from StockypooV8.xcdatamodel.
+// Core Data generates the @NSManaged properties, following the DividendRecord pattern.
 @objc(MarketIndex)
 public class MarketIndex: NSManagedObject {
-    @NSManaged public var id: UUID?
-    @NSManaged public var name: String?
-    @NSManaged public var symbol: String?
-    @NSManaged public var market: String?
-    @NSManaged public var countryCode: String?
-    @NSManaged public var currencyCode: String?
-    @NSManaged public var providerSymbol: String?
-    @NSManaged public var isActive: Bool
-    @NSManaged public var priceBars: NSSet?
-    @NSManaged public var portfolioBenchmarks: NSSet?
 }
 
 @objc(IndexPriceBar)
 public class IndexPriceBar: NSManagedObject {
-    @NSManaged public var id: UUID?
-    @NSManaged public var tradingDate: Date?
-    @NSManaged public var indexValue: NSDecimalNumber?
-    @NSManaged public var returnTypeRawValue: String?
-    @NSManaged public var sourceIdentifier: String?
-    @NSManaged public var fetchedAt: Date?
-    @NSManaged public var marketIndex: MarketIndex?
 }
 
 @objc(PortfolioBenchmark)
 public class PortfolioBenchmark: NSManagedObject {
-    @NSManaged public var id: UUID?
-    @NSManaged public var addedAt: Date?
-    @NSManaged public var portfolio: Portfolio?
-    @NSManaged public var marketIndex: MarketIndex?
 }
 
 enum IndexReturnType: String, CaseIterable {
