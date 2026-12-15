@@ -1,5 +1,11 @@
 import Foundation
 import CoreData
+import OSLog
+
+private let dividendCatalogueLogger = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "Stockypoo",
+    category: "DividendCatalogueSync"
+)
 
 struct MarketDataDividendCatalogueSyncItemResult {
     let stockID: UUID
@@ -89,9 +95,8 @@ struct MarketDataDividendCatalogueSyncService {
                 // The catalogue import has already succeeded. Preserve its
                 // per-stock results and report the payment-processing failure
                 // separately instead of discarding the completed sync summary.
-                print(
-                    "MarketDataDividendCatalogueSyncService dividend payment backfill failed",
-                    error
+                dividendCatalogueLogger.error(
+                    "Dividend payment backfill failed: \(error.localizedDescription, privacy: .public)"
                 )
                 paymentSummary = DividendAutoProcessingSummary(
                     processedCount: 0,
