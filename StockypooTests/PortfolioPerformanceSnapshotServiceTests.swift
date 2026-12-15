@@ -187,6 +187,73 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
         XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, 880)
     }
 
+    func testBackfillsMissingDailySnapshotsFromRealPriceAndCashHistory() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let start = utcDate(2026, 12, 10)
+        let end = utcDate(2026, 12, 12)
+        let portfolio = makePortfolio(in: context)
+        portfolio.startDate = start
+        let stock = makeStock(in: context, symbol: "ABC", currency: "GBP")
+
+        _ = TradeTransaction(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            tradeType: .buy,
+            quantity: 10,
+            pricePerShare: 10,
+            tradeCurrencyCode: "GBP",
+            exchangeRateToGBP: 1,
+            banditFeeGBP: 0,
+            executedAt: utcDate(2026, 12, 10, hour: 10)
+        )
+        portfolio.cashBalanceGBP = 900
+        makeHolding(
+            in: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: 10,
+            costBasis: 100
+        )
+        makePrice(in: context, stock: stock, date: start, close: 10)
+        makePrice(in: context, stock: stock, date: utcDate(2026, 12, 11), close: 11)
+        makePrice(in: context, stock: stock, date: end, close: 12)
+
+        let service = PortfolioPerformanceSnapshotService()
+        let createdCount = try service.backfillMissingSnapshots(
+            for: portfolio,
+            asOf: end,
+            using: PortfolioCashHistoryService(),
+            in: context
+        )
+
+        let request = NSFetchRequest<PortfolioPerformanceSnapshot>(
+            entityName: "PortfolioPerformanceSnapshot"
+        )
+        request.predicate = NSPredicate(format: "portfolio == %@", portfolio)
+        request.sortDescriptors = [
+            NSSortDescriptor(key: "snapshotDate", ascending: true)
+        ]
+        let snapshots = try context.fetch(request)
+
+        XCTAssertEqual(createdCount, 3)
+        XCTAssertEqual(snapshots.count, 3)
+        XCTAssertEqual(snapshots[0].totalPortfolioValueGBP?.decimalValue, 1_000)
+        XCTAssertEqual(snapshots[1].totalPortfolioValueGBP?.decimalValue, 1_010)
+        XCTAssertEqual(snapshots[2].totalPortfolioValueGBP?.decimalValue, 1_020)
+        XCTAssertTrue(snapshots.allSatisfy(\.isValuationComplete))
+
+        let repeatedCount = try service.backfillMissingSnapshots(
+            for: portfolio,
+            asOf: end,
+            using: PortfolioCashHistoryService(),
+            in: context
+        )
+        XCTAssertEqual(repeatedCount, 0)
+        XCTAssertEqual(try context.count(for: request), 3)
+    }
+
     private func makePortfolio(in context: NSManagedObjectContext) -> Portfolio {
         Portfolio(context: context, name: "Test", startingCapitalGBP: 1_000)
     }
