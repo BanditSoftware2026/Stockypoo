@@ -2,6 +2,12 @@ import SwiftUI
 import Charts
 import CoreData
 import Combine
+import OSLog
+
+private let portfolioViewLogger = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "Stockypoo",
+    category: "PortfolioViews"
+)
 
 struct ContentView: View {
 
@@ -150,7 +156,7 @@ struct ContentView: View {
                 }
                 UserDefaults.standard.set(dayNumber, forKey: dailySnapshotKey)
             } catch {
-                print("ContentView recordDailySnapshotsIfNeeded", error)
+                portfolioViewLogger.error("Recording daily snapshots failed: \\(error.localizedDescription, privacy: .public)")
             }
 
             isRecordingDailySnapshots = false
@@ -522,7 +528,7 @@ private struct PortfolioRow: View {
                     ? "Includes closing prices older than seven days for \(valuation.staleHoldingCount) holding\(valuation.staleHoldingCount == 1 ? "" : "s")."
                     : nil
             } catch {
-                print("PortfolioRow refreshPortfolioValuation", error)
+                portfolioViewLogger.error("Refreshing portfolio valuation failed: \\(error.localizedDescription, privacy: .public)")
                 valuationMessage = "Unable to recalculate the valuation. The last calculated value is retained where available."
             }
         }
