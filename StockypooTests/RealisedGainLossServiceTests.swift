@@ -491,7 +491,7 @@ final class RealisedGainLossServiceTests: XCTestCase {
         ) { error in
             guard let purchaseError = error as? InvestmentPurchaseError,
                   case .insufficientCash(let required, let available) = purchaseError else {
-                return XCTFail("Expected insufficientCash, got \\(error)")
+                return XCTFail("Expected insufficientCash, got \(error)")
             }
             XCTAssertEqual(required, 20)
             XCTAssertEqual(available, 10)
