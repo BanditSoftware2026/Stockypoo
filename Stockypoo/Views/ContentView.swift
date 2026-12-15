@@ -754,7 +754,7 @@ private struct PortfolioPerformanceView: View {
     }
 
     private var aggregatePoints: [PortfolioPerformancePoint] {
-        let selectedIDs = Set(selectedPortfolios.map(\\.objectID))
+        let selectedIDs = Set(selectedPortfolios.map(\.objectID))
         let relevantSnapshots = snapshots.filter {
             guard let portfolio = $0.portfolio else { return false }
             return selectedIDs.contains(portfolio.objectID)
@@ -765,9 +765,9 @@ private struct PortfolioPerformanceView: View {
             by: { $0.portfolio!.objectID }
         )
         let firstSnapshotDateByPortfolio = snapshotsByPortfolio.mapValues { portfolioSnapshots in
-            portfolioSnapshots.compactMap(\\.snapshotDate).min() ?? .distantPast
+            portfolioSnapshots.compactMap(\.snapshotDate).min() ?? .distantPast
         }
-        let dates = Set(relevantSnapshots.compactMap(\\.snapshotDate)).sorted()
+        let dates = Set(relevantSnapshots.compactMap(\.snapshotDate)).sorted()
 
         return dates.compactMap { date in
             let eligiblePortfolios = selectedPortfolios.filter { portfolio in
