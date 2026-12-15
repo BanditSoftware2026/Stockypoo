@@ -176,7 +176,12 @@ struct PortfolioPerformanceAggregation {
 
                 while index < portfolioSnapshots.count,
                       portfolioSnapshots[index].date <= date {
-                    latestValues[portfolioID] = portfolioSnapshots[index]
+                    let candidate = portfolioSnapshots[index]
+                    // An incomplete refresh (for example, a temporary provider
+                    // outage) must not displace the last complete valuation.
+                    if candidate.isComplete, candidate.valueGBP != nil {
+                        latestValues[portfolioID] = candidate
+                    }
                     index += 1
                 }
                 snapshotIndexes[portfolioID] = index
