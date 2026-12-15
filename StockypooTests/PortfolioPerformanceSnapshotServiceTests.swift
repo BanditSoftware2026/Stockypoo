@@ -279,7 +279,9 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
         historicalPortfolio.startingCapitalGBP = 100_000
 
         let newPortfolio = makePortfolio(in: context)
-        newPortfolio.startDate = utcDate(2026, 12, 10)
+        // Existing portfolios may use createdAt as their inception date.
+        newPortfolio.startDate = nil
+        newPortfolio.createdAt = utcDate(2026, 12, 10)
         newPortfolio.startingCapitalGBP = 100_000
 
         let baseline = PortfolioPerformancePoint(
