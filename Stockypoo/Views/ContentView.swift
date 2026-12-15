@@ -754,49 +754,39 @@ private struct PortfolioPerformanceView: View {
     }
 
     private var aggregatePoints: [PortfolioPerformancePoint] {
-        let selectedIDs = Set(selectedPortfolios.map(\.objectID))
+        let selectedIDs = Set(selectedPortfolios.map(\\.objectID))
         let relevantSnapshots = snapshots.filter {
             guard let portfolio = $0.portfolio else { return false }
             return selectedIDs.contains(portfolio.objectID)
         }
 
-        let grouped = Dictionary(grouping: relevantSnapshots) {
-            $0.snapshotDate ?? $0.createdAt ?? .distantPast
+        let snapshotsByPortfolio = Dictionary(
+            grouping: relevantSnapshots,
+            by: { $0.portfolio!.objectID }
+        )
+        let firstSnapshotDateByPortfolio = snapshotsByPortfolio.mapValues { portfolioSnapshots in
+            portfolioSnapshots.compactMap(\\.snapshotDate).min() ?? .distantPast
         }
-        let firstSnapshotDateByPortfolio = Dictionary(
-            grouping: relevantSnapshots.compactMap { snapshot -> (NSManagedObjectID, Date)? in
-                guard let portfolioID = snapshot.portfolio?.objectID,
-                      let date = snapshot.snapshotDate ?? snapshot.createdAt else {
-                    return nil
-                }
-                return (portfolioID, date)
-            },
-            by: { $0.0 }
-        ).mapValues { entries in
-            entries.map { $0.1 }.min() ?? .distantPast
-        }
+        let dates = Set(relevantSnapshots.compactMap(\\.snapshotDate)).sorted()
 
-        return grouped.keys.sorted().compactMap { date in
+        return dates.compactMap { date in
             let eligiblePortfolios = selectedPortfolios.filter { portfolio in
-                // The first available snapshot defines the visible history start.
-                // This also permits deliberately backdated synthetic debug history.
                 let historyStart = firstSnapshotDateByPortfolio[portfolio.objectID]
                     ?? (portfolio.startDate ?? portfolio.createdAt ?? .distantPast)
                 return historyStart <= date
             }
             guard !eligiblePortfolios.isEmpty else { return nil }
 
-            let snapshotsByPortfolio = Dictionary(
-                grouping: grouped[date] ?? [],
-                by: { $0.portfolio?.objectID }
-            )
-
             var total: Decimal = .zero
 
             for portfolio in eligiblePortfolios {
                 guard
-                    let dailySnapshots = snapshotsByPortfolio[portfolio.objectID],
-                    let snapshot = dailySnapshots.first,
+                    let portfolioSnapshots = snapshotsByPortfolio[portfolio.objectID],
+                    let snapshot = portfolioSnapshots
+                        .filter({ ($0.snapshotDate ?? .distantPast) <= date })
+                        .max(by: {
+                            ($0.snapshotDate ?? .distantPast) < ($1.snapshotDate ?? .distantPast)
+                        }),
                     snapshot.isValuationComplete,
                     let value = snapshot.totalPortfolioValueGBP
                 else {
@@ -836,12 +826,17 @@ private struct PortfolioPerformanceView: View {
     }
 
     private var periodChangeGBP: Decimal? {
-        guard let baselinePoint, let currentPoint else { return nil }
+        guard chartPoints.count >= 2,
+              let baselinePoint,
+              let currentPoint else {
+            return nil
+        }
         return currentPoint.valueGBP - baselinePoint.valueGBP
     }
 
     private var periodReturnPercentage: Decimal? {
         guard
+            chartPoints.count >= 2,
             let baselinePoint,
             let currentPoint,
             baselinePoint.valueGBP > .zero
@@ -872,6 +867,7 @@ private struct PortfolioPerformanceView: View {
             .padding()
         }
         .background(Color(.systemGroupedBackground))
+        .onAppear(perform: backfillPerformanceHistory)
         .navigationTitle("Performance")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -891,6 +887,32 @@ private struct PortfolioPerformanceView: View {
                 PerformanceHistoryGeneratorView()
             }
             .navigationViewStyle(.stack)
+        }
+    }
+
+    private func backfillPerformanceHistory() {
+        let currentPortfolios = Array(portfolios)
+        guard !currentPortfolios.isEmpty else { return }
+
+        do {
+            let service = PortfolioPerformanceSnapshotService()
+            let cashHistory = PortfolioCashHistoryService()
+            let valuationDate = Date()
+
+            for portfolio in currentPortfolios {
+                _ = try service.backfillMissingSnapshots(
+                    for: portfolio,
+                    asOf: valuationDate,
+                    using: cashHistory,
+                    in: context
+                )
+            }
+
+            if context.hasChanges {
+                try context.save()
+            }
+        } catch {
+            print("PortfolioPerformanceView backfillPerformanceHistory", error)
         }
     }
 
@@ -1038,6 +1060,12 @@ private struct PortfolioPerformanceView: View {
                             y: .value(selectedMetric.title, plottedValue)
                         )
                         .opacity(0.10)
+
+                        PointMark(
+                            x: .value("Date", point.date),
+                            y: .value(selectedMetric.title, plottedValue)
+                        )
+                        .symbolSize(24)
                     }
 
                     if selectedMetric == .returns {
@@ -1083,7 +1111,7 @@ private struct PortfolioPerformanceView: View {
 
             Text("Return is measured from the first complete valuation on or before the selected period's start, to the latest complete valuation. For All Portfolios, values are combined before the percentage is calculated; individual portfolio returns are not averaged.")
 
-            Text("The combined chart only includes dates where every portfolio that had started by that date has a complete valuation. Incomplete dates are omitted rather than understating the total.")
+            Text("For combined performance, each portfolio contributes its latest complete valuation on or before each chart date. A portfolio is included only after its own performance history begins. Incomplete valuations are omitted rather than understating the total.")
 
             Text("Values include cash and investments, so dividends and trading costs are reflected. The current simulator does not support additional deposits or withdrawals after the initial starting capital.")
         }
