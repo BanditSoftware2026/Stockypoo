@@ -11,6 +11,7 @@
 		E40000000000000000000003 /* LondonStrategicEdgeProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40000000000000000000004 /* LondonStrategicEdgeProviderTests.swift */; };
 		9A0000000000000000000001 /* TaxSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0000000000000000000002 /* TaxSettingsView.swift */; };
 		F30000000000000000000001 /* SimulationRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000002 /* SimulationRules.swift */; };
+		F30000000000000000000003 /* HistoricalTaxYearDefaultsSeeder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000004 /* HistoricalTaxYearDefaultsSeeder.swift */; };
 		A70000000000000000000001 /* InvestmentPurchaseService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70000000000000000000002 /* InvestmentPurchaseService.swift */; };
 		A80000000000000000000001 /* BuyInvestmentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A80000000000000000000002 /* BuyInvestmentView.swift */; };
 		C20000000000000000000001 /* SellInvestmentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000002 /* SellInvestmentView.swift */; };
@@ -88,6 +89,7 @@
 		E40000000000000000000004 /* LondonStrategicEdgeProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeProviderTests.swift; sourceTree = "<group>"; };
 		9A0000000000000000000002 /* TaxSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaxSettingsView.swift; sourceTree = "<group>"; };
 		F30000000000000000000002 /* SimulationRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulationRules.swift; sourceTree = "<group>"; };
+		F30000000000000000000004 /* HistoricalTaxYearDefaultsSeeder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoricalTaxYearDefaultsSeeder.swift; sourceTree = "<group>"; };
 		95BD441730CABE0900C6662A /* StockypooV3.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV3.xcdatamodel; sourceTree = "<group>"; };
 		C40000000000000000000002 /* StockypooV4.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV4.xcdatamodel; sourceTree = "<group>"; };
 		C50000000000000000000002 /* StockypooV5.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV5.xcdatamodel; sourceTree = "<group>"; };
@@ -228,6 +230,7 @@
 			isa = PBXGroup;
 			children = (
 				F30000000000000000000002 /* SimulationRules.swift */,
+				F30000000000000000000004 /* HistoricalTaxYearDefaultsSeeder.swift */,
 				95BD440130CAB86700C6662A /* TradeTransaction.swift */,
 				95BD440230CAB86700C6662A /* Holding.swift */,
 				95BD440330CAB86700C6662A /* BanditBankEntry.swift */,
@@ -417,6 +420,7 @@
 				95BD440C30CAB86700C6662A /* Portfolio.swift in Sources */,
 				95BD43FE30CAB85900C6662A /* StockypooApp.swift in Sources */,
 				F30000000000000000000001 /* SimulationRules.swift in Sources */,
+				F30000000000000000000003 /* HistoricalTaxYearDefaultsSeeder.swift in Sources */,
 				95BD440930CAB86700C6662A /* TradeTransaction.swift in Sources */,
 				95BD43FF30CAB85900C6662A /* PersistenceController.swift in Sources */,
 				95BD441030CAB86700C6662A /* TaxTransaction.swift in Sources */,
