@@ -25,6 +25,7 @@ struct ContentView: View {
     @State private var showingDeleteConfirmation = false
     @State private var showingDeleteError = false
     @State private var deleteErrorMessage = ""
+    @State private var isRecordingDailySnapshots = false
 
     private let portfolioOrderKey = "portfolioDisplayOrder"
     private let dailySnapshotKey = "ContentView.lastDailySnapshotUTC"
@@ -124,12 +125,15 @@ struct ContentView: View {
         let dayNumber = Int(
             UTCDateBoundary.startOfDay(for: snapshotDate).timeIntervalSince1970 / 86_400
         )
-        guard UserDefaults.standard.integer(forKey: dailySnapshotKey) != dayNumber else {
+        guard UserDefaults.standard.integer(forKey: dailySnapshotKey) != dayNumber,
+              !isRecordingDailySnapshots else {
             return
         }
 
         let currentPortfolios = activePortfolios
+        isRecordingDailySnapshots = true
         Task { @MainActor in
+            defer { isRecordingDailySnapshots = false }
             await ExchangeRatePreparationService().prepareRates(
                 for: currentPortfolios,
                 asOf: snapshotDate,
@@ -924,6 +928,14 @@ private struct PortfolioPerformanceView: View {
 
         // Only run the repair once per portfolio and code version. Capture
         // identifiers on the view context; never pass managed objects across queues.
+        // Remove legacy per-day keys created by the previous implementation.
+        for id in portfolioIDs {
+            let legacyPrefix = "performanceHistory.rebuilt.v4.\(id.uuidString)."
+            for key in UserDefaults.standard.dictionaryRepresentation().keys
+                where key.hasPrefix(legacyPrefix) {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
         let keysByID = Dictionary(
             uniqueKeysWithValues: portfolioIDs.map {
                 ($0, "performanceHistory.rebuilt.v4.\($0.uuidString)")
