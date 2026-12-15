@@ -54,6 +54,7 @@ struct MarketDataDividendCatalogueSyncService {
         using provider: MarketDataProvider,
         in context: NSManagedObjectContext,
         fetchedAt: Date = Date(),
+        processPayments: Bool = true,
         progress: ((Int, Int, String) -> Void)? = nil
     ) async throws -> MarketDataDividendCatalogueSyncSummary {
         let run = try await runner.synchronise(
@@ -78,8 +79,18 @@ struct MarketDataDividendCatalogueSyncService {
         // portfolio dividends in payment-date order. This is deliberately
         // outside the per-stock runner so the dividend allowance is applied
         // chronologically across the complete catalogue.
-        let paymentSummary = try await DividendAutoProcessingService()
-            .processMaturedDividends(in: context, asOf: fetchedAt)
+        let paymentSummary: DividendAutoProcessingSummary
+        if processPayments {
+            paymentSummary = try await DividendAutoProcessingService()
+                .processMaturedDividends(in: context, asOf: fetchedAt)
+        } else {
+            paymentSummary = DividendAutoProcessingSummary(
+                processedCount: 0,
+                alreadyProcessedCount: 0,
+                noEntitlementCount: 0,
+                failedCount: 0
+            )
+        }
         print(
             "MarketDataDividendCatalogueSyncService posted portfolio dividends",
             paymentSummary.processedCount,
