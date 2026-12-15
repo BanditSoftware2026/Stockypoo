@@ -257,7 +257,7 @@ struct PortfolioPerformanceSnapshotService {
             format: "portfolio == %@ AND paymentDate >= %@ AND paymentDate < %@",
             portfolio,
             firstDay as NSDate,
-            utcEndOfDay(for: lastDay) as NSDate
+            UTCDateBoundary.endExclusive(for: lastDay) as NSDate
         )
         for dividend in try context.fetch(dividendRequest) {
             if let paymentDate = dividend.paymentDate {
