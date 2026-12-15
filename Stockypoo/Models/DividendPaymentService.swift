@@ -138,6 +138,7 @@ struct DividendAutoProcessingSummary {
     let processedCount: Int
     let alreadyProcessedCount: Int
     let noEntitlementCount: Int
+    let failedCount: Int
 }
 
 /// Backfills every matured cash dividend for every portfolio from the imported
@@ -211,12 +212,24 @@ struct DividendAutoProcessingService {
                         continue
                     }
 
-                    let sharesHeld = try InvestmentShareHistory().sharesHeld(
-                        by: portfolio,
-                        in: stock,
-                        before: exDate,
-                        in: context
-                    )
+                    let sharesHeld: Decimal
+                    do {
+                        sharesHeld = try InvestmentShareHistory().sharesHeld(
+                            by: portfolio,
+                            in: stock,
+                            before: exDate,
+                            in: context
+                        )
+                    } catch {
+                        noEntitlementCount += 1
+                        print(
+                            "DividendAutoProcessingService invalid share history",
+                            portfolio.name ?? "Portfolio",
+                            stock.symbol ?? "Stock",
+                            error
+                        )
+                        continue
+                    }
                     guard sharesHeld > .zero else {
                         noEntitlementCount += 1
                         continue
@@ -245,13 +258,20 @@ struct DividendAutoProcessingService {
                 date: job.paymentDate
             )
         })
-        try await ExchangeRatePreparationService().prepareRates(
-            for: fxRequests,
-            in: context
-        )
+        do {
+            try await ExchangeRatePreparationService().prepareRates(
+                for: fxRequests,
+                in: context
+            )
+        } catch {
+            // Continue with rates already cached; only the affected dividends
+            // will remain pending when their historical FX rate is unavailable.
+            print("DividendAutoProcessingService historical FX preparation", error)
+        }
 
         return try await context.perform {
             var processedCount = 0
+            var failedCount = 0
             var earliestPaymentByPortfolio: [NSManagedObjectID: Date] = [:]
             var affectedPortfolios: [NSManagedObjectID: Portfolio] = [:]
 
@@ -268,18 +288,33 @@ struct DividendAutoProcessingService {
                     continue
                 }
 
-                let calculation = try DividendCalculationService().calculate(
-                    event: event,
-                    for: portfolio,
-                    in: context
-                )
-                _ = try DividendPaymentService().process(
-                    calculation,
-                    for: portfolio,
-                    stock: stock,
-                    processingDate: processingDate,
-                    in: context
-                )
+                let insertedBefore = context.insertedObjects
+                do {
+                    let calculation = try DividendCalculationService().calculate(
+                        event: event,
+                        for: portfolio,
+                        in: context
+                    )
+                    _ = try DividendPaymentService().process(
+                        calculation,
+                        for: portfolio,
+                        stock: stock,
+                        processingDate: processingDate,
+                        in: context
+                    )
+                } catch {
+                    for insertedObject in context.insertedObjects.subtracting(insertedBefore) {
+                        context.delete(insertedObject)
+                    }
+                    failedCount += 1
+                    print(
+                        "DividendAutoProcessingService could not post dividend",
+                        stock.symbol ?? "Stock",
+                        job.paymentDate,
+                        error
+                    )
+                    continue
+                }
 
                 processedCount += 1
                 affectedPortfolios[portfolio.objectID] = portfolio
@@ -318,7 +353,8 @@ struct DividendAutoProcessingService {
             return DividendAutoProcessingSummary(
                 processedCount: processedCount,
                 alreadyProcessedCount: preparation.1,
-                noEntitlementCount: preparation.2
+                noEntitlementCount: preparation.2,
+                failedCount: failedCount
             )
         }
     }
