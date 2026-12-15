@@ -293,17 +293,28 @@ struct PortfolioPerformanceSnapshotService {
         var existingByDate: [Date: PortfolioPerformanceSnapshot] = [:]
         for snapshot in existingSnapshots {
             if let snapshotDate = snapshot.snapshotDate {
-                existingByDate[utcStartOfDay(for: snapshotDate)] = snapshot
+                let day = utcStartOfDay(for: snapshotDate)
+                existingByDate[day] = snapshot
+                // Include stored dates even when the corresponding price bar
+                // is no longer in the candidate set. They must be revalidated.
+                valuationDates.insert(day)
             }
         }
 
         var createdOrUpdatedCount = 0
         for snapshotDate in valuationDates.sorted() {
-            if let existing = existingByDate[snapshotDate],
-               existing.isValuationComplete,
-               existing.totalPortfolioValueGBP != nil {
-                continue
-            }
+            let existing = existingByDate[snapshotDate]
+            let previousCash = existing?.cashBalanceGBP?.decimalValue
+            let previousMarketValue = existing?.holdingsMarketValueGBP?.decimalValue
+            let previousCostBasis = existing?.holdingsCostBasisGBP?.decimalValue
+            let previousTotalValue = existing?.totalPortfolioValueGBP?.decimalValue
+            let previousReturn = existing?.totalReturnGBP?.decimalValue
+            let previousReturnPercentage = existing?.totalReturnPercentage?.decimalValue
+            let previousComplete = existing?.isValuationComplete
+            let previousValuedCount = existing?.valuedHoldingCount
+            let previousStaleCount = existing?.stalePriceCount
+            let previousMissingPriceCount = existing?.missingPriceCount
+            let previousMissingRateCount = existing?.missingExchangeRateCount
 
             let endOfDay = utcEndOfDay(for: snapshotDate)
             let cash = try cashHistory.cashBalance(
@@ -311,13 +322,29 @@ struct PortfolioPerformanceSnapshotService {
                 asOf: endOfDay,
                 in: context
             )
-            _ = try recordSnapshot(
+            let refreshed = try recordSnapshot(
                 for: portfolio,
                 asOf: endOfDay,
                 cashBalanceGBP: cash,
                 in: context
             )
-            createdOrUpdatedCount += 1
+
+            let hasChanged = existing == nil
+                || previousCash != refreshed.cashBalanceGBP?.decimalValue
+                || previousMarketValue != refreshed.holdingsMarketValueGBP?.decimalValue
+                || previousCostBasis != refreshed.holdingsCostBasisGBP?.decimalValue
+                || previousTotalValue != refreshed.totalPortfolioValueGBP?.decimalValue
+                || previousReturn != refreshed.totalReturnGBP?.decimalValue
+                || previousReturnPercentage != refreshed.totalReturnPercentage?.decimalValue
+                || previousComplete != refreshed.isValuationComplete
+                || previousValuedCount != refreshed.valuedHoldingCount
+                || previousStaleCount != refreshed.stalePriceCount
+                || previousMissingPriceCount != refreshed.missingPriceCount
+                || previousMissingRateCount != refreshed.missingExchangeRateCount
+
+            if hasChanged {
+                createdOrUpdatedCount += 1
+            }
         }
 
         return createdOrUpdatedCount
