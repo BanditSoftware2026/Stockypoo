@@ -283,7 +283,10 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
 
         let secondPortfolio = makePortfolio(in: context)
         secondPortfolio.name = "Second"
-        secondPortfolio.startDate = secondDate
+        // This portfolio existed from the beginning, but its first stored
+        // snapshot was recorded late. It must not suddenly enter the total
+        // only when that first snapshot appears.
+        secondPortfolio.startDate = firstDate
 
         let firstOpening = makeSnapshot(
             in: context,
@@ -317,8 +320,8 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
             for: [firstPortfolio, secondPortfolio],
             snapshots: snapshots
         )
-        XCTAssertEqual(allPortfolios.map(\.date), [firstDate, secondDate, thirdDate])
-        XCTAssertEqual(allPortfolios.map(\.valueGBP), [1_000, 1_500, 1_600])
+        XCTAssertEqual(allPortfolios.map(\.date), [secondDate, thirdDate])
+        XCTAssertEqual(allPortfolios.map(\.valueGBP), [1_500, 1_600])
 
         let secondOnly = aggregation.points(
             for: [secondPortfolio],
