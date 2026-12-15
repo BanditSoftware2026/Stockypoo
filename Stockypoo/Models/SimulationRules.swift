@@ -57,14 +57,16 @@ extension SimulationSettings {
 enum SimulationRulesSeeder {
 
     static let initialTaxYear = "2026/27"
-    static let defaultCapitalGainsTaxRate: Decimal = Decimal(string: "0.40")!
-    static let defaultDividendTaxRate: Decimal = .zero
+    static let defaultCapitalGainsTaxRate: Decimal = Decimal(string: "0.24")!
+    static let defaultDividendTaxRate: Decimal = Decimal(string: "0.3575")!
     static let defaultDividendAllowanceGBP: Decimal = 500
     private static let flatRateRulesVersion = "2.0"
 
     static func seedDefaultsIfNeeded(in context: NSManagedObjectContext) throws {
         try context.performAndWait {
             var changed = try migrateLegacyTaxYearDates(in: context)
+            let historicalDefaultsAdded = try HistoricalTaxYearDefaultsSeeder.seedMissingDefaults(in: context)
+            changed = changed || historicalDefaultsAdded
             let migratedBands = try migrateLegacyTaxBands(in: context)
             changed = changed || migratedBands
 
@@ -78,7 +80,7 @@ enum SimulationRulesSeeder {
                     taxYear: initialTaxYear,
                     startDate: ukTaxYearDate(year: 2026, month: 4, day: 6),
                     endDate: ukTaxYearDate(year: 2027, month: 4, day: 5),
-                    annualCGTExemptionGBP: 5000,
+                    annualCGTExemptionGBP: 3000,
                     capitalGainsTaxRate: defaultCapitalGainsTaxRate,
                     dividendTaxRate: defaultDividendTaxRate,
                     dividendAllowanceGBP: defaultDividendAllowanceGBP
