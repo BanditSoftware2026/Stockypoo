@@ -207,7 +207,7 @@
         <attribute name="updatedAt" attributeType="Date" usesScalarValueType="NO"/>
     </entity>
 
-    <entity name="MarketIndex" representedClassName="MarketIndex" syncable="YES" codeGenerationType="class">
+    <entity name="MarketIndex" representedClassName="MarketIndex" syncable="YES" codeGenerationType="category">
         <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
         <attribute name="name" attributeType="String"/>
         <attribute name="symbol" attributeType="String"/>
@@ -219,7 +219,7 @@
         <relationship name="priceBars" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="IndexPriceBar" inverseName="marketIndex" inverseEntity="IndexPriceBar"/>
         <relationship name="portfolioBenchmarks" optional="YES" toMany="YES" deletionRule="Cascade" destinationEntity="PortfolioBenchmark" inverseName="marketIndex" inverseEntity="PortfolioBenchmark"/>
     </entity>
-    <entity name="IndexPriceBar" representedClassName="IndexPriceBar" syncable="YES" codeGenerationType="class">
+    <entity name="IndexPriceBar" representedClassName="IndexPriceBar" syncable="YES" codeGenerationType="category">
         <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
         <attribute name="tradingDate" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="indexValue" attributeType="Decimal" defaultValueString="0"/>
@@ -228,7 +228,7 @@
         <attribute name="fetchedAt" attributeType="Date" usesScalarValueType="NO"/>
         <relationship name="marketIndex" maxCount="1" deletionRule="Nullify" destinationEntity="MarketIndex" inverseName="priceBars" inverseEntity="MarketIndex"/>
     </entity>
-    <entity name="PortfolioBenchmark" representedClassName="PortfolioBenchmark" syncable="YES" codeGenerationType="class">
+    <entity name="PortfolioBenchmark" representedClassName="PortfolioBenchmark" syncable="YES" codeGenerationType="category">
         <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
         <attribute name="addedAt" attributeType="Date" usesScalarValueType="NO"/>
         <relationship name="portfolio" maxCount="1" deletionRule="Nullify" destinationEntity="Portfolio" inverseName="benchmarks" inverseEntity="Portfolio"/>
