@@ -729,6 +729,7 @@ private struct PortfolioPerformanceView: View {
     @State private var selectedMetric: PortfolioPerformanceMetric = .value
     @State private var showingHistoryGenerator = false
     @State private var isBackfillingPerformanceHistory = false
+    @State private var aggregatePointsCache: [PortfolioPerformancePoint] = []
 
     private var selectedPortfolios: [Portfolio] {
         guard selectedPortfolioKey != "all",
@@ -740,7 +741,11 @@ private struct PortfolioPerformanceView: View {
     }
 
     private var aggregatePoints: [PortfolioPerformancePoint] {
-        PortfolioPerformanceAggregation().points(
+        aggregatePointsCache
+    }
+
+    private func refreshAggregatePoints() {
+        aggregatePointsCache = PortfolioPerformanceAggregation().points(
             for: selectedPortfolios,
             snapshots: Array(snapshots)
         )
@@ -839,7 +844,25 @@ private struct PortfolioPerformanceView: View {
             .padding()
         }
         .background(Color(.systemGroupedBackground))
-.task { await backfillPerformanceHistory() }
+.task {
+            refreshAggregatePoints()
+            await backfillPerformanceHistory()
+            refreshAggregatePoints()
+        }
+        .onChange(of: selectedPortfolioKey) { _ in
+            refreshAggregatePoints()
+        }
+        .onChange(of: snapshots.count) { _ in
+            refreshAggregatePoints()
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(
+                for: .NSManagedObjectContextObjectsDidChange,
+                object: context
+            )
+        ) { _ in
+            refreshAggregatePoints()
+        }
         .navigationTitle("Performance")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
