@@ -1,19 +1,6 @@
 import Foundation
 import CoreData
 
-// Core Data generates the @NSManaged properties, following the DividendRecord pattern.
-@objc(MarketIndex)
-public class MarketIndex: NSManagedObject {
-}
-
-@objc(IndexPriceBar)
-public class IndexPriceBar: NSManagedObject {
-}
-
-@objc(PortfolioBenchmark)
-public class PortfolioBenchmark: NSManagedObject {
-}
-
 enum IndexReturnType: String, CaseIterable {
     case price
     case totalReturn
