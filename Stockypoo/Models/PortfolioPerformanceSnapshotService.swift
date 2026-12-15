@@ -168,7 +168,7 @@ struct PortfolioPerformanceSnapshotService {
         let holdings = try context.fetch(holdingRequest)
 
         var stocksByID: [NSManagedObjectID: Stock] = [:]
-        for stock in trades.compactMap(\\.stock) + holdings.compactMap(\\.stock) {
+        for stock in trades.compactMap(\.stock) + holdings.compactMap(\.stock) {
             stocksByID[stock.objectID] = stock
         }
 
