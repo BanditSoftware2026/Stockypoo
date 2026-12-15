@@ -855,7 +855,7 @@ private struct PortfolioPerformanceView: View {
         // corrected snapshot logic ships, rather than on every screen visit.
         let portfoliosNeedingRepair = currentPortfolios.filter { portfolio in
             guard let id = portfolio.id else { return true }
-            let key = "performanceHistory.rebuilt.v2.\\(id.uuidString)"
+            let key = "performanceHistory.rebuilt.v2.\(id.uuidString)"
             return !UserDefaults.standard.bool(forKey: key)
         }
         guard !portfoliosNeedingRepair.isEmpty else { return }
@@ -883,7 +883,7 @@ private struct PortfolioPerformanceView: View {
 
             for portfolio in portfoliosNeedingRepair {
                 guard let id = portfolio.id else { continue }
-                let key = "performanceHistory.rebuilt.v2.\\(id.uuidString)"
+                let key = "performanceHistory.rebuilt.v2.\(id.uuidString)"
                 UserDefaults.standard.set(true, forKey: key)
             }
         } catch {
