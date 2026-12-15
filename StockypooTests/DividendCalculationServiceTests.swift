@@ -349,6 +349,46 @@ final class DividendCalculationServiceTests: XCTestCase {
         }
     }
 
+    func testRejectsUnknownTradeTypeInsteadOfTreatingItAsBuy() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context)
+        let exDate = utcDate(year: 2026, month: 12, day: 10)
+
+        let trade = makeTrade(
+            in: context,
+            portfolio: portfolio,
+            stock: stock,
+            type: .buy,
+            quantity: 10,
+            executedAt: utcDate(year: 2026, month: 12, day: 1, hour: 10)
+        )
+        trade.tradeTypeRawValue = "unknown"
+
+        let event = makeDividendEvent(in: context, stock: stock, exDate: exDate)
+        makeRate(
+            in: context,
+            date: utcDate(year: 2027, month: 1, day: 8),
+            base: "USD",
+            quote: "GBP",
+            value: "1"
+        )
+
+        XCTAssertThrowsError(
+            try DividendCalculationService().calculate(
+                event: event,
+                for: portfolio,
+                in: context
+            )
+        ) { error in
+            XCTAssertEqual(
+                error as? DividendCalculationError,
+                .invalidTradeHistory
+            )
+        }
+    }
+
     func testRejectsCombinedTaxRatesAboveOne() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
