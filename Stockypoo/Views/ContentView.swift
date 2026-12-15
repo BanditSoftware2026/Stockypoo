@@ -722,6 +722,8 @@ private enum PortfolioPerformanceMetric: String, CaseIterable, Identifiable {
 
 private struct PortfolioPerformanceView: View {
 
+    @Environment(\.managedObjectContext) private var context
+
     @FetchRequest(
         sortDescriptors: [NSSortDescriptor(key: "createdAt", ascending: true)]
     )
