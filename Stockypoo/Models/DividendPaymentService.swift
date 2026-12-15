@@ -247,6 +247,14 @@ struct DividendAutoProcessingService {
                 }
             }
 
+            // The next stage awaits historical FX preparation and then reloads
+            // these objects by ID. Persist the current context first so newly
+            // imported events and in-memory test fixtures have permanent IDs
+            // that can be resolved after that asynchronous boundary.
+            if context.hasChanges {
+                try context.save()
+            }
+
             return (jobs, alreadyProcessedCount, noEntitlementCount)
         }
 
