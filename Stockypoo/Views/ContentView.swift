@@ -928,7 +928,7 @@ private struct PortfolioPerformanceView: View {
 
     @ViewBuilder
     private var summarySection: some View {
-        if let currentPoint, let periodChangeGBP, let periodReturnPercentage {
+        if let currentPoint {
             VStack(alignment: .leading, spacing: 8) {
                 Text(selectedMetric == .value ? "CURRENT PORTFOLIO VALUE" : "RETURN OVER SELECTED PERIOD")
                     .font(.caption)
@@ -942,10 +942,16 @@ private struct PortfolioPerformanceView: View {
                         .minimumScaleFactor(0.7)
                         .lineLimit(1)
 
-                    Text("\(periodChangeGBP.formatted(.currency(code: "GBP"))) (\(periodReturnPercentage.formatted(.number.precision(.fractionLength(2))))%) over \(selectedPeriod.title)")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundColor(periodChangeGBP >= .zero ? .green : .red)
-                } else {
+                    if let periodChangeGBP, let periodReturnPercentage {
+                        Text("\(periodChangeGBP.formatted(.currency(code: "GBP"))) (\(periodReturnPercentage.formatted(.number.precision(.fractionLength(2))))%) over \(selectedPeriod.title)")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundColor(periodChangeGBP >= .zero ? .green : .red)
+                    } else {
+                        Text("A second complete valuation is needed to calculate growth.")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
+                } else if let periodChangeGBP, let periodReturnPercentage {
                     Text("\(periodReturnPercentage.formatted(.number.precision(.fractionLength(2))))%")
                         .font(.system(size: 34, weight: .bold, design: .rounded))
                         .minimumScaleFactor(0.7)
@@ -953,6 +959,14 @@ private struct PortfolioPerformanceView: View {
                         .foregroundColor(periodChangeGBP >= .zero ? .green : .red)
 
                     Text("\(periodChangeGBP.formatted(.currency(code: "GBP"))) change · from \(baselinePoint?.valueGBP.formatted(.currency(code: "GBP")) ?? "—")")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                } else {
+                    Text(currentPoint.valueGBP, format: .currency(code: "GBP"))
+                        .font(.system(size: 30, weight: .bold, design: .rounded))
+                        .minimumScaleFactor(0.7)
+                        .lineLimit(1)
+                    Text("A second complete valuation is needed to calculate return.")
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                 }
@@ -970,16 +984,12 @@ private struct PortfolioPerformanceView: View {
                 Image(systemName: "chart.xyaxis.line")
                     .font(.title)
                     .foregroundColor(.secondary)
-                Text("Not enough performance history")
+                Text("No complete performance valuations")
                     .font(.subheadline.weight(.semibold))
-                Text(
-                    selectedPeriod == .all
-                        ? "Complete daily valuations will appear here as Stockypoo records them."
-                        : "There is no complete valuation at or before the start of this period. Try a longer period or All."
-                )
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
+                Text("Historical prices or exchange rates may be missing. Check the market data for this portfolio and try again.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
             .padding(22)
@@ -1064,7 +1074,7 @@ private struct PortfolioPerformanceView: View {
             Label("How performance is calculated", systemImage: "info.circle")
                 .font(.subheadline.weight(.semibold))
 
-            Text("Return is measured from the first complete valuation on or before the selected period's start, to the latest complete valuation. For All Portfolios, values are combined before the percentage is calculated; individual portfolio returns are not averaged.")
+            Text("Return is measured from the latest complete valuation on or before the selected period's start, or the earliest available valuation when the portfolio has less history, to the latest complete valuation. For All Portfolios, values are combined before the percentage is calculated; individual portfolio returns are not averaged.")
 
             Text("For combined performance, each portfolio contributes its latest complete valuation on or before each chart date. A portfolio is included only after its own performance history begins. Incomplete valuations are omitted rather than understating the total.")
 
