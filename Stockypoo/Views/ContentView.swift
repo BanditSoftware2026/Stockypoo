@@ -111,7 +111,6 @@ struct ContentView: View {
                 }
             }
         }
-        .navigationViewStyle(.stack)
         .onAppear {
             loadPortfolioOrder()
             recordDailySnapshots()
@@ -878,7 +877,6 @@ private struct PortfolioPerformanceView: View {
             NavigationStack {
                 PerformanceHistoryGeneratorView()
             }
-            .navigationViewStyle(.stack)
         }
     }
 
