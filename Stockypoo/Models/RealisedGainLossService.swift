@@ -99,7 +99,7 @@ struct RealisedGainLossService {
         )
         let holding = try context.fetch(holdingRequest).first
         let openingDate = holding?.openingBalanceDate
-        let storedOpeningQuantity = holding?.openingBalanceQuantity ?? .zero
+        let storedOpeningQuantity = holding?.openingBalanceQuantityDecimal ?? .zero
         let openingIsInRange = date.map { asOfDate in
             guard let openingDate else { return false }
             return openingDate < UTCDateBoundary.endExclusive(for: asOfDate)
@@ -110,7 +110,7 @@ struct RealisedGainLossService {
             && openingIsInRange
         let openingQuantity = hasOpeningBalance ? storedOpeningQuantity : .zero
         let openingCostBasis = hasOpeningBalance
-            ? (holding?.openingBalanceCostBasisGBP ?? .zero)
+            ? (holding?.openingBalanceCostBasisGBPDecimal ?? .zero)
             : .zero
 
         let request = NSFetchRequest<TradeTransaction>(
