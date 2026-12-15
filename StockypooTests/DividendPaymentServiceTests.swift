@@ -209,6 +209,55 @@ final class DividendPaymentServiceTests: XCTestCase {
         XCTAssertEqual(record.grossAmountGBP?.decimalValue, 4)
     }
 
+    func testAutomaticDividendBackfillConvertsPenceWithoutFXLookup() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = Portfolio(
+            context: context,
+            name: "UK opening position",
+            startingCapitalGBP: 1_000,
+            startDate: utcDate(year: 2025, month: 1, day: 1)
+        )
+        let stock = Stock(
+            context: context,
+            symbol: "VOD",
+            companyName: "Vodafone Group",
+            exchangeCode: "LSE",
+            countryCode: "GB",
+            currencyCode: "GBX"
+        )
+        _ = Holding(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: 100,
+            averageCostPerShareGBP: 1,
+            openingBalanceAsOf: utcDate(year: 2025, month: 1, day: 2)
+        )
+        _ = MarketDividendEvent(
+            context: context,
+            stock: stock,
+            exDate: utcDate(year: 2026, month: 6, day: 1),
+            amountPerShare: 5,
+            currencyCode: "GBX",
+            paymentDate: utcDate(year: 2026, month: 6, day: 15),
+            sourceIdentifier: "test-provider"
+        )
+
+        let summary = try await DividendAutoProcessingService()
+            .processMaturedDividends(
+                in: context,
+                asOf: utcDate(year: 2026, month: 6, day: 20)
+            )
+
+        XCTAssertEqual(summary.processedCount, 1)
+        let request = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        let record = try XCTUnwrap(context.fetch(request).first)
+        XCTAssertEqual(record.sharesHeld?.decimalValue, 100)
+        XCTAssertEqual(record.grossAmountGBP?.decimalValue, 5)
+        XCTAssertEqual(record.netAmountGBP?.decimalValue, 5)
+    }
+
     private func makeStock(in context: NSManagedObjectContext) -> Stock {
         Stock(
             context: context,
