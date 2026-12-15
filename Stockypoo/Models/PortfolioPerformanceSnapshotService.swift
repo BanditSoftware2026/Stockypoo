@@ -130,18 +130,6 @@ struct PortfolioPerformanceAggregation {
             uniqueKeysWithValues: activePortfolios.map { portfolio in
                 (
                     portfolio.objectID,
-                    portfolio.startDate
-                        ?? portfolio.createdAt
-                        ?? earliestSnapshotByPortfolio[portfolio.objectID]
-                        ?? .distantFuture
-                )
-            }
-        )
-
-        let inceptionDates = Dictionary(
-            uniqueKeysWithValues: activePortfolios.map { portfolio in
-                (
-                    portfolio.objectID,
                     {
                         let date = portfolio.startDate
                             ?? portfolio.createdAt
