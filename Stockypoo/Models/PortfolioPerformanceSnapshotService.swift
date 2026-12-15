@@ -206,9 +206,9 @@ struct PortfolioPerformanceSnapshotService {
     }
 
 
-    /// Creates missing genuine daily valuations from the portfolio's stored
-    /// market-price history. Existing complete snapshots are left untouched.
-    /// The cash balance is replayed from the dated trade and dividend ledgers.
+    /// Rebuilds genuine daily valuations from the portfolio's stored market-price
+    /// history, including existing complete snapshots. This repairs stale or
+    /// incorrect stored values using dated trade and dividend ledgers.
     @discardableResult
     func backfillMissingSnapshots(
         for portfolio: Portfolio,
