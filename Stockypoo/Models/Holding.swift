@@ -7,7 +7,12 @@ extension Holding {
     /// Opening date for a manually entered or imported starting position.
     var openingBalanceDate: Date? {
         get { value(forKey: "openingBalanceAsOf") as? Date }
-        set { setValue(newValue, forKey: "openingBalanceAsOf") }
+        set {
+            setValue(
+                newValue.map { UTCDateBoundary.localCalendarDayAsUTC(for: $0) },
+                forKey: "openingBalanceAsOf"
+            )
+        }
     }
 
     /// Immutable quantity at the reviewed opening-balance date, before later trades.
