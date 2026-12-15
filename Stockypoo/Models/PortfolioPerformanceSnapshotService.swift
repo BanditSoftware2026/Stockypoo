@@ -44,7 +44,7 @@ struct PortfolioPerformanceAggregation {
             // portfolios have no explicit startDate and use createdAt instead.
             let contributionDate: Date
             if let startDate = portfolio.startDate {
-                contributionDate = UTCDateBoundary.startOfDay(for: startDate)
+                contributionDate = UTCDateBoundary.localCalendarDayAsUTC(for: startDate)
             } else if let createdAt = portfolio.createdAt {
                 contributionDate = UTCDateBoundary.localCalendarDayAsUTC(for: createdAt)
             } else {
@@ -91,6 +91,7 @@ struct PortfolioPerformanceAggregation {
     ) -> [PortfolioPerformancePoint] {
         struct SnapshotValue {
             let date: Date
+            let createdAt: Date
             let valueGBP: Decimal?
             let isComplete: Bool
         }
@@ -113,6 +114,7 @@ struct PortfolioPerformanceAggregation {
             snapshotsByPortfolio[portfolioID, default: []].append(
                 SnapshotValue(
                     date: date,
+                    createdAt: snapshot.createdAt ?? date,
                     valueGBP: snapshot.totalPortfolioValueGBP?.decimalValue,
                     isComplete: snapshot.isValuationComplete
                 )
@@ -125,7 +127,12 @@ struct PortfolioPerformanceAggregation {
         }
 
         for portfolioID in snapshotsByPortfolio.keys {
-            snapshotsByPortfolio[portfolioID]?.sort { $0.date < $1.date }
+            // Stable ordering means the most recently written complete snapshot
+            // wins when concurrent contexts have produced the same calendar date.
+            snapshotsByPortfolio[portfolioID]?.sort {
+                if $0.date != $1.date { return $0.date < $1.date }
+                return $0.createdAt < $1.createdAt
+            }
         }
 
         let inceptionDates = Dictionary(
@@ -134,7 +141,7 @@ struct PortfolioPerformanceAggregation {
                     portfolio.objectID,
                     {
                         if let startDate = portfolio.startDate {
-                            return UTCDateBoundary.startOfDay(for: startDate)
+                            return UTCDateBoundary.localCalendarDayAsUTC(for: startDate)
                         }
                         if let createdAt = portfolio.createdAt {
                             return UTCDateBoundary.localCalendarDayAsUTC(for: createdAt)
@@ -201,6 +208,7 @@ struct PortfolioPerformanceAggregation {
                    openingValue > .zero {
                     latestValues[portfolioID] = SnapshotValue(
                         date: inceptionDate,
+                        createdAt: inceptionDate,
                         valueGBP: openingValue,
                         isComplete: true
                     )
@@ -398,7 +406,7 @@ struct PortfolioPerformanceSnapshotService {
 
         let firstDay: Date
         if let startDate = portfolio.startDate {
-            firstDay = utcStartOfDay(for: startDate)
+            firstDay = UTCDateBoundary.localCalendarDayAsUTC(for: startDate)
         } else if let createdAt = portfolio.createdAt {
             firstDay = UTCDateBoundary.localCalendarDayAsUTC(for: createdAt)
         } else {
