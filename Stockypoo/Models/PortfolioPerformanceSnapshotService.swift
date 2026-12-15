@@ -135,6 +135,29 @@ struct PortfolioPerformanceAggregation {
             }
         )
 
+        let inceptionDates = Dictionary(
+            uniqueKeysWithValues: activePortfolios.map { portfolio in
+                (
+                    portfolio.objectID,
+                    utcStartOfDay(
+                        for: portfolio.startDate
+                            ?? portfolio.createdAt
+                            ?? earliestSnapshotByPortfolio[portfolio.objectID]
+                            ?? .distantFuture
+                    )
+                )
+            }
+        )
+        let openingValues = Dictionary(
+            uniqueKeysWithValues: activePortfolios.map { portfolio in
+                (portfolio.objectID, (portfolio.startingCapitalGBP ?? .zero).decimalValue)
+            }
+        )
+
+        // A portfolio's starting capital is a genuine opening valuation.
+        // Include it from inception so a first later market snapshot does not
+        // make the entire portfolio appear as a sudden contribution.
+        allDates.formUnion(inceptionDates.values.filter { $0 != .distantFuture })
         let dates = allDates.sorted()
         var snapshotIndexes = Dictionary(
             uniqueKeysWithValues: activePortfolios.map { ($0.objectID, 0) }
@@ -151,6 +174,7 @@ struct PortfolioPerformanceAggregation {
             for portfolio in activePortfolios {
                 let portfolioID = portfolio.objectID
                 guard let inceptionDate = inceptionDates[portfolioID],
+                      inceptionDate != .distantFuture,
                       inceptionDate <= date else {
                     continue
                 }
@@ -165,6 +189,16 @@ struct PortfolioPerformanceAggregation {
                     index += 1
                 }
                 snapshotIndexes[portfolioID] = index
+
+                if latestValues[portfolioID] == nil,
+                   let openingValue = openingValues[portfolioID],
+                   openingValue > .zero {
+                    latestValues[portfolioID] = SnapshotValue(
+                        date: inceptionDate,
+                        valueGBP: openingValue,
+                        isComplete: true
+                    )
+                }
 
                 guard let latest = latestValues[portfolioID],
                       latest.isComplete,
