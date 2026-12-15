@@ -341,6 +341,20 @@ struct ExchangeRatePreparationService {
                 )
                 try await context.perform {
                     for point in points where point.rate > .zero {
+                        // The requested range may span dates that already
+                        // have valid cached rates. Never overwrite those.
+                        do {
+                            _ = try ExchangeRateLookupService().rate(
+                                from: point.baseCurrencyCode,
+                                to: point.quoteCurrencyCode,
+                                on: point.rateDate,
+                                in: context
+                            )
+                            continue
+                        } catch is ExchangeRateLookupError {
+                            // No usable cached rate for this day; store provider data.
+                        }
+
                         let rateDay = ExchangeRateLookupService.calendar.startOfDay(
                             for: point.rateDate
                         )
