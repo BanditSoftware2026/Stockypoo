@@ -24,6 +24,7 @@ struct MarketDataDividendCatalogueSyncSummary {
     let paymentsProcessedCount: Int
     let paymentsFailedCount: Int
     let paymentsDeferred: Bool
+    let paymentProcessingError: String?
 
     var totalCount: Int { results.filter { !$0.isDeferred }.count + pendingCount }
     var succeededCount: Int { results.filter { $0.succeeded }.count }
@@ -91,10 +92,12 @@ struct MarketDataDividendCatalogueSyncService {
             do {
                 paymentSummary = try await DividendAutoProcessingService()
                     .processMaturedDividends(in: context, asOf: fetchedAt)
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
                 // The catalogue import has already succeeded. Preserve its
-                // per-stock results and report the payment-processing failure
-                // separately instead of discarding the completed sync summary.
+                // per-stock results. A batch failure cannot tell us how many
+                // individual payments failed, so report it separately.
                 dividendCatalogueLogger.error(
                     "Dividend payment backfill failed: \(error.localizedDescription, privacy: .public)"
                 )
@@ -102,7 +105,7 @@ struct MarketDataDividendCatalogueSyncService {
                     processedCount: 0,
                     alreadyProcessedCount: 0,
                     noEntitlementCount: 0,
-                    failedCount: 1
+                    failedCount: 0
                 )
             }
         } else {
@@ -131,7 +134,13 @@ struct MarketDataDividendCatalogueSyncService {
             pendingCount: run.pendingCount,
             paymentsProcessedCount: paymentSummary.processedCount,
             paymentsFailedCount: paymentSummary.failedCount,
-            paymentsDeferred: !processPayments
+            paymentsDeferred: !processPayments,
+            paymentProcessingError: processPayments && paymentSummary.failedCount == 0
+                && paymentSummary.processedCount == 0
+                && paymentSummary.alreadyProcessedCount == 0
+                && paymentSummary.noEntitlementCount == 0
+                ? "Dividend payment processing did not complete; individual failure count is unavailable."
+                : nil
         )
     }
 }
