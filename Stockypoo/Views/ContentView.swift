@@ -23,6 +23,7 @@ struct ContentView: View {
 
     @State private var showingCreatePortfolio = false
     @State private var showingStockCatalogue = false
+    @State private var showingMarketIndexCatalogue = false
     @State private var showingProviderSettings = false
     @State private var showingTaxSummary = false
     @State private var showingTaxSettings = false
@@ -54,6 +55,14 @@ struct ContentView: View {
                     } label: {
                         Label("Stocks", systemImage: "chart.line.uptrend.xyaxis")
                     }
+                }
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button {
+                        showingMarketIndexCatalogue = true
+                    } label: {
+                        Label("Indices", systemImage: "chart.xyaxis.line")
+                    }
+                    .accessibilityHint("Manage portfolio market benchmarks")
                 }
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button {
@@ -97,6 +106,11 @@ struct ContentView: View {
             .sheet(isPresented: $showingStockCatalogue) {
                 NavigationStack {
                     StockCatalogueView()
+                }
+            }
+            .sheet(isPresented: $showingMarketIndexCatalogue) {
+                NavigationStack {
+                    MarketIndexCatalogueView()
                 }
             }
             .sheet(isPresented: $showingCreatePortfolio) {
