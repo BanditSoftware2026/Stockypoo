@@ -208,7 +208,14 @@ struct RealisedGainLossService {
                 )
             }
 
-            switch transaction.tradeType {
+            guard let rawTradeType = transaction.tradeTypeRawValue,
+                  let tradeType = TradeType(rawValue: rawTradeType) else {
+                throw RealisedGainLossError.invalidTransaction(
+                    transactionID: transactionID
+                )
+            }
+
+            switch tradeType {
             case .buy:
                 heldQuantity += quantity
                 totalCostBasisGBP += grossValueGBP + feeGBP
