@@ -133,7 +133,6 @@ struct ContentView: View {
         let currentPortfolios = activePortfolios
         isRecordingDailySnapshots = true
         Task { @MainActor in
-            defer { isRecordingDailySnapshots = false }
             await ExchangeRatePreparationService().prepareRates(
                 for: currentPortfolios,
                 asOf: snapshotDate,
@@ -153,6 +152,8 @@ struct ContentView: View {
             } catch {
                 print("ContentView recordDailySnapshotsIfNeeded", error)
             }
+
+            isRecordingDailySnapshots = false
         }
     }
 
