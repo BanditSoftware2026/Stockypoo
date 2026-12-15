@@ -254,6 +254,79 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
         XCTAssertEqual(try context.count(for: request), 3)
     }
 
+    func testPerformanceAggregationFiltersPortfolioAndCarriesForwardLatestSnapshot() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let firstDate = utcDate(2026, 12, 10)
+        let secondDate = utcDate(2026, 12, 11)
+        let thirdDate = utcDate(2026, 12, 12)
+
+        let firstPortfolio = makePortfolio(in: context)
+        firstPortfolio.name = "First"
+        firstPortfolio.startDate = firstDate
+
+        let secondPortfolio = makePortfolio(in: context)
+        secondPortfolio.name = "Second"
+        secondPortfolio.startDate = secondDate
+
+        let firstOpening = makeSnapshot(
+            in: context,
+            portfolio: firstPortfolio,
+            date: firstDate,
+            value: 1_000
+        )
+        let secondOpening = makeSnapshot(
+            in: context,
+            portfolio: secondPortfolio,
+            date: secondDate,
+            value: 500
+        )
+        let firstLatest = makeSnapshot(
+            in: context,
+            portfolio: firstPortfolio,
+            date: thirdDate,
+            value: 1_100
+        )
+
+        let snapshots = [firstOpening, secondOpening, firstLatest]
+        let aggregation = PortfolioPerformanceAggregation()
+
+        let firstOnly = aggregation.points(
+            for: [firstPortfolio],
+            snapshots: snapshots
+        )
+        XCTAssertEqual(firstOnly.map(\.valueGBP), [1_000, 1_100])
+
+        let allPortfolios = aggregation.points(
+            for: [firstPortfolio, secondPortfolio],
+            snapshots: snapshots
+        )
+        XCTAssertEqual(allPortfolios.map(\.date), [firstDate, secondDate, thirdDate])
+        XCTAssertEqual(allPortfolios.map(\.valueGBP), [1_000, 1_500, 1_600])
+
+        let secondOnly = aggregation.points(
+            for: [secondPortfolio],
+            snapshots: snapshots
+        )
+        XCTAssertEqual(secondOnly.map(\.valueGBP), [500])
+    }
+
+    private func makeSnapshot(
+        in context: NSManagedObjectContext,
+        portfolio: Portfolio,
+        date: Date,
+        value: Decimal
+    ) -> PortfolioPerformanceSnapshot {
+        let snapshot = PortfolioPerformanceSnapshot(context: context)
+        snapshot.id = UUID()
+        snapshot.portfolio = portfolio
+        snapshot.snapshotDate = date
+        snapshot.createdAt = date
+        snapshot.totalPortfolioValueGBP = NSDecimalNumber(decimal: value)
+        snapshot.isValuationComplete = true
+        return snapshot
+    }
+
     private func makePortfolio(in context: NSManagedObjectContext) -> Portfolio {
         Portfolio(context: context, name: "Test", startingCapitalGBP: 1_000)
     }
