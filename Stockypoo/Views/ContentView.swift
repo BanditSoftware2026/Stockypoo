@@ -28,7 +28,7 @@ struct ContentView: View {
     private let portfolioOrderKey = "portfolioDisplayOrder"
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Group {
                 if portfolios.isEmpty {
                     emptyState
@@ -86,33 +86,29 @@ struct ContentView: View {
                 }
             }
             .sheet(isPresented: $showingStockCatalogue) {
-                NavigationView {
+                NavigationStack {
                     StockCatalogueView()
                 }
-                .navigationViewStyle(.stack)
             }
             .sheet(isPresented: $showingCreatePortfolio) {
-                NavigationView {
+                NavigationStack {
                     NewPortfolioView()
                 }
             }
             .sheet(isPresented: $showingProviderSettings) {
-                NavigationView {
+                NavigationStack {
                     ProviderSettingsView()
                 }
-                .navigationViewStyle(.stack)
             }
             .sheet(isPresented: $showingTaxSummary) {
-                NavigationView {
+                NavigationStack {
                     TaxSummaryView()
                 }
-                .navigationViewStyle(.stack)
             }
             .sheet(isPresented: $showingTaxSettings) {
-                NavigationView {
+                NavigationStack {
                     TaxSettingsView()
                 }
-                .navigationViewStyle(.stack)
             }
         }
         .navigationViewStyle(.stack)
@@ -879,7 +875,7 @@ private struct PortfolioPerformanceView: View {
             #endif
         }
         .sheet(isPresented: $showingHistoryGenerator) {
-            NavigationView {
+            NavigationStack {
                 PerformanceHistoryGeneratorView()
             }
             .navigationViewStyle(.stack)
