@@ -192,6 +192,11 @@ struct DividendAutoProcessingService {
                 }
 
                 for portfolio in portfolios {
+                    guard let portfolioID = portfolio.id,
+                          let stockID = stock.id else {
+                        continue
+                    }
+
                     if let portfolioStart = portfolio.startDate,
                        exDate < portfolioStart {
                         continue
@@ -238,8 +243,8 @@ struct DividendAutoProcessingService {
                     jobs.append(
                         PaymentJob(
                             eventID: eventID,
-                            portfolioID: portfolio.id!,
-                            stockID: stock.id!,
+                            portfolioID: portfolioID,
+                            stockID: stockID,
                             paymentDate: paymentDate,
                             currencyCode: currencyCode
                         )
