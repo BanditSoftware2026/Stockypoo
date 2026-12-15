@@ -189,7 +189,7 @@ final class PersistenceControllerTests: XCTestCase {
         XCTAssertEqual(rules.capitalGainsTaxRate?.decimalValue, Decimal(string: "0.24"))
         XCTAssertEqual(rules.dividendTaxRate?.decimalValue, Decimal(string: "0.3575"))
         XCTAssertEqual(rules.dividendAllowanceGBP?.decimalValue, Decimal(500))
-        XCTAssertEqual(rules.rulesVersion, "2.0")
+        XCTAssertEqual(rules.rulesVersion, "3.0-hmrc-higher-rate")
 
         var ukCalendar = Calendar(identifier: .gregorian)
         ukCalendar.timeZone = TimeZone(identifier: "Europe/London")!
