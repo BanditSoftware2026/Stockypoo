@@ -42,12 +42,14 @@ struct PortfolioPerformanceAggregation {
         for portfolio in portfolios where !portfolio.isArchived {
             // Match the portfolio's displayed inception date. Some existing
             // portfolios have no explicit startDate and use createdAt instead.
-            guard
-                let rawContributionDate = portfolio.startDate ?? portfolio.createdAt
-            else {
+            let contributionDate: Date
+            if let startDate = portfolio.startDate {
+                contributionDate = UTCDateBoundary.startOfDay(for: startDate)
+            } else if let createdAt = portfolio.createdAt {
+                contributionDate = UTCDateBoundary.localCalendarDayAsUTC(for: createdAt)
+            } else {
                 continue
             }
-            let contributionDate = UTCDateBoundary.startOfDay(for: rawContributionDate)
             guard contributionDate > baseline.date,
                   contributionDate <= current.date else {
                 continue
@@ -131,10 +133,16 @@ struct PortfolioPerformanceAggregation {
                 (
                     portfolio.objectID,
                     {
-                        let date = portfolio.startDate
-                            ?? portfolio.createdAt
-                            ?? earliestSnapshotByPortfolio[portfolio.objectID]
-                        return date.map { UTCDateBoundary.startOfDay(for: $0) } ?? .distantFuture
+                        if let startDate = portfolio.startDate {
+                            return UTCDateBoundary.startOfDay(for: startDate)
+                        }
+                        if let createdAt = portfolio.createdAt {
+                            return UTCDateBoundary.localCalendarDayAsUTC(for: createdAt)
+                        }
+                        if let earliestSnapshot = earliestSnapshotByPortfolio[portfolio.objectID] {
+                            return UTCDateBoundary.startOfDay(for: earliestSnapshot)
+                        }
+                        return .distantFuture
                     }()
                 )
             }
@@ -386,8 +394,14 @@ struct PortfolioPerformanceSnapshotService {
             throw PortfolioPerformanceSnapshotError.missingPortfolioIdentity
         }
 
-        let startDate = portfolio.startDate ?? portfolio.createdAt ?? date
-        let firstDay = utcStartOfDay(for: startDate)
+        let firstDay: Date
+        if let startDate = portfolio.startDate {
+            firstDay = utcStartOfDay(for: startDate)
+        } else if let createdAt = portfolio.createdAt {
+            firstDay = UTCDateBoundary.localCalendarDayAsUTC(for: createdAt)
+        } else {
+            firstDay = utcStartOfDay(for: date)
+        }
         let lastDay = utcStartOfDay(for: date)
         guard firstDay <= lastDay else { return 0 }
 
