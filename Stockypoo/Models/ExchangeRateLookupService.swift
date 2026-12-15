@@ -299,6 +299,78 @@ struct ExchangeRatePreparationService {
         }
     }
 
+    /// Prepares the historical FX pairs required by dividend payments.
+    /// Requests are deduplicated by currency and payment date.
+    func prepareRates(
+        for requests: Set<HistoricalExchangeRateRequest>,
+        in context: NSManagedObjectContext
+    ) async throws {
+        for request in requests.sorted(by: {
+            if $0.currencyCode != $1.currencyCode {
+                return $0.currencyCode < $1.currencyCode
+            }
+            return $0.date < $1.date
+        }) {
+            try Task.checkCancellation()
+            let currency = MarketDataCurrencyCode.normalized(request.currencyCode)
+            guard currency != "GBP" else { continue }
+
+            let alreadyStored = try await context.perform {
+                do {
+                    _ = try ExchangeRateLookupService().rate(
+                        from: currency,
+                        to: "GBP",
+                        on: request.date,
+                        in: context
+                    )
+                    return true
+                } catch is ExchangeRateLookupError {
+                    return false
+                }
+            }
+            guard !alreadyStored else { continue }
+
+            let fetched = try await fetchRate(from: currency, on: request.date)
+            try await context.perform {
+                let rateDay = ExchangeRateLookupService.calendar.startOfDay(
+                    for: fetched.rateDate
+                )
+                let nextDay = ExchangeRateLookupService.calendar.date(
+                    byAdding: .day,
+                    value: 1,
+                    to: rateDay
+                ) ?? rateDay
+                let rateRequest = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
+                rateRequest.predicate = NSPredicate(
+                    format: "baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@ AND rateDate >= %@ AND rateDate < %@",
+                    currency,
+                    "GBP",
+                    rateDay as NSDate,
+                    nextDay as NSDate
+                )
+                rateRequest.fetchLimit = 1
+                let storedRate = try context.fetch(rateRequest).first
+                    ?? ExchangeRate(
+                        context: context,
+                        rateDate: rateDay,
+                        baseCurrencyCode: currency,
+                        quoteCurrencyCode: "GBP",
+                        rate: fetched.rate,
+                        sourceIdentifier: fetched.sourceIdentifier
+                    )
+                storedRate.rateDate = rateDay
+                storedRate.baseCurrencyCode = currency
+                storedRate.quoteCurrencyCode = "GBP"
+                storedRate.rate = NSDecimalNumber(decimal: fetched.rate)
+                storedRate.sourceIdentifier = fetched.sourceIdentifier
+                storedRate.fetchedAt = Date()
+                if context.hasChanges {
+                    try context.save()
+                }
+            }
+        }
+    }
+
     private func fetchRate(
         from currency: String,
         on date: Date
@@ -345,4 +417,11 @@ struct ExchangeRatePreparationService {
 
         return (point.rate, point.rateDate, provider.identifier)
     }
+}
+
+
+/// A historical currency/date pair needed to calculate a dividend payment.
+struct HistoricalExchangeRateRequest: Hashable {
+    let currencyCode: String
+    let date: Date
 }
