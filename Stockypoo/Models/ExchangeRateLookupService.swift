@@ -307,9 +307,28 @@ struct ExchangeRatePreparationService {
     ) async throws {
         // The London Strategic Edge feed can return a complete daily USD/GBP
         // range in one request, avoiding one API call for every dividend date.
-        let usdDates = requests
-            .filter { MarketDataCurrencyCode.normalized($0.currencyCode) == "USD" }
-            .map(\.date)
+        // Preserve valid rates already stored for a requested payment date.
+        // In particular, do not replace an explicitly stored historical rate
+        // with a provider's newer revision during an otherwise idempotent
+        // backfill.
+        let usdDates = await context.perform {
+            requests
+                .filter { MarketDataCurrencyCode.normalized($0.currencyCode) == "USD" }
+                .filter { request in
+                    do {
+                        _ = try ExchangeRateLookupService().rate(
+                            from: "USD",
+                            to: "GBP",
+                            on: request.date,
+                            in: context
+                        )
+                        return false
+                    } catch {
+                        return true
+                    }
+                }
+                .map(\.date)
+        }
         if let firstDate = usdDates.min(),
            let lastDate = usdDates.max(),
            let key = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
