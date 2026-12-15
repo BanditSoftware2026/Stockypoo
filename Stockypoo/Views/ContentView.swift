@@ -820,6 +820,9 @@ private struct PortfolioPerformanceView: View {
         }
         .background(Color(.systemGroupedBackground))
         .onAppear(perform: backfillPerformanceHistory)
+        .onChange(of: snapshots.count) { _ in
+            backfillPerformanceHistory()
+        }
         .navigationTitle("Performance")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
