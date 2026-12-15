@@ -493,7 +493,7 @@ struct InvestmentDetailView: View {
             } else {
                 ForEach(dividendRecords, id: \.objectID) { record in
                     HStack {
-                        Text((record.paymentDate ?? Date()).formatted(date: .abbreviated, time: .omitted))
+                        Text(record.paymentDate?.formatted(date: .abbreviated, time: .omitted) ?? "—")
                             .font(.subheadline)
                         Spacer()
                         Text((record.netAmountGBP ?? .zero).decimalValue, format: .currency(code: "GBP"))
