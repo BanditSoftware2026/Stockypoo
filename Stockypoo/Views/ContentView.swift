@@ -1167,6 +1167,8 @@ private struct PortfolioPerformanceView: View {
             Text("Return uses the Modified Dietz method: contributions are removed from the gain and weighted by how long they were invested during the selected period. This gives a fairer percentage when a portfolio is added part-way through a period.")
 
             Text("For All Portfolios, values and external contributions are combined before calculating return. Archived portfolios are excluded. The simulator currently records each portfolio's initial starting capital but does not yet support separate deposits or withdrawals after creation.")
+
+            Text("A portfolio begins at its recorded starting capital on its inception date, so it does not appear as a sudden contribution when its first market valuation arrives. Incomplete refreshes do not replace the last complete valuation.")
         }
         .font(.caption)
         .foregroundColor(.secondary)
