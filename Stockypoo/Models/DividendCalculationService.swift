@@ -121,16 +121,18 @@ struct DividendCalculationService {
 
         let dividendAllowanceGBP = storedRules?.dividendAllowanceGBP?.decimalValue ?? 500
         let priorDividendsRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
-        // The dividend allowance is a taxpayer-level allowance, shared
-        // across portfolios. Include every dividend already paid in this UK
-        // tax year, not just records belonging to the current portfolio.
-        priorDividendsRequest.predicate = NSPredicate(
-            format: "paymentDate >= %@ AND paymentDate <= %@",
-            taxYearStart(for: conversionDate) as NSDate,
-            conversionDate as NSDate
-        )
+        // The dividend allowance is taxpayer-level and shared across
+        // portfolios. Filter in memory so pending, unsaved records in the
+        // current context are included consistently by Core Data.
+        priorDividendsRequest.includesPendingChanges = true
+        let taxYearStartDate = taxYearStart(for: conversionDate)
         let priorGrossDividendsGBP = try context.fetch(priorDividendsRequest).reduce(Decimal.zero) {
-            $0 + (($1.grossAmountGBP ?? .zero).decimalValue)
+            guard let paymentDate = $1.paymentDate,
+                  paymentDate >= taxYearStartDate,
+                  paymentDate <= conversionDate else {
+                return $0
+            }
+            return $0 + (($1.grossAmountGBP ?? .zero).decimalValue)
         }
         let remainingAllowanceGBP = max(.zero, dividendAllowanceGBP - priorGrossDividendsGBP)
         let taxableDividendGBP = max(.zero, grossAmountGBP - remainingAllowanceGBP)
