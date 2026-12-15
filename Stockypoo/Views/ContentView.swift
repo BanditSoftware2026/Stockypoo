@@ -738,6 +738,7 @@ private struct PortfolioPerformanceView: View {
     @State private var selectedPeriod: PortfolioPerformancePeriod = .year
     @State private var selectedMetric: PortfolioPerformanceMetric = .value
     @State private var showingHistoryGenerator = false
+    @State private var isBackfillingPerformanceHistory = false
 
     private var selectedPortfolios: [Portfolio] {
         guard selectedPortfolioKey != "all",
@@ -822,9 +823,6 @@ private struct PortfolioPerformanceView: View {
         }
         .background(Color(.systemGroupedBackground))
         .onAppear(perform: backfillPerformanceHistory)
-        .onChange(of: snapshots.count) { _ in
-            backfillPerformanceHistory()
-        }
         .navigationTitle("Performance")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -848,15 +846,29 @@ private struct PortfolioPerformanceView: View {
     }
 
     private func backfillPerformanceHistory() {
+        guard !isBackfillingPerformanceHistory else { return }
+
         let currentPortfolios = Array(portfolios)
         guard !currentPortfolios.isEmpty else { return }
+
+        // Version the one-time repair so this rebuild runs once after the
+        // corrected snapshot logic ships, rather than on every screen visit.
+        let portfoliosNeedingRepair = currentPortfolios.filter { portfolio in
+            guard let id = portfolio.id else { return true }
+            let key = "performanceHistory.rebuilt.v2.\\(id.uuidString)"
+            return !UserDefaults.standard.bool(forKey: key)
+        }
+        guard !portfoliosNeedingRepair.isEmpty else { return }
+
+        isBackfillingPerformanceHistory = true
+        defer { isBackfillingPerformanceHistory = false }
 
         do {
             let service = PortfolioPerformanceSnapshotService()
             let cashHistory = PortfolioCashHistoryService()
             let valuationDate = Date()
 
-            for portfolio in currentPortfolios {
+            for portfolio in portfoliosNeedingRepair {
                 _ = try service.backfillMissingSnapshots(
                     for: portfolio,
                     asOf: valuationDate,
@@ -867,6 +879,12 @@ private struct PortfolioPerformanceView: View {
 
             if context.hasChanges {
                 try context.save()
+            }
+
+            for portfolio in portfoliosNeedingRepair {
+                guard let id = portfolio.id else { continue }
+                let key = "performanceHistory.rebuilt.v2.\\(id.uuidString)"
+                UserDefaults.standard.set(true, forKey: key)
             }
         } catch {
             print("PortfolioPerformanceView backfillPerformanceHistory", error)
