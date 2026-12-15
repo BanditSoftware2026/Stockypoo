@@ -115,7 +115,8 @@ struct DividendCalculationService {
         let dividendAllowanceGBP = storedRules?.dividendAllowanceGBP?.decimalValue ?? 500
         let priorDividendsRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
         priorDividendsRequest.predicate = NSPredicate(
-            format: "paymentDate >= %@ AND paymentDate <= %@",
+            format: "portfolio == %@ AND paymentDate >= %@ AND paymentDate <= %@",
+            portfolio,
             taxYearStart(for: conversionDate) as NSDate,
             conversionDate as NSDate
         )
