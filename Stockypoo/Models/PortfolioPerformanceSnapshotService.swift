@@ -24,7 +24,7 @@ struct PortfolioPerformanceAggregation {
         for portfolios: [Portfolio],
         snapshots: [PortfolioPerformanceSnapshot]
     ) -> [PortfolioPerformancePoint] {
-        let selectedIDs = Set(portfolios.map(\\.objectID))
+        let selectedIDs = Set(portfolios.map(\.objectID))
         let relevantSnapshots = snapshots.filter {
             guard let portfolio = $0.portfolio else { return false }
             return selectedIDs.contains(portfolio.objectID)
