@@ -89,6 +89,47 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
         XCTAssertEqual(snapshot.cashBalanceGBP?.decimalValue, 500)
     }
 
+    func testIncompleteRefreshDoesNotReplacePreviouslyCompleteSnapshot() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        portfolio.cashBalanceGBP = 500
+        let stock = makeStock(in: context, symbol: "USD", currency: "USD")
+        makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 1, costBasis: 10)
+        let snapshotDate = utcDate(2026, 12, 10)
+        makePrice(in: context, stock: stock, date: snapshotDate, close: 20)
+        makeRate(
+            in: context,
+            date: snapshotDate,
+            base: "USD",
+            quote: "GBP",
+            value: "0.8"
+        )
+
+        let service = PortfolioPerformanceSnapshotService()
+        let original = try service.recordSnapshot(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10, hour: 9),
+            in: context
+        )
+        let originalTotal = try XCTUnwrap(original.totalPortfolioValueGBP?.decimalValue)
+        let originalCreatedAt = try XCTUnwrap(original.createdAt)
+
+        let rateRequest = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
+        let rates = try context.fetch(rateRequest)
+        rates.forEach(context.delete)
+
+        let refreshed = try service.recordSnapshot(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10, hour: 17),
+            in: context
+        )
+
+        XCTAssertTrue(refreshed.isValuationComplete)
+        XCTAssertEqual(refreshed.totalPortfolioValueGBP?.decimalValue, originalTotal)
+        XCTAssertEqual(refreshed.createdAt, originalCreatedAt)
+    }
+
     func testRecordsSnapshotsForEveryPortfolio() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
@@ -441,6 +482,23 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
         )
         holding.totalCostBasisGBP = NSDecimalNumber(decimal: costBasis)
         holding.openingBalanceDate = utcDate(2026, 12, 10)
+    }
+
+    private func makeRate(
+        in context: NSManagedObjectContext,
+        date: Date,
+        base: String,
+        quote: String,
+        value: String
+    ) {
+        _ = ExchangeRate(
+            context: context,
+            rateDate: date,
+            baseCurrencyCode: base,
+            quoteCurrencyCode: quote,
+            rate: Decimal(string: value)!,
+            sourceIdentifier: "test-provider"
+        )
     }
 
     private func makePrice(
