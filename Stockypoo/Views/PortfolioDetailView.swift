@@ -750,17 +750,25 @@ struct PortfolioDetailView: View {
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4]))
 
                     ForEach(completePerformanceSnapshots, id: \.objectID) { snapshot in
-                        if let value = snapshot.totalPortfolioValueGBP {
+                        if let value = snapshot.totalPortfolioValueGBP,
+                           let date = snapshot.snapshotDate ?? snapshot.createdAt {
                             LineMark(
-                                x: .value("Date", snapshot.snapshotDate ?? snapshot.createdAt ?? Date()),
+                                x: .value("Date", date),
                                 y: .value("Portfolio value", value.doubleValue)
                             )
                             .interpolationMethod(.linear)
+                        }
+                    }
 
-                            PointMark(
-                                x: .value("Date", snapshot.snapshotDate ?? snapshot.createdAt ?? Date()),
-                                y: .value("Portfolio value", value.doubleValue)
-                            )
+                    if completePerformanceSnapshots.count <= 60 {
+                        ForEach(completePerformanceSnapshots, id: \.objectID) { snapshot in
+                            if let value = snapshot.totalPortfolioValueGBP,
+                               let date = snapshot.snapshotDate ?? snapshot.createdAt {
+                                PointMark(
+                                    x: .value("Date", date),
+                                    y: .value("Portfolio value", value.doubleValue)
+                                )
+                            }
                         }
                     }
                 }
