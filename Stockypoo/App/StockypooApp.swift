@@ -114,12 +114,13 @@ private enum MarketDataBackgroundSync {
 
                 // Load split history before calculating dividend entitlements so
                 // share counts reflect all corporate actions on each ex-date.
-                _ = try await MarketDataStockSplitCatalogueSyncService().synchroniseActiveStocks(
-                    from: startDate,
-                    through: endDate,
-                    using: provider,
-                    in: context
-                )
+                let splitSummary = try await MarketDataStockSplitCatalogueSyncService()
+                    .synchroniseActiveStocks(
+                        from: startDate,
+                        through: endDate,
+                        using: provider,
+                        in: context
+                    )
                 try await context.perform {
                     if context.hasChanges { try context.save() }
                 }
@@ -130,7 +131,9 @@ private enum MarketDataBackgroundSync {
                     from: startDate,
                     through: endDate,
                     using: provider,
-                    in: context
+                    in: context,
+                    processPayments: splitSummary.failedCount == 0
+                        && splitSummary.pendingCount == 0
                 )
                 try await context.perform {
                     if context.hasChanges { try context.save() }
