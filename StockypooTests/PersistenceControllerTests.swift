@@ -185,9 +185,9 @@ final class PersistenceControllerTests: XCTestCase {
         taxYearRequest.predicate = NSPredicate(format: "taxYear == %@", "2026/27")
         let rules = try XCTUnwrap(context.fetch(taxYearRequest).first)
 
-        XCTAssertEqual(rules.annualCGTExemptionGBP?.decimalValue, Decimal(5000))
-        XCTAssertEqual(rules.capitalGainsTaxRate?.decimalValue, Decimal(string: "0.40"))
-        XCTAssertEqual(rules.dividendTaxRate?.decimalValue, Decimal.zero)
+        XCTAssertEqual(rules.annualCGTExemptionGBP?.decimalValue, Decimal(3000))
+        XCTAssertEqual(rules.capitalGainsTaxRate?.decimalValue, Decimal(string: "0.24"))
+        XCTAssertEqual(rules.dividendTaxRate?.decimalValue, Decimal(string: "0.3575"))
         XCTAssertEqual(rules.dividendAllowanceGBP?.decimalValue, Decimal(500))
         XCTAssertEqual(rules.rulesVersion, "2.0")
 
@@ -219,6 +219,40 @@ final class PersistenceControllerTests: XCTestCase {
 
         XCTAssertEqual(settings.buyCommissionRate?.decimalValue, Decimal(string: "0.005"))
         XCTAssertEqual(settings.sellCommissionRate?.decimalValue, Decimal(string: "0.005"))
+    }
+
+
+    func testHistoricalTaxDefaultsUseHigherRateInvestorProfile() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+
+        try SimulationRulesSeeder.seedDefaultsIfNeeded(in: context)
+
+        let request = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        let rules = try context.fetch(request)
+        XCTAssertEqual(rules.count, 11)
+
+        func rule(_ year: String) throws -> TaxYearRules {
+            let lookup = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+            lookup.fetchLimit = 1
+            lookup.predicate = NSPredicate(format: "taxYear == %@", year)
+            return try XCTUnwrap(context.fetch(lookup).first)
+        }
+
+        let dividend2016 = try rule("2016/17")
+        XCTAssertEqual(dividend2016.dividendAllowanceGBP?.decimalValue, Decimal(5000))
+        XCTAssertEqual(dividend2016.dividendTaxRate?.decimalValue, Decimal(string: "0.325"))
+
+        let year2023 = try rule("2023/24")
+        XCTAssertEqual(year2023.annualCGTExemptionGBP?.decimalValue, Decimal(6000))
+        XCTAssertEqual(year2023.dividendAllowanceGBP?.decimalValue, Decimal(1000))
+        XCTAssertEqual(year2023.capitalGainsTaxRate?.decimalValue, Decimal(string: "0.20"))
+
+        let year2026 = try rule("2026/27")
+        XCTAssertEqual(year2026.annualCGTExemptionGBP?.decimalValue, Decimal(3000))
+        XCTAssertEqual(year2026.dividendAllowanceGBP?.decimalValue, Decimal(500))
+        XCTAssertEqual(year2026.capitalGainsTaxRate?.decimalValue, Decimal(string: "0.24"))
+        XCTAssertEqual(year2026.dividendTaxRate?.decimalValue, Decimal(string: "0.3575"))
     }
 
     func testSimulationRulesSeederMigratesLegacyBandRates() throws {
