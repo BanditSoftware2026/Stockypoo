@@ -856,7 +856,7 @@ private struct PortfolioPerformanceView: View {
             .padding()
         }
         .background(Color(.systemGroupedBackground))
-        .onAppear(perform: backfillPerformanceHistory)
+.task { await backfillPerformanceHistory() }
         .navigationTitle("Performance")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -879,45 +879,71 @@ private struct PortfolioPerformanceView: View {
         }
     }
 
-    private func backfillPerformanceHistory() {
+    @MainActor
+    private func backfillPerformanceHistory() async {
         guard !isBackfillingPerformanceHistory else { return }
 
-        let currentPortfolios = portfolios.filter { !$0.isArchived }
-        guard !currentPortfolios.isEmpty else { return }
+        let portfolioIDs = portfolios
+            .filter { !$0.isArchived }
+            .compactMap(\.id)
+        guard !portfolioIDs.isEmpty else { return }
 
-        // Version the one-time repair so this rebuild runs once after the
-        // corrected snapshot logic ships, rather than on every screen visit.
-        let portfoliosNeedingRepair = currentPortfolios.filter { portfolio in
-            guard let id = portfolio.id else { return true }
-            let key = "performanceHistory.rebuilt.v2.\(id.uuidString)"
+        // Only run the repair once per portfolio and code version. Capture
+        // identifiers on the view context; never pass managed objects across queues.
+        let keysByID = Dictionary(
+            uniqueKeysWithValues: portfolioIDs.map {
+                ($0, "performanceHistory.rebuilt.v3.\($0.uuidString)")
+            }
+        )
+        let idsNeedingRepair = portfolioIDs.filter { id in
+            guard let key = keysByID[id] else { return false }
             return !UserDefaults.standard.bool(forKey: key)
         }
-        guard !portfoliosNeedingRepair.isEmpty else { return }
+        guard !idsNeedingRepair.isEmpty,
+              let coordinator = context.persistentStoreCoordinator else {
+            return
+        }
 
         isBackfillingPerformanceHistory = true
         defer { isBackfillingPerformanceHistory = false }
 
+        let backgroundContext = NSManagedObjectContext(
+            concurrencyType: .privateQueueConcurrencyType
+        )
+        backgroundContext.persistentStoreCoordinator = coordinator
+        backgroundContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
+
         do {
-            let service = PortfolioPerformanceSnapshotService()
-            let cashHistory = PortfolioCashHistoryService()
-            let valuationDate = Date()
+            try await backgroundContext.perform {
+                do {
+                    let request = NSFetchRequest<Portfolio>(entityName: "Portfolio")
+                    request.predicate = NSPredicate(format: "id IN %@", idsNeedingRepair)
+                    let backgroundPortfolios = try backgroundContext.fetch(request)
 
-            for portfolio in portfoliosNeedingRepair {
-                _ = try service.backfillMissingSnapshots(
-                    for: portfolio,
-                    asOf: valuationDate,
-                    using: cashHistory,
-                    in: context
-                )
+                    let service = PortfolioPerformanceSnapshotService()
+                    let cashHistory = PortfolioCashHistoryService()
+                    let valuationDate = Date()
+
+                    for portfolio in backgroundPortfolios {
+                        _ = try service.backfillMissingSnapshots(
+                            for: portfolio,
+                            asOf: valuationDate,
+                            using: cashHistory,
+                            in: backgroundContext
+                        )
+                    }
+
+                    if backgroundContext.hasChanges {
+                        try backgroundContext.save()
+                    }
+                } catch {
+                    backgroundContext.rollback()
+                    throw error
+                }
             }
 
-            if context.hasChanges {
-                try context.save()
-            }
-
-            for portfolio in portfoliosNeedingRepair {
-                guard let id = portfolio.id else { continue }
-                let key = "performanceHistory.rebuilt.v2.\(id.uuidString)"
+            for id in idsNeedingRepair {
+                guard let key = keysByID[id] else { continue }
                 UserDefaults.standard.set(true, forKey: key)
             }
         } catch {
