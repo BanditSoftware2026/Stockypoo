@@ -1100,7 +1100,7 @@ private struct PortfolioPerformanceView: View {
 
             if let baselinePoint, baselinePoint.valueGBP > .zero, !plottedPoints.isEmpty {
                 Chart {
-                    ForEach(displayedPoints) { point in
+                    ForEach(plottedPoints) { point in
                         LineMark(
                             x: .value("Date", point.date),
                             y: .value(selectedMetric.title, point.value)
@@ -1112,12 +1112,16 @@ private struct PortfolioPerformanceView: View {
                             y: .value(selectedMetric.title, point.value)
                         )
                         .opacity(0.10)
+                    }
 
-                        PointMark(
-                            x: .value("Date", point.date),
-                            y: .value(selectedMetric.title, point.value)
-                        )
-                        .symbolSize(24)
+                    if plottedPoints.count <= 60 {
+                        ForEach(plottedPoints) { point in
+                            PointMark(
+                                x: .value("Date", point.date),
+                                y: .value(selectedMetric.title, point.value)
+                            )
+                            .symbolSize(24)
+                        }
                     }
 
                     if selectedMetric == .returns {
