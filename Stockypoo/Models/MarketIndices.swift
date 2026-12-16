@@ -332,7 +332,10 @@ struct MarketIndexGBPChartSeries: Identifiable {
             return (date, level * gbpRate)
         }
 
-        guard let first = converted.first,
+        // Do not compare a partial FX-converted series: missing start/end
+        // exchange rates would make the benchmark period differ from the portfolio.
+        guard converted.count == selected.count,
+              let first = converted.first,
               let last = converted.last,
               first.0 < last.0,
               first.1 > .zero else {
