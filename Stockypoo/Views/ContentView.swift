@@ -802,7 +802,7 @@ private struct PortfolioPerformanceView: View {
     private var selectedBenchmarkIndices: [MarketIndex] {
         guard let portfolio = selectedBenchmarkPortfolio else { return [] }
         let links = portfolio.benchmarks?.allObjects as? [PortfolioBenchmark] ?? []
-        return links.compactMap(\\.marketIndex).sorted {
+        return links.compactMap(\.marketIndex).sorted {
             ($0.name ?? "") < ($1.name ?? "")
         }
     }
