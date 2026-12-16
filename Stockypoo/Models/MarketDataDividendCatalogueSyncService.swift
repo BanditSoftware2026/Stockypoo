@@ -62,6 +62,18 @@ struct MarketDataDividendCatalogueSyncSummary {
     }
 }
 
+/// Determines whether matured dividend payments can be processed safely.
+/// Payments must wait until the catalogue has no pending or deferred stocks.
+enum MarketDataDividendCataloguePaymentPolicy {
+    static func shouldProcess(
+        processPayments: Bool,
+        pendingCount: Int,
+        hasDeferredResults: Bool
+    ) -> Bool {
+        processPayments && pendingCount == 0 && !hasDeferredResults
+    }
+}
+
 /// Dividend catalogue adapter over the shared runner.
 struct MarketDataDividendCatalogueSyncService {
     private let stockSyncService: MarketDataDividendSyncService
@@ -111,7 +123,13 @@ struct MarketDataDividendCatalogueSyncService {
         // chronologically across the complete catalogue.
         let paymentSummary: DividendAutoProcessingSummary
         var paymentProcessingError: String?
-        if processPayments {
+        let shouldProcessPayments = MarketDataDividendCataloguePaymentPolicy.shouldProcess(
+            processPayments: processPayments,
+            pendingCount: run.pendingCount,
+            hasDeferredResults: run.results.contains(where: \.isDeferred)
+        )
+
+        if shouldProcessPayments {
             do {
                 paymentSummary = try await DividendAutoProcessingService()
                     .processMaturedDividends(in: context, asOf: fetchedAt)
@@ -174,7 +192,7 @@ struct MarketDataDividendCatalogueSyncService {
             nonCashEventCount: paymentSummary.nonCashEventCount,
             beforePortfolioStartCount: paymentSummary.beforePortfolioStartCount,
             noEntitlementDetails: paymentSummary.noEntitlementDetails,
-            paymentsDeferred: !processPayments,
+            paymentsDeferred: !shouldProcessPayments,
             paymentProcessingError: paymentProcessingError
         )
     }
