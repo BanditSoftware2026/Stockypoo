@@ -52,6 +52,28 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
         return calendar.date(from: DateComponents(year: year, month: month, day: day))!
     }
 
+    func testIndexCSVParsesDailyUTCValuesWithoutDateColumn() {
+        let csv = "\"time\",\"open\",\"high\",\"low\",\"close\",\"volume\",\"trades\"\n"
+            + "\"2026-12-15 14:30:00\",7400,7450,7390,7425.5,0,1200\n"
+        let points = LondonStrategicEdgeProvider.parseIndexCSV(csv, currencyCode: "USD")
+
+        XCTAssertEqual(points.count, 1)
+        XCTAssertEqual(points.first?.tradingDate, utcDate(year: 2026, month: 12, day: 15))
+        XCTAssertEqual(points.first?.indexValue, Decimal(string: "7425.5"))
+        XCTAssertEqual(points.first?.currencyCode, "USD")
+    }
+
+    func testIndexCSVUsesExplicitDateColumnAndSkipsInvalidValues() {
+        let csv = "time,open,high,low,close,volume,trades,date\n"
+            + "2026-12-15 14:30:00,7400,7450,7390,7425.5,0,1200,2026-12-16\n"
+            + "2026-12-16 14:30:00,7400,7450,7390,0,0,1200,2026-12-16\n"
+        let points = LondonStrategicEdgeProvider.parseIndexCSV(csv, currencyCode: "GBP")
+
+        XCTAssertEqual(points.count, 1)
+        XCTAssertEqual(points.first?.tradingDate, utcDate(year: 2026, month: 12, day: 16))
+        XCTAssertEqual(points.first?.indexValue, Decimal(string: "7425.5"))
+    }
+
     func testLondonInstrumentUsesPenceAndCanonicalExchange() {
         let instrument = LondonStrategicEdgeInstrument(
             symbol: "VOD",
