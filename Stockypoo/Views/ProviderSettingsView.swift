@@ -37,7 +37,7 @@ enum MarketDataProviderOption: String, CaseIterable, Identifiable {
         case .twelveData:
             return "Daily and historical market prices, plus exchange rates."
         case .alphaVantage:
-            return "Alternative corporate-action data provider."
+            return "Legacy provider; Stockypoo now uses London Strategic Edge for UK corporate actions."
         }
     }
 }
