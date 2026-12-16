@@ -92,7 +92,7 @@ extension PortfolioBenchmark {
 enum MarketIndexCatalogueSeeder {
     static func seedIfNeeded(in context: NSManagedObjectContext) throws {
         let definitions: [(String, String, String, String, String, String)] = [
-            ("FTSE 100", "UKX", "London", "GB", "GBP", "UKX"),
+            ("FTSE 100", "UKX", "London", "GB", "GBP", "FTSE"),
             ("S&P 500", "SPX", "United States", "US", "USD", "SPX"),
             ("NASDAQ Composite", "IXIC", "United States", "US", "USD", "IXIC")
         ]
@@ -101,7 +101,13 @@ enum MarketIndexCatalogueSeeder {
             let request = NSFetchRequest<MarketIndex>(entityName: "MarketIndex")
             request.fetchLimit = 1
             request.predicate = NSPredicate(format: "symbol == %@", definition.1)
-            guard try context.fetch(request).isEmpty else { continue }
+            if let existing = try context.fetch(request).first {
+                // Keep the display ticker separate from Twelve Data's index symbol.
+                if existing.providerSymbol != definition.5 {
+                    existing.providerSymbol = definition.5
+                }
+                continue
+            }
 
             _ = MarketIndex(
                 context: context,
