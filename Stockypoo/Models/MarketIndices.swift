@@ -182,7 +182,7 @@ enum MarketIndexCatalogueSeeder {
         return try context.fetch(request).first
     }
 
-    /// Keeps the display ticker separate from Twelve Data's index symbol.
+    /// Keeps the display ticker separate from London Strategic Edge's index symbol.
     private static func updateProviderSymbol(
         of index: MarketIndex,
         from definition: Definition
@@ -365,9 +365,8 @@ protocol MarketIndexDataProvider {
     ) async throws -> [MarketIndexPricePoint]
 }
 
-/// Imports price-return observations without creating Stock, Holding or
-/// TradeTransaction records. Total-return data is only imported by a future
-/// provider adapter that can positively identify a genuine total-return series.
+/// Imports the configured price or genuine total-return series without creating
+/// Stock, Holding or TradeTransaction records.
 struct MarketIndexSyncService {
     private struct Target {
         let objectID: NSManagedObjectID
