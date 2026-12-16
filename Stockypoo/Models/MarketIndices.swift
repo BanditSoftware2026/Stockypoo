@@ -224,6 +224,43 @@ private struct IndexObservation {
 
         return matching.sorted { $0.date < $1.date }
     }
+
+    /// Requires observations close to both requested period boundaries.
+    /// Seven calendar days allows for weekends and market holidays without
+    /// silently comparing different-length periods.
+    static func coversRequestedPeriod(
+        _ observations: [IndexObservation],
+        startDate: Date,
+        endDate: Date,
+        toleranceInDays: Int = 7
+    ) -> Bool {
+        guard let first = observations.first,
+              let last = observations.last else {
+            return false
+        }
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        let requestedStart = UTCDateBoundary.startOfDay(for: startDate)
+        let requestedEnd = UTCDateBoundary.startOfDay(for: endDate)
+
+        guard let latestAcceptableStart = calendar.date(
+            byAdding: .day,
+            value: toleranceInDays,
+            to: requestedStart
+        ),
+        let earliestAcceptableEnd = calendar.date(
+            byAdding: .day,
+            value: -toleranceInDays,
+            to: requestedEnd
+        ) else {
+            return false
+        }
+
+        return first.date <= latestAcceptableStart
+            && last.date >= earliestAcceptableEnd
+    }
 }
 
 // MARK: - Performance
@@ -254,10 +291,14 @@ enum MarketIndexPerformanceCalculator {
             returnType: returnType
         )
 
-        guard let first = selected.first,
+        guard IndexObservation.coversRequestedPeriod(
+                  selected,
+                  startDate: startDate,
+                  endDate: endDate
+              ),
+              let first = selected.first,
               let last = selected.last,
-              (first.date < last.date),
-              first.value > .zero else {
+              first.date < last.date else {
             return nil
         }
 
@@ -482,6 +523,11 @@ struct MarketIndexGBPChartSeries: Identifiable {
         // Do not compare a partial FX-converted series: missing start/end
         // exchange rates would make the benchmark period differ from the portfolio.
         guard converted.count == selected.count,
+              IndexObservation.coversRequestedPeriod(
+                  selected,
+                  startDate: startDate,
+                  endDate: endDate
+              ),
               let first = converted.first,
               let last = converted.last,
               (first.date < last.date),
@@ -523,7 +569,7 @@ struct MarketIndexGBPChartSeries: Identifiable {
                 to: "GBP",
                 on: observation.date,
                 in: context
-            ) else {
+            ), rate > .zero else {
                 return nil
             }
             return IndexObservation(date: observation.date, value: observation.value * rate)
