@@ -214,6 +214,14 @@ struct ProviderSettingsView: View {
                 Text("Your API key is stored in Apple's Keychain on this device. It is not saved in Stockypoo's Core Data database or synchronised through iCloud. Test Connection checks that the selected provider accepts your key.")
             }
 
+            if let statusMessage {
+                Section {
+                    Text(statusMessage)
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                }
+            }
+
             Section {
                 NavigationLink {
                     CorporateActionsSyncView()
@@ -224,14 +232,6 @@ struct ProviderSettingsView: View {
                 Text("Corporate actions")
             } footer: {
                 Text("Synchronise dividend and stock split history for your active catalogue investments.")
-            }
-
-            if let statusMessage {
-                Section {
-                    Text(statusMessage)
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                }
             }
         }
         .navigationTitle("Provider Settings")
