@@ -855,7 +855,8 @@ private struct PortfolioPerformanceView: View {
             do {
                 guard let key = try MarketDataCredentialStore.credential(for: .twelveData),
                       !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    throw TwelveDataError.invalidAPIKey
+                    benchmarkSyncMessage = "Save a Twelve Data API key in Data settings before refreshing market indices."
+                    return
                 }
 
                 let startDate = baselinePoint?.date
