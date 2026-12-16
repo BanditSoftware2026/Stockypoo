@@ -272,19 +272,27 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
         )
 
         XCTAssertEqual(result.totalRealisedGainLossGBP, 5_000)
-        XCTAssertEqual(result.totalEstimatedTaxGBP, .zero)
+        XCTAssertEqual(result.totalEstimatedTaxGBP, 480)
 
         let taxRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
         let records = try context.fetch(taxRequest)
         XCTAssertEqual(records.count, 2)
         XCTAssertEqual(
             records.reduce(Decimal.zero) { $0 + ($1.estimatedTaxGBP ?? .zero).decimalValue },
-            .zero
+            480
+        )
+        XCTAssertEqual(
+            (records.first(where: { $0.portfolio == portfolioA })?.estimatedTaxGBP ?? .zero).decimalValue,
+            1_680
+        )
+        XCTAssertEqual(
+            (records.first(where: { $0.portfolio == portfolioB })?.estimatedTaxGBP ?? .zero).decimalValue,
+            -1_200
         )
         XCTAssertEqual(
             (portfolioA.taxReserveGBP ?? .zero).decimalValue
                 + (portfolioB.taxReserveGBP ?? .zero).decimalValue,
-            .zero
+            480
         )
     }
 
