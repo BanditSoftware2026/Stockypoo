@@ -277,7 +277,9 @@ struct MarketIndexChartPoint: Identifiable {
 
     var id: Date { date }
 }
-\n/// Converts daily index levels into a GBP-denominated percentage-return series.
+
+
+/// Converts daily index levels into a GBP-denominated percentage-return series.
 /// Every point is rebased to the first available observation in the selected
 /// period. USD indices require a historical USD/GBP rate for each observation.
 struct MarketIndexGBPChartSeries: Identifiable {
