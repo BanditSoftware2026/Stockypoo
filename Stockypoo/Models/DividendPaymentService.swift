@@ -147,6 +147,7 @@ struct DividendAutoProcessingSummary {
     let missingPaymentDateCount: Int
     let futurePaymentDateCount: Int
     let nonCashEventCount: Int
+    let beforePortfolioStartCount: Int
     let failedCount: Int
 }
 
@@ -190,6 +191,7 @@ struct DividendAutoProcessingService {
             var missingPaymentDateCount = 0
             var futurePaymentDateCount = 0
             var nonCashEventCount = 0
+            var beforePortfolioStartCount = 0
 
             for event in events {
                 guard event.eventTypeRawValue == "cash" else {
@@ -220,6 +222,7 @@ struct DividendAutoProcessingService {
 
                     if let portfolioStart = portfolio.startDate,
                        UTCDateBoundary.startOfDay(for: exDate) < UTCDateBoundary.startOfDay(for: portfolioStart) {
+                        beforePortfolioStartCount += 1
                         continue
                     }
 
@@ -270,7 +273,7 @@ struct DividendAutoProcessingService {
                 }
             }
 
-            return (jobs, alreadyProcessedCount, noEntitlementCount, missingPaymentDateCount, futurePaymentDateCount, nonCashEventCount)
+            return (jobs, alreadyProcessedCount, noEntitlementCount, missingPaymentDateCount, futurePaymentDateCount, nonCashEventCount, beforePortfolioStartCount)
         }
 
         let fxRequests = Set(preparation.0.compactMap { job -> HistoricalExchangeRateRequest? in
@@ -401,6 +404,7 @@ struct DividendAutoProcessingService {
                 missingPaymentDateCount: preparation.3,
                 futurePaymentDateCount: preparation.4,
                 nonCashEventCount: preparation.5,
+                beforePortfolioStartCount: preparation.6,
                 failedCount: failedCount
             )
         }
