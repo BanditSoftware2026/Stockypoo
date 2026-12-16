@@ -89,7 +89,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
     func referenceHistoryStartDate() async throws -> Date? {
         let usage: UsageResponse = try await requestJSON(path: "/v3/usage", queryItems: [])
         guard let first = usage.dataHistory?.first else { return nil }
-        return Self.utcDateFormatter.date(from: first).map(Self.utcStartOfDay(for:))
+        return Self.utcDateFormatter.date(from: first).map { Self.utcStartOfDay(for: $0) }
     }
 
     func searchInstruments(matching query: String) async throws -> [LondonStrategicEdgeInstrument] {
@@ -437,7 +437,7 @@ extension LondonStrategicEdgeProvider {
                 exDate: utcStartOfDay(for: exDate),
                 amountPerShare: amount,
                 currencyCode: MarketDataCurrencyCode.normalized(rawCurrency),
-                paymentDate: table.date("payment_date", in: row, using: utcDateFormatter).map(utcStartOfDay(for:)),
+                paymentDate: table.date("payment_date", in: row, using: utcDateFormatter).map { utcStartOfDay(for: $0) },
                 recordDate: table.date("record_date", in: row, using: utcDateFormatter).map(utcStartOfDay(for:)),
                 eventTypeRawValue: rawType
             )
