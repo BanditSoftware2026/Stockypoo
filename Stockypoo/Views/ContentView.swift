@@ -877,9 +877,15 @@ private struct PortfolioPerformanceView: View {
                     guard currency != "GBP" else { return [HistoricalExchangeRateRequest]() }
                     let bars = index.priceBars?.allObjects as? [IndexPriceBar] ?? []
                     return bars.compactMap { bar in
-                        bar.tradingDate.map {
-                            HistoricalExchangeRateRequest(currencyCode: currency, date: $0)
+                        guard let date = bar.tradingDate,
+                              date >= startDate,
+                              date <= endDate else {
+                            return nil
                         }
+                        return HistoricalExchangeRateRequest(
+                            currencyCode: currency,
+                            date: date
+                        )
                     }
                 })
                 try await ExchangeRatePreparationService().prepareRates(
