@@ -3,6 +3,7 @@ import CoreData
 
 struct MarketDataDividendSyncSummary {
     let requestedRangeCount: Int
+    let downloadedEventCount: Int
     let imported: MarketDataImportSummary
     let coveredFromDate: Date
     let coveredThroughDate: Date
@@ -173,6 +174,7 @@ struct MarketDataDividendSyncService {
 
             return MarketDataDividendSyncSummary(
                 requestedRangeCount: providerRanges.count,
+                downloadedEventCount: downloadedEvents.count,
                 imported: imported,
                 coveredFromDate: bounds?.from ?? setup.1 ?? requestedStartDate,
                 coveredThroughDate: bounds?.through ?? setup.2 ?? min(requestedEndDate, fetchedAt)

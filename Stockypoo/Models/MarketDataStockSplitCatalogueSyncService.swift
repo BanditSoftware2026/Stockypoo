@@ -22,6 +22,19 @@ struct MarketDataStockSplitCatalogueSyncSummary {
     var importedCount: Int {
         results.reduce(0) { $0 + ($1.syncSummary?.imported.totalCount ?? 0) }
     }
+
+    var downloadedEventCount: Int {
+        results.reduce(0) { $0 + ($1.syncSummary?.downloadedEventCount ?? 0) }
+    }
+
+    var symbolsWithNoEvents: [String] {
+        results.compactMap {
+            guard let summary = $0.syncSummary,
+                  summary.requestedRangeCount > 0,
+                  summary.downloadedEventCount == 0 else { return nil }
+            return $0.symbol
+        }
+    }
     var deletedCount: Int {
         results.reduce(0) { $0 + ($1.syncSummary?.imported.deletedCount ?? 0) }
     }
@@ -54,6 +67,7 @@ struct MarketDataStockSplitCatalogueSyncService {
             through: endDate,
             providerIdentifier: provider.identifier,
             dataType: "splits",
+            exchangeCodes: provider.identifier == "london-strategic-edge" ? ["LSE", "AIM"] : nil,
             in: context,
             progress: progress
         ) { stock, stockContext in

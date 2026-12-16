@@ -33,11 +33,11 @@ enum MarketDataProviderOption: String, CaseIterable, Identifiable {
     var summary: String {
         switch self {
         case .londonStrategicEdge:
-            return "UK-listed shares, historical daily prices quoted in pence, and an on-demand USD-to-GBP fallback."
+            return "UK-listed shares, historical daily prices quoted in pence, dividends and stock splits."
         case .twelveData:
             return "Daily and historical market prices, plus exchange rates."
         case .alphaVantage:
-            return "Historical and declared dividends, plus historical stock splits."
+            return "Legacy provider; Stockypoo now uses London Strategic Edge for UK corporate actions."
         }
     }
 }

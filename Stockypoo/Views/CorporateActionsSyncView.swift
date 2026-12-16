@@ -20,6 +20,7 @@ struct CorporateActionsSyncView: View {
     @State private var dividendResult: String?
     @State private var splitResult: String?
     @State private var dividendFailureDetails: String?
+    @State private var dividendStockDetails: String?
     @State private var splitFailureDetails: String?
     @State private var currentDividendStock = ""
     @State private var currentSplitStock = ""
@@ -32,7 +33,7 @@ struct CorporateActionsSyncView: View {
         Form {
             Section {
                 DatePicker("History from", selection: $startDate, displayedComponents: .date)
-                Text("Corporate-action events are synchronised from this date through today.")
+                Text("Corporate-action events are synchronised from this date through today, subject to your LSE plan's history allowance.")
                     .font(.footnote)
                     .foregroundColor(.secondary)
             } header: {
@@ -64,6 +65,12 @@ struct CorporateActionsSyncView: View {
                     Text(dividendResult ?? dividendProgress)
                         .font(.footnote)
                         .foregroundColor(.secondary)
+                    if let dividendStockDetails {
+                        Text(dividendStockDetails)
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                            .textSelection(.enabled)
+                    }
                     if let dividendFailureDetails {
                         Text(dividendFailureDetails)
                             .font(.footnote)
@@ -74,7 +81,7 @@ struct CorporateActionsSyncView: View {
             } header: {
                 Text("Dividend history")
             } footer: {
-                Text("Refreshes stock splits first, then imports dividend events and automatically credits eligible historical payments to portfolios.")
+                Text("Uses your London Strategic Edge connection to refresh UK stock splits first, then imports dividend events and automatically credits eligible historical payments to portfolios.")
             }
 
             Section {
@@ -105,11 +112,11 @@ struct CorporateActionsSyncView: View {
             } header: {
                 Text("Stock split history")
             } footer: {
-                Text("Split events are stored separately and cached independently from prices and dividends.")
+                Text("Uses London Strategic Edge corporate-action reference data. Split events are stored separately and cached independently from prices and dividends.")
             }
 
             Section {
-                Text("Each operation runs independently. A failure during dividend synchronisation does not prevent you from running stock-split synchronisation, and vice versa.")
+                Text("Both operations use your saved London Strategic Edge API key. A failure during dividend synchronisation does not prevent you from running stock-split synchronisation, and vice versa.")
                     .font(.footnote)
                     .foregroundColor(.secondary)
                 Text("Stockypoo also schedules corporate-action synchronisation in the background. Successful stock syncs are saved individually, and unfinished work resumes in a later run.")
@@ -166,12 +173,23 @@ struct CorporateActionsSyncView: View {
         return (start, end)
     }
 
-    private func provider() throws -> AlphaVantageProvider {
-        guard let key = try MarketDataCredentialStore.credential(for: .alphaVantage),
+    private func effectiveDateRange(
+        using provider: LondonStrategicEdgeProvider
+    ) async throws -> (start: Date, end: Date, limitedStart: Date?) {
+        let (requestedStart, end) = dateRange()
+        guard let availableStart = try await provider.referenceHistoryStartDate(),
+              requestedStart < availableStart else {
+            return (requestedStart, end, nil)
+        }
+        return (availableStart, end, availableStart)
+    }
+
+    private func provider() throws -> LondonStrategicEdgeProvider {
+        guard let key = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
               !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw CorporateActionsSyncError.missingAPIKey
         }
-        return AlphaVantageProvider(apiKey: key)
+        return LondonStrategicEdgeProvider(apiKey: key)
     }
 
     private func synchroniseDividends(forceRefresh: Bool = false) {
@@ -179,6 +197,7 @@ struct CorporateActionsSyncView: View {
         isSyncingDividends = true
         dividendResult = nil
         dividendFailureDetails = nil
+        dividendStockDetails = nil
         dividendProgress = "Preparing…"
         currentDividendStock = ""
 
@@ -187,8 +206,10 @@ struct CorporateActionsSyncView: View {
             let syncContext = PersistenceController.shared.container.newBackgroundContext()
             syncContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
             do {
-                let alphaVantage = try provider()
-                let (start, end) = dateRange()
+                let lseProvider = try provider()
+                let range = try await effectiveDateRange(using: lseProvider)
+                let start = range.start
+                let end = range.end
 
                 // Entitlements depend on the split-adjusted share count on the
                 // ex-dividend date, so refresh split history before backfilling.
@@ -196,7 +217,7 @@ struct CorporateActionsSyncView: View {
                     .synchroniseActiveStocks(
                         from: start,
                         through: end,
-                        using: alphaVantage,
+                        using: lseProvider,
                         in: syncContext
                     )
                 splitResult = "Prepared split history: \(splitSummary.succeededCount) successful, \(splitSummary.failedCount) failed."
@@ -207,7 +228,7 @@ struct CorporateActionsSyncView: View {
                 let summary = try await MarketDataDividendCatalogueSyncService().synchroniseActiveStocks(
                     from: start,
                     through: end,
-                    using: alphaVantage,
+                    using: lseProvider,
                     in: syncContext,
                     forceRefresh: forceRefresh,
                     processPayments: splitSummary.failedCount == 0
@@ -220,10 +241,27 @@ struct CorporateActionsSyncView: View {
                 }
                 let paymentStatus = summary.paymentsDeferred
                     ? "payments deferred until split history completes"
-                    : "\(summary.paymentsProcessedCount) historical payments credited, \(summary.paymentsFailedCount) individual payment failures"
+                    : "\(summary.paymentsProcessedCount) historical payments credited, \(summary.paymentsFailedCount) payment failures; skipped: \(summary.noEntitlementCount) without eligible shares, \(summary.missingPaymentDateCount) missing payment date, \(summary.futurePaymentDateCount) not yet payable, \(summary.nonCashEventCount) non-cash events, \(summary.beforePortfolioStartCount) before portfolio start date"
                 let paymentError = summary.paymentProcessingError.map { "; payment processing issue: \($0)" } ?? ""
+                let noEntitlementDetails = summary.noEntitlementDetails.isEmpty
+                    ? ""
+                    : "; zero-share details: \(summary.noEntitlementDetails.joined(separator: "; "))"
+                let rangeNotice = range.limitedStart.map { " Plan history begins \($0.formatted(date: .abbreviated, time: .omitted))." } ?? ""
+                let emptyDividendSymbols = summary.symbolsWithNoEvents.isEmpty
+                    ? ""
+                    : "; no events returned for: \(summary.symbolsWithNoEvents.joined(separator: ", "))"
                 let refreshStatus = forceRefresh ? " (forced full-range refresh)" : ""
-                dividendResult = "Completed\(refreshStatus): \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.insertedOrUpdatedCount) dividend events inserted or refreshed, \(paymentStatus)\(paymentError); \(summary.deletedCount) events removed."
+                dividendResult = "Completed\(refreshStatus): \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.downloadedEventCount) events returned, \(summary.insertedOrUpdatedCount) inserted or refreshed, \(paymentStatus)\(paymentError)\(noEntitlementDetails); \(summary.deletedCount) removed\(emptyDividendSymbols).\(rangeNotice)"
+                dividendStockDetails = summary.results.map { result in
+                    let count = result.syncSummary?.downloadedEventCount ?? 0
+                    let imported = (result.syncSummary?.imported.insertedCount ?? 0)
+                        + (result.syncSummary?.imported.updatedCount ?? 0)
+                    let ranges = result.syncSummary?.requestedRangeCount ?? 0
+                    let requestStatus = ranges == 0 ? " (already covered; no API request)" : " (\(ranges) API range(s) requested)"
+                    let status = result.failureMessage.map { " — FAILED: \($0)" }
+                        ?? (result.isDeferred ? " — queued" : "")
+                    return "\(result.symbol): \(count) events returned, \(imported) imported/refreshed\(requestStatus)\(status)"
+                }.joined(separator: "\n")
                 dividendProgress = "Finished"
                 if summary.failedCount > 0 {
                     dividendFailureDetails = summary.results.compactMap {
@@ -255,12 +293,14 @@ struct CorporateActionsSyncView: View {
             let syncContext = PersistenceController.shared.container.newBackgroundContext()
             syncContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
             do {
-                let alphaVantage = try provider()
-                let (start, end) = dateRange()
+                let lseProvider = try provider()
+                let range = try await effectiveDateRange(using: lseProvider)
+                let start = range.start
+                let end = range.end
                 let summary = try await MarketDataStockSplitCatalogueSyncService().synchroniseActiveStocks(
                     from: start,
                     through: end,
-                    using: alphaVantage,
+                    using: lseProvider,
                     in: syncContext
                 ) { completed, total, symbol in
                     DispatchQueue.main.async {
@@ -268,7 +308,11 @@ struct CorporateActionsSyncView: View {
                         currentSplitStock = symbol
                     }
                 }
-                splitResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.pendingCount) queued for a later run, \(summary.importedCount) split events imported or refreshed; \(summary.deletedCount) removed."
+                let rangeNotice = range.limitedStart.map { " Plan history begins \($0.formatted(date: .abbreviated, time: .omitted))." } ?? ""
+                let emptySplitSymbols = summary.symbolsWithNoEvents.isEmpty
+                    ? ""
+                    : "; no events returned for: \(summary.symbolsWithNoEvents.joined(separator: ", "))"
+                splitResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.pendingCount) queued; \(summary.downloadedEventCount) events returned, \(summary.importedCount) imported or refreshed; \(summary.deletedCount) removed\(emptySplitSymbols).\(rangeNotice)"
                 splitProgress = "Finished"
                 if summary.failedCount > 0 {
                     splitFailureDetails = summary.results.compactMap {
@@ -294,7 +338,7 @@ private enum CorporateActionsSyncError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingAPIKey:
-            return "Save and test your Alpha Vantage API key in Provider Settings before synchronising corporate actions."
+            return "Save and test your London Strategic Edge API key in Provider Settings before synchronising UK corporate actions."
         }
     }
 }

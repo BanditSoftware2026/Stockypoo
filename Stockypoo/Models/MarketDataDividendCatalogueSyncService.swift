@@ -23,6 +23,12 @@ struct MarketDataDividendCatalogueSyncSummary {
     let pendingCount: Int
     let paymentsProcessedCount: Int
     let paymentsFailedCount: Int
+    let noEntitlementCount: Int
+    let missingPaymentDateCount: Int
+    let futurePaymentDateCount: Int
+    let nonCashEventCount: Int
+    let beforePortfolioStartCount: Int
+    let noEntitlementDetails: [String]
     let paymentsDeferred: Bool
     let paymentProcessingError: String?
 
@@ -33,6 +39,19 @@ struct MarketDataDividendCatalogueSyncSummary {
         results.reduce(0) {
             $0 + (($1.syncSummary?.imported.insertedCount ?? 0)
                 + ($1.syncSummary?.imported.updatedCount ?? 0))
+        }
+    }
+
+    var downloadedEventCount: Int {
+        results.reduce(0) { $0 + ($1.syncSummary?.downloadedEventCount ?? 0) }
+    }
+
+    var symbolsWithNoEvents: [String] {
+        results.compactMap {
+            guard let summary = $0.syncSummary,
+                  summary.requestedRangeCount > 0,
+                  summary.downloadedEventCount == 0 else { return nil }
+            return $0.symbol
         }
     }
     var deletedCount: Int {
@@ -71,6 +90,7 @@ struct MarketDataDividendCatalogueSyncService {
             through: endDate,
             providerIdentifier: provider.identifier,
             dataType: "dividends",
+            exchangeCodes: provider.identifier == "london-strategic-edge" ? ["LSE", "AIM"] : nil,
             in: context,
             progress: progress
         ) { stock, stockContext in
@@ -109,6 +129,11 @@ struct MarketDataDividendCatalogueSyncService {
                     processedCount: 0,
                     alreadyProcessedCount: 0,
                     noEntitlementCount: 0,
+                    missingPaymentDateCount: 0,
+                    futurePaymentDateCount: 0,
+                    nonCashEventCount: 0,
+                    beforePortfolioStartCount: 0,
+                    noEntitlementDetails: [],
                     failedCount: 0
                 )
             }
@@ -117,6 +142,11 @@ struct MarketDataDividendCatalogueSyncService {
                 processedCount: 0,
                 alreadyProcessedCount: 0,
                 noEntitlementCount: 0,
+                missingPaymentDateCount: 0,
+                futurePaymentDateCount: 0,
+                nonCashEventCount: 0,
+                beforePortfolioStartCount: 0,
+                noEntitlementDetails: [],
                 failedCount: 0
             )
         }
@@ -138,6 +168,12 @@ struct MarketDataDividendCatalogueSyncService {
             pendingCount: run.pendingCount,
             paymentsProcessedCount: paymentSummary.processedCount,
             paymentsFailedCount: paymentSummary.failedCount,
+            noEntitlementCount: paymentSummary.noEntitlementCount,
+            missingPaymentDateCount: paymentSummary.missingPaymentDateCount,
+            futurePaymentDateCount: paymentSummary.futurePaymentDateCount,
+            nonCashEventCount: paymentSummary.nonCashEventCount,
+            beforePortfolioStartCount: paymentSummary.beforePortfolioStartCount,
+            noEntitlementDetails: paymentSummary.noEntitlementDetails,
             paymentsDeferred: !processPayments,
             paymentProcessingError: paymentProcessingError
         )

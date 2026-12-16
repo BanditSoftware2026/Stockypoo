@@ -200,7 +200,7 @@ struct MarketDataImportService {
             throw MarketDataImportError.missingStockCurrency
         }
 
-        try validateDividendEvents(events, expectedCurrencyCode: stockCurrency)
+        try validateDividendEvents(events)
 
         let earliestDate = events.map(\.exDate).min()
         let latestDate = events.map(\.exDate).max()
@@ -412,11 +412,9 @@ struct MarketDataImportService {
     }
 
     private func validateDividendEvents(
-        _ events: [MarketDataDividendEvent],
-        expectedCurrencyCode: String
+        _ events: [MarketDataDividendEvent]
     ) throws {
 
-        let expectedCurrency = MarketDataCurrencyCode.normalized(expectedCurrencyCode)
         var seenKeys = Set<DividendEventKey>()
 
         for event in events {
@@ -426,13 +424,8 @@ struct MarketDataImportService {
                 throw MarketDataImportError.missingDividendCurrency
             }
 
-            let isGBPQuoteUnitDifference = [expectedCurrency, receivedCurrency].sorted() == ["GBP", "GBX"]
-            guard receivedCurrency == expectedCurrency || isGBPQuoteUnitDifference else {
-                throw MarketDataImportError.currencyMismatch(
-                    expected: expectedCurrency,
-                    received: receivedCurrency
-                )
-            }
+            // Dividend denomination may differ from the share's quote currency.
+            // Payment calculation converts it to GBP using historical FX.
 
             guard !event.eventTypeRawValue
                 .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
