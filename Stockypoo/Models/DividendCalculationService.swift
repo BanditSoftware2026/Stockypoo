@@ -56,6 +56,7 @@ struct DividendCalculationService {
         for portfolio: Portfolio,
         withholdingTaxRate: Decimal = 0,
         estimatedDividendTaxRate: Decimal? = nil,
+        paymentDate: Date? = nil,
         in context: NSManagedObjectContext
     ) throws -> DividendCalculation {
 
@@ -74,7 +75,8 @@ struct DividendCalculationService {
             throw DividendCalculationError.invalidTaxRate
         }
 
-        let conversionDate = event.paymentDate ?? exDate
+        let resolvedPaymentDate = paymentDate ?? event.paymentDate
+        let conversionDate = resolvedPaymentDate ?? exDate
         let taxYear = ukTaxYear(for: conversionDate)
         let rulesRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
         rulesRequest.fetchLimit = 1
@@ -151,7 +153,7 @@ struct DividendCalculationService {
             stockID: stockID,
             dividendEventID: eventID,
             exDate: exDate,
-            paymentDate: event.paymentDate,
+            paymentDate: resolvedPaymentDate,
             currencyCode: currencyCode.uppercased(),
             amountPerShare: amountPerShare,
             sharesHeld: sharesHeld,
