@@ -32,7 +32,7 @@ struct CorporateActionsSyncView: View {
         Form {
             Section {
                 DatePicker("History from", selection: $startDate, displayedComponents: .date)
-                Text("Corporate-action events are synchronised from this date through today.")
+                Text("Corporate-action events are synchronised from this date through today, subject to your LSE plan's history allowance.")
                     .font(.footnote)
                     .foregroundColor(.secondary)
             } header: {
@@ -159,6 +159,17 @@ struct CorporateActionsSyncView: View {
         return (start, end)
     }
 
+    private func effectiveDateRange(
+        using provider: LondonStrategicEdgeProvider
+    ) async throws -> (start: Date, end: Date, limitedStart: Date?) {
+        let (requestedStart, end) = dateRange()
+        guard let availableStart = try await provider.referenceHistoryStartDate(),
+              requestedStart < availableStart else {
+            return (requestedStart, end, nil)
+        }
+        return (availableStart, end, availableStart)
+    }
+
     private func provider() throws -> LondonStrategicEdgeProvider {
         guard let key = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
               !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -181,7 +192,9 @@ struct CorporateActionsSyncView: View {
             syncContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
             do {
                 let lseProvider = try provider()
-                let (start, end) = dateRange()
+                let range = try await effectiveDateRange(using: lseProvider)
+                let start = range.start
+                let end = range.end
 
                 // Entitlements depend on the split-adjusted share count on the
                 // ex-dividend date, so refresh split history before backfilling.
@@ -214,7 +227,8 @@ struct CorporateActionsSyncView: View {
                     ? "payments deferred until split history completes"
                     : "\(summary.paymentsProcessedCount) historical payments credited, \(summary.paymentsFailedCount) individual payment failures"
                 let paymentError = summary.paymentProcessingError.map { "; payment processing issue: \($0)" } ?? ""
-                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.insertedOrUpdatedCount) dividend events inserted or refreshed, \(paymentStatus)\(paymentError); \(summary.deletedCount) events removed."
+                let rangeNotice = range.limitedStart.map { " Plan history begins \($0.formatted(date: .abbreviated, time: .omitted))." } ?? ""
+                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.insertedOrUpdatedCount) dividend events inserted or refreshed, \(paymentStatus)\(paymentError); \(summary.deletedCount) events removed.\(rangeNotice)"
                 dividendProgress = "Finished"
                 if summary.failedCount > 0 {
                     dividendFailureDetails = summary.results.compactMap {
@@ -247,7 +261,9 @@ struct CorporateActionsSyncView: View {
             syncContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
             do {
                 let lseProvider = try provider()
-                let (start, end) = dateRange()
+                let range = try await effectiveDateRange(using: lseProvider)
+                let start = range.start
+                let end = range.end
                 let summary = try await MarketDataStockSplitCatalogueSyncService().synchroniseActiveStocks(
                     from: start,
                     through: end,
@@ -259,7 +275,8 @@ struct CorporateActionsSyncView: View {
                         currentSplitStock = symbol
                     }
                 }
-                splitResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.pendingCount) queued for a later run, \(summary.importedCount) split events imported or refreshed; \(summary.deletedCount) removed."
+                let rangeNotice = range.limitedStart.map { " Plan history begins \($0.formatted(date: .abbreviated, time: .omitted))." } ?? ""
+                splitResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.pendingCount) queued for a later run, \(summary.importedCount) split events imported or refreshed; \(summary.deletedCount) removed.\(rangeNotice)"
                 splitProgress = "Finished"
                 if summary.failedCount > 0 {
                     splitFailureDetails = summary.results.compactMap {
