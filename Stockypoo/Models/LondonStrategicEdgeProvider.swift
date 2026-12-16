@@ -57,7 +57,7 @@ struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
 
 /// London Strategic Edge adapter for UK shares and daily candles.
 /// London prices are quoted in pence and are represented internally as GBX.
-struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRateProvider, MarketIndexDataProvider {
+struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProvider, MarketDataFullHistoryCorporateActionsProvider, MarketDataExchangeRateProvider, MarketIndexDataProvider {
     let identifier = "london-strategic-edge"
 
     private let apiKey: String
@@ -195,7 +195,31 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRatePr
         from startDate: Date,
         through endDate: Date
     ) async throws -> [MarketDataDividendEvent] {
-        throw LondonStrategicEdgeError.unsupportedEndpoint("dividend reference")
+        guard startDate <= endDate else { return [] }
+
+        let csv = try await requestReferenceCSV(
+            dataset: "dividends",
+            symbol: instrument.symbol,
+            from: Self.utcDateFormatter.string(from: startDate),
+            to: Self.utcDateFormatter.string(from: endDate)
+        )
+        return try Self.parseDividendCSV(csv, fallbackCurrencyCode: instrument.currencyCode)
+    }
+
+    func fetchStockSplits(
+        for instrument: MarketDataInstrument,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataStockSplitEvent] {
+        guard startDate <= endDate else { return [] }
+
+        let csv = try await requestReferenceCSV(
+            dataset: "stock_splits",
+            symbol: instrument.symbol,
+            from: Self.utcDateFormatter.string(from: startDate),
+            to: Self.utcDateFormatter.string(from: endDate)
+        )
+        return try Self.parseStockSplitCSV(csv)
     }
 }
 
@@ -213,6 +237,28 @@ private extension LondonStrategicEdgeProvider {
         } catch {
             throw LondonStrategicEdgeError.invalidResponse
         }
+    }
+
+    /// Downloads one reference-data collection as CSV.
+    /// Dates are inclusive and are applied to the collection's effective_date.
+    func requestReferenceCSV(
+        dataset: String,
+        symbol: String,
+        from startDay: String,
+        to endDay: String
+    ) async throws -> String {
+        let queryItems = [
+            URLQueryItem(name: "dataset", value: dataset),
+            URLQueryItem(name: "symbol", value: symbol),
+            URLQueryItem(name: "from", value: startDay),
+            URLQueryItem(name: "to", value: endDay),
+            URLQueryItem(name: "format", value: "csv")
+        ]
+        let data = try await requestData(path: "/v3/reference/export", queryItems: queryItems)
+        guard let csv = String(data: data, encoding: .utf8) else {
+            throw LondonStrategicEdgeError.invalidResponse
+        }
+        return csv
     }
 
     /// Requests a daily-candle CSV export.
@@ -349,6 +395,71 @@ extension LondonStrategicEdgeProvider {
         }
 
         return points.sorted { $0.rateDate < $1.rateDate }
+    }
+
+    /// Parses LSE dividend reference rows. UK ordinary-share dividends are
+    /// quoted in pence (GBX); the response currency is retained when supplied.
+    static func parseDividendCSV(
+        _ text: String,
+        fallbackCurrencyCode: String = "GBX"
+    ) throws -> [MarketDataDividendEvent] {
+        guard let table = CSVTable(text) else { return [] }
+        guard table.hasColumns(["effective_date", "dividend_amount"]) else {
+            throw LondonStrategicEdgeError.invalidResponse
+        }
+
+        return try table.rows.compactMap { row in
+            guard let dateText = table.value("effective_date", in: row),
+                  let exDate = utcDateFormatter.date(from: dateText) else {
+                throw LondonStrategicEdgeError.invalidResponse
+            }
+            guard let amount = table.decimal("dividend_amount", in: row), amount > .zero else {
+                // Null and zero-value rows are not payable cash dividends.
+                return nil
+            }
+
+            let rawCurrency = table.value("currency", in: row)
+                .flatMap { $0 == "\\N" || $0.isEmpty ? nil : $0 }
+                ?? fallbackCurrencyCode
+            let rawType = table.value("dividend_type", in: row)
+                .flatMap { $0 == "\\N" || $0.isEmpty ? nil : $0 }
+                ?? "cash"
+
+            return MarketDataDividendEvent(
+                exDate: utcStartOfDay(for: exDate),
+                amountPerShare: amount,
+                currencyCode: MarketDataCurrencyCode.normalized(rawCurrency),
+                paymentDate: table.date("payment_date", in: row, using: utcDateFormatter).map(utcStartOfDay(for:)),
+                recordDate: table.date("record_date", in: row, using: utcDateFormatter).map(utcStartOfDay(for:)),
+                eventTypeRawValue: rawType
+            )
+        }.sorted { $0.exDate < $1.exDate }
+    }
+
+    /// Parses LSE split rows. split_from and split_to describe old and new
+    /// shares respectively, so a 1-for-5 split becomes a 5:1 Stockypoo ratio.
+    static func parseStockSplitCSV(_ text: String) throws -> [MarketDataStockSplitEvent] {
+        guard let table = CSVTable(text) else { return [] }
+        guard table.hasColumns(["effective_date", "split_from", "split_to"]) else {
+            throw LondonStrategicEdgeError.invalidResponse
+        }
+
+        return try table.rows.compactMap { row in
+            guard let dateText = table.value("effective_date", in: row),
+                  let effectiveDate = utcDateFormatter.date(from: dateText),
+                  let oldShares = table.decimal("split_from", in: row),
+                  let newShares = table.decimal("split_to", in: row),
+                  oldShares > .zero,
+                  newShares > .zero else {
+                throw LondonStrategicEdgeError.invalidResponse
+            }
+
+            return MarketDataStockSplitEvent(
+                effectiveDate: utcStartOfDay(for: effectiveDate),
+                numerator: newShares,
+                denominator: oldShares
+            )
+        }.sorted { $0.effectiveDate < $1.effectiveDate }
     }
 
     /// Splits CSV text into rows of fields, honouring quoted fields.
