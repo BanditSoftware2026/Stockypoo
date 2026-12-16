@@ -23,6 +23,11 @@ struct MarketDataDividendCatalogueSyncSummary {
     let pendingCount: Int
     let paymentsProcessedCount: Int
     let paymentsFailedCount: Int
+    let noEntitlementCount: Int
+    let missingPaymentDateCount: Int
+    let futurePaymentDateCount: Int
+    let nonCashEventCount: Int
+    let beforePortfolioStartCount: Int
     let paymentsDeferred: Bool
     let paymentProcessingError: String?
 
@@ -158,6 +163,11 @@ struct MarketDataDividendCatalogueSyncService {
             pendingCount: run.pendingCount,
             paymentsProcessedCount: paymentSummary.processedCount,
             paymentsFailedCount: paymentSummary.failedCount,
+            noEntitlementCount: paymentSummary.noEntitlementCount,
+            missingPaymentDateCount: paymentSummary.missingPaymentDateCount,
+            futurePaymentDateCount: paymentSummary.futurePaymentDateCount,
+            nonCashEventCount: paymentSummary.nonCashEventCount,
+            beforePortfolioStartCount: paymentSummary.beforePortfolioStartCount,
             paymentsDeferred: !processPayments,
             paymentProcessingError: paymentProcessingError
         )
