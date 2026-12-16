@@ -255,10 +255,8 @@ struct BuyInvestmentView: View {
             }
 
             if let stock = selectedStock,
-               MarketDataCurrencyCode.isPence(stock.currencyCode ?? "") {
-                LabeledContent("Currency conversion", value: "0.010000 (GBP per GBX)")
-            } else if let stock = selectedStock,
-                      MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP" {
+               !MarketDataCurrencyCode.isPence(stock.currencyCode ?? ""),
+               MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP" {
                 TextField("GBP per 1 \(stock.currencyCode ?? "foreign currency")", text: $exchangeRateText)
                     .keyboardType(.decimalPad)
                 Text("Enter the conversion rate: how many pounds one unit of the trading currency is worth. This rate will be saved with the simulated purchase.")
