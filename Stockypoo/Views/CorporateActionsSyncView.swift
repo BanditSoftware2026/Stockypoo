@@ -240,7 +240,7 @@ struct CorporateActionsSyncView: View {
                     }
                 }
                 let paymentStatus = summary.paymentsDeferred
-                    ? "payments deferred until split history completes"
+                    ? "payments deferred (processing not requested or dividend catalogue incomplete)"
                     : "\(summary.paymentsProcessedCount) historical payments credited, \(summary.paymentsFailedCount) payment failures; skipped: \(summary.noEntitlementCount) without eligible shares, \(summary.missingPaymentDateCount) missing payment date, \(summary.futurePaymentDateCount) not yet payable, \(summary.nonCashEventCount) non-cash events, \(summary.beforePortfolioStartCount) before portfolio start date"
                 let paymentError = summary.paymentProcessingError.map { "; payment processing issue: \($0)" } ?? ""
                 let noEntitlementDetails = summary.noEntitlementDetails.isEmpty
