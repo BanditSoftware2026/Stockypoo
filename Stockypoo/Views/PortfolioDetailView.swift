@@ -1407,6 +1407,18 @@ private struct DividendPaymentDetailRow: View {
 
     let record: DividendRecord
 
+    @Environment(\.managedObjectContext) private var context
+
+    /// True when the credited date did not come from the data provider.
+    private var isDateEstimated: Bool {
+        guard let eventID = record.dividendEventID else { return false }
+        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        request.predicate = NSPredicate(format: "id == %@", eventID as NSUUID)
+        request.fetchLimit = 1
+        guard let event = try? context.fetch(request).first else { return false }
+        return event.paymentDate != record.paymentDate
+    }
+
     private var netAmount: Decimal {
         (record.netAmountGBP ?? .zero).decimalValue
     }
@@ -1422,7 +1434,8 @@ private struct DividendPaymentDetailRow: View {
                     .font(.subheadline)
                     .fontWeight(.semibold)
 
-                Text(record.paymentDate?.formatted(date: .abbreviated, time: .omitted) ?? "—")
+                Text((record.paymentDate?.formatted(date: .abbreviated, time: .omitted) ?? "—")
+                     + (isDateEstimated ? " (estimated)" : ""))
                     .font(.caption)
                     .foregroundColor(.secondary)
 
