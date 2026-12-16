@@ -225,7 +225,7 @@ struct CorporateActionsSyncView: View {
                 }
                 let paymentStatus = summary.paymentsDeferred
                     ? "payments deferred until split history completes"
-                    : "\(summary.paymentsProcessedCount) historical payments credited, \(summary.paymentsFailedCount) individual payment failures"
+                    : "\(summary.paymentsProcessedCount) historical payments credited, \(summary.paymentsFailedCount) payment failures; skipped: \(summary.noEntitlementCount) without eligible shares, \(summary.missingPaymentDateCount) missing payment date, \(summary.futurePaymentDateCount) not yet payable, \(summary.nonCashEventCount) non-cash events"
                 let paymentError = summary.paymentProcessingError.map { "; payment processing issue: \($0)" } ?? ""
                 let rangeNotice = range.limitedStart.map { " Plan history begins \($0.formatted(date: .abbreviated, time: .omitted))." } ?? ""
                 let emptyDividendSymbols = summary.symbolsWithNoEvents.isEmpty
