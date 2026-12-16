@@ -47,9 +47,9 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
     }
 
     func testDividendReferenceCSVParsesUKPenceAndAllRelevantDates() throws {
-        let csv = "\"id\",\"symbol\",\"effective_date\",\"declaration_date\",\"record_date\",\"payment_date\",\"dividend_amount\",\"currency\",\"dividend_type\"\\n"
-            + "1,\"LLOY\",\"2026-04-16\",\"2026-02-26\",\"2026-04-17\",\"2026-05-20\",2.43,\"GBX\",\"Final\"\\n"
-            + "2,\"LLOY\",\"2026-08-13\",\"2026-07-30\",\\N,\\N,1.58,\"GBX\",\"Interim\"\\n"
+        let csv = "\"id\",\"symbol\",\"effective_date\",\"declaration_date\",\"record_date\",\"payment_date\",\"dividend_amount\",\"currency\",\"dividend_type\"\n"
+            + "1,\"LLOY\",\"2026-04-16\",\"2026-02-26\",\"2026-04-17\",\"2026-05-20\",2.43,\"GBX\",\"Final\"\n"
+            + "2,\"LLOY\",\"2026-08-13\",\"2026-07-30\",\\N,\\N,1.58,\"GBX\",\"Interim\"\n"
 
         let events = try LondonStrategicEdgeProvider.parseDividendCSV(csv)
 
@@ -65,8 +65,8 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
     }
 
     func testDividendReferenceCSVUsesInstrumentCurrencyWhenProviderCurrencyIsNull() throws {
-        let csv = "symbol,effective_date,dividend_amount,currency\\n"
-            + "LLOY,2026-04-16,2.43,\\N\\n"
+        let csv = "symbol,effective_date,dividend_amount,currency\n"
+            + "LLOY,2026-04-16,2.43,\\N\n"
 
         let events = try LondonStrategicEdgeProvider.parseDividendCSV(
             csv,
@@ -78,9 +78,9 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
     }
 
     func testStockSplitReferenceCSVConvertsOldAndNewSharesToStockypooRatio() throws {
-        let csv = "\"id\",\"symbol\",\"effective_date\",\"split_from\",\"split_to\"\\n"
-            + "1,\"ABC\",\"2026-06-01\",1,5\\n"
-            + "2,\"ABC\",\"2026-09-01\",10,1\\n"
+        let csv = "\"id\",\"symbol\",\"effective_date\",\"split_from\",\"split_to\"\n"
+            + "1,\"ABC\",\"2026-06-01\",1,5\n"
+            + "2,\"ABC\",\"2026-09-01\",10,1\n"
 
         let events = try LondonStrategicEdgeProvider.parseStockSplitCSV(csv)
 
