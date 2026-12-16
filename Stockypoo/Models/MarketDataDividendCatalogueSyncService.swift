@@ -155,7 +155,9 @@ struct MarketDataDividendCatalogueSyncService {
                     failedCount: 0
                 )
             }
-
+            dividendCatalogueLogger.info(
+                "Dividend backfill processed \(paymentSummary.processedCount), already processed \(paymentSummary.alreadyProcessedCount), without entitlement \(paymentSummary.noEntitlementCount), failed \(paymentSummary.failedCount)"
+            )
         } else {
             dividendCatalogueLogger.info(
                 "Dividend backfill deferred: requested \(processPayments), pending \(run.pendingCount)"
