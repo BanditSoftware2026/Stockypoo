@@ -1,6 +1,8 @@
 import Foundation
 import CoreData
 
+// MARK: - Managed objects
+
 // Properties are supplied by Core Data's Category/Extension code generation.
 @objc(MarketIndex)
 public class MarketIndex: NSManagedObject {
@@ -14,6 +16,8 @@ public class IndexPriceBar: NSManagedObject {
 public class PortfolioBenchmark: NSManagedObject {
 }
 
+// MARK: - Return type
+
 enum IndexReturnType: String, CaseIterable {
     case price
     case totalReturn
@@ -26,6 +30,8 @@ enum IndexReturnType: String, CaseIterable {
     }
 }
 
+// MARK: - MarketIndex
+
 extension MarketIndex {
     convenience init(
         context: NSManagedObjectContext,
@@ -37,16 +43,18 @@ extension MarketIndex {
         providerSymbol: String
     ) {
         self.init(context: context)
-        id = UUID()
+        self.id = UUID()
         self.name = name
         self.symbol = symbol
         self.market = market
         self.countryCode = countryCode
         self.currencyCode = currencyCode
         self.providerSymbol = providerSymbol
-        isActive = true
+        self.isActive = true
     }
 }
+
+// MARK: - IndexPriceBar
 
 extension IndexPriceBar {
     convenience init(
@@ -59,11 +67,11 @@ extension IndexPriceBar {
         fetchedAt: Date = Date()
     ) {
         self.init(context: context)
-        id = UUID()
+        self.id = UUID()
         self.marketIndex = marketIndex
         self.tradingDate = UTCDateBoundary.startOfDay(for: tradingDate)
         self.indexValue = NSDecimalNumber(decimal: indexValue)
-        returnTypeRawValue = returnType.rawValue
+        self.returnTypeRawValue = returnType.rawValue
         self.sourceIdentifier = sourceIdentifier
         self.fetchedAt = fetchedAt
     }
@@ -73,6 +81,8 @@ extension IndexPriceBar {
     }
 }
 
+// MARK: - PortfolioBenchmark
+
 extension PortfolioBenchmark {
     convenience init(
         context: NSManagedObjectContext,
@@ -80,51 +90,138 @@ extension PortfolioBenchmark {
         marketIndex: MarketIndex
     ) {
         self.init(context: context)
-        id = UUID()
-        addedAt = Date()
+        self.id = UUID()
+        self.addedAt = Date()
         self.portfolio = portfolio
         self.marketIndex = marketIndex
     }
 }
 
+// MARK: - Catalogue seeding
+
 /// Initial reference catalogue. Provider symbols are deliberately kept
 /// separate from display symbols so provider-specific mappings can change.
 enum MarketIndexCatalogueSeeder {
+    private struct Definition {
+        let name: String
+        let symbol: String
+        let market: String
+        let countryCode: String
+        let currencyCode: String
+        let providerSymbol: String
+    }
+
+    private static let definitions: [Definition] = [
+        Definition(
+            name: "FTSE 100",
+            symbol: "UKX",
+            market: "London",
+            countryCode: "GB",
+            currencyCode: "GBP",
+            providerSymbol: "FTSE"
+        ),
+        Definition(
+            name: "S&P 500",
+            symbol: "SPX",
+            market: "United States",
+            countryCode: "US",
+            currencyCode: "USD",
+            providerSymbol: "SPX"
+        ),
+        Definition(
+            name: "NASDAQ Composite",
+            symbol: "IXIC",
+            market: "United States",
+            countryCode: "US",
+            currencyCode: "USD",
+            providerSymbol: "IXIC"
+        )
+    ]
+
     static func seedIfNeeded(in context: NSManagedObjectContext) throws {
-        let definitions: [(String, String, String, String, String, String)] = [
-            ("FTSE 100", "UKX", "London", "GB", "GBP", "FTSE"),
-            ("S&P 500", "SPX", "United States", "US", "USD", "SPX"),
-            ("NASDAQ Composite", "IXIC", "United States", "US", "USD", "IXIC")
-        ]
-
         for definition in definitions {
-            let request = NSFetchRequest<MarketIndex>(entityName: "MarketIndex")
-            request.fetchLimit = 1
-            request.predicate = NSPredicate(format: "symbol == %@", definition.1)
-            if let existing = try context.fetch(request).first {
-                // Keep the display ticker separate from Twelve Data's index symbol.
-                if existing.providerSymbol != definition.5 {
-                    existing.providerSymbol = definition.5
-                }
-                continue
+            if let existing = try existingIndex(symbol: definition.symbol, in: context) {
+                updateProviderSymbol(of: existing, from: definition)
+            } else {
+                insert(definition, into: context)
             }
-
-            _ = MarketIndex(
-                context: context,
-                name: definition.0,
-                symbol: definition.1,
-                market: definition.2,
-                countryCode: definition.3,
-                currencyCode: definition.4,
-                providerSymbol: definition.5
-            )
         }
 
         if context.hasChanges {
             try context.save()
         }
     }
+
+    private static func existingIndex(
+        symbol: String,
+        in context: NSManagedObjectContext
+    ) throws -> MarketIndex? {
+        let request = NSFetchRequest<MarketIndex>(entityName: "MarketIndex")
+        request.fetchLimit = 1
+        request.predicate = NSPredicate(format: "symbol == %@", symbol)
+        return try context.fetch(request).first
+    }
+
+    /// Keeps the display ticker separate from Twelve Data's index symbol.
+    private static func updateProviderSymbol(
+        of index: MarketIndex,
+        from definition: Definition
+    ) {
+        // Only assign on a real change, so the object isn't dirtied needlessly.
+        if index.providerSymbol != definition.providerSymbol {
+            index.providerSymbol = definition.providerSymbol
+        }
+    }
+
+    private static func insert(
+        _ definition: Definition,
+        into context: NSManagedObjectContext
+    ) {
+        _ = MarketIndex(
+            context: context,
+            name: definition.name,
+            symbol: definition.symbol,
+            market: definition.market,
+            countryCode: definition.countryCode,
+            currencyCode: definition.currencyCode,
+            providerSymbol: definition.providerSymbol
+        )
+    }
 }
+
+// MARK: - Observations
+
+/// A dated index level read from a stored price bar.
+private struct IndexObservation {
+    let date: Date
+    let value: Decimal
+
+    /// Matching observations, oldest first.
+    static func select(
+        from bars: [IndexPriceBar],
+        startDate: Date,
+        endDate: Date,
+        returnType: IndexReturnType
+    ) -> [IndexObservation] {
+        let start = UTCDateBoundary.startOfDay(for: startDate)
+        let end = UTCDateBoundary.endExclusive(for: endDate)
+
+        let matching: [IndexObservation] = bars.compactMap { bar in
+            guard bar.returnType == returnType,
+                  let date = bar.tradingDate,
+                  date >= start,
+                  date < end else {
+                return nil
+            }
+            let value = (bar.indexValue ?? .zero).decimalValue
+            return IndexObservation(date: date, value: value)
+        }
+
+        return matching.sorted { $0.date < $1.date }
+    }
+}
+
+// MARK: - Performance
 
 struct MarketIndexPerformance {
     let startDate: Date
@@ -145,39 +242,32 @@ enum MarketIndexPerformanceCalculator {
         through endDate: Date,
         returnType: IndexReturnType
     ) -> MarketIndexPerformance? {
-        let startBoundary = UTCDateBoundary.startOfDay(for: startDate)
-        let endBoundary = UTCDateBoundary.endExclusive(for: endDate)
-        let selected = bars
-            .filter {
-                $0.returnType == returnType
-                    && ($0.tradingDate ?? .distantPast) >= startBoundary
-                    && ($0.tradingDate ?? .distantFuture) < endBoundary
-            }
-            .sorted { ($0.tradingDate ?? .distantPast) < ($1.tradingDate ?? .distantPast) }
+        let selected = IndexObservation.select(
+            from: bars,
+            startDate: startDate,
+            endDate: endDate,
+            returnType: returnType
+        )
 
         guard let first = selected.first,
               let last = selected.last,
-              let firstDate = first.tradingDate,
-              let lastDate = last.tradingDate,
-              firstDate < lastDate else {
+              (first.date < last.date),
+              first.value > .zero else {
             return nil
         }
 
-        let firstValue = (first.indexValue ?? .zero).decimalValue
-        let lastValue = (last.indexValue ?? .zero).decimalValue
-        guard firstValue > .zero else { return nil }
-
         return MarketIndexPerformance(
-            startDate: firstDate,
-            endDate: lastDate,
-            startValue: firstValue,
-            endValue: lastValue,
-            percentageReturn: (lastValue / firstValue - 1) * 100,
+            startDate: first.date,
+            endDate: last.date,
+            startValue: first.value,
+            endValue: last.value,
+            percentageReturn: (last.value / first.value - 1) * 100,
             returnType: returnType
         )
     }
 }
 
+// MARK: - Sync
 
 enum MarketIndexSyncError: LocalizedError {
     case currencyMismatch(index: String, expected: String, received: String)
@@ -211,6 +301,11 @@ protocol MarketIndexDataProvider {
 /// TradeTransaction records. Total-return data is only imported by a future
 /// provider adapter that can positively identify a genuine total-return series.
 struct MarketIndexSyncService {
+    private struct Target {
+        let objectID: NSManagedObjectID
+        let symbol: String
+        let currencyCode: String
+    }
 
     func synchronise(
         indices: [MarketIndex],
@@ -222,81 +317,124 @@ struct MarketIndexSyncService {
     ) async throws -> Int {
         guard startDate <= endDate else { return 0 }
 
-        let identities = try await context.perform {
-            indices.compactMap { index -> (NSManagedObjectID, String, String)? in
-                guard let symbol = index.providerSymbol, !symbol.isEmpty,
-                      let currency = index.currencyCode, !currency.isEmpty else {
-                    return nil
-                }
-                return (index.objectID, symbol, currency)
-            }
+        let targets = try await context.perform {
+            indices.compactMap { target(for: $0) }
         }
 
         var importedCount = 0
-        for (objectID, symbol, currencyCode) in identities {
+        for target in targets {
             let points = try await provider.fetchDailyIndexPrices(
-                symbol: symbol,
-                currencyCode: currencyCode,
+                symbol: target.symbol,
+                currencyCode: target.currencyCode,
                 from: startDate,
                 through: endDate
             )
 
             importedCount += try await context.perform {
-                guard let index = try context.existingObject(with: objectID) as? MarketIndex else {
-                    return 0
-                }
-
-                var changedCount = 0
-                for point in points where point.indexValue > .zero {
-                    let receivedCurrency = MarketDataCurrencyCode.normalized(point.currencyCode)
-                    let expectedCurrency = MarketDataCurrencyCode.normalized(currencyCode)
-                    guard receivedCurrency == expectedCurrency else {
-                        throw MarketIndexSyncError.currencyMismatch(
-                            index: symbol,
-                            expected: expectedCurrency,
-                            received: receivedCurrency
-                        )
-                    }
-
-                    let day = UTCDateBoundary.startOfDay(for: point.tradingDate)
-                    let request = NSFetchRequest<IndexPriceBar>(entityName: "IndexPriceBar")
-                    request.fetchLimit = 1
-                    request.predicate = NSPredicate(
-                        format: "marketIndex == %@ AND tradingDate == %@ AND returnTypeRawValue == %@",
-                        index,
-                        day as NSDate,
-                        IndexReturnType.price.rawValue
-                    )
-
-                    let bar = try context.fetch(request).first
-                        ?? IndexPriceBar(
-                            context: context,
-                            marketIndex: index,
-                            tradingDate: day,
-                            indexValue: point.indexValue,
-                            returnType: .price,
-                            sourceIdentifier: provider.identifier,
-                            fetchedAt: fetchedAt
-                        )
-                    bar.marketIndex = index
-                    bar.tradingDate = day
-                    bar.indexValue = NSDecimalNumber(decimal: point.indexValue)
-                    bar.returnTypeRawValue = IndexReturnType.price.rawValue
-                    bar.sourceIdentifier = provider.identifier
-                    bar.fetchedAt = fetchedAt
-                    changedCount += 1
-                }
-
-                if context.hasChanges {
-                    try context.save()
-                }
-                return changedCount
+                try store(
+                    points,
+                    for: target,
+                    sourceIdentifier: provider.identifier,
+                    fetchedAt: fetchedAt,
+                    in: context
+                )
             }
         }
 
         return importedCount
     }
+
+    private func target(for index: MarketIndex) -> Target? {
+        guard let symbol = index.providerSymbol, !symbol.isEmpty,
+              let currencyCode = index.currencyCode, !currencyCode.isEmpty else {
+            return nil
+        }
+        return Target(objectID: index.objectID, symbol: symbol, currencyCode: currencyCode)
+    }
+
+    /// Must be called on the context's queue.
+    private func store(
+        _ points: [MarketIndexPricePoint],
+        for target: Target,
+        sourceIdentifier: String,
+        fetchedAt: Date,
+        in context: NSManagedObjectContext
+    ) throws -> Int {
+        guard let index = try context.existingObject(with: target.objectID) as? MarketIndex else {
+            return 0
+        }
+
+        var changedCount = 0
+        for point in points where point.indexValue > .zero {
+            try validateCurrency(of: point, for: target)
+            try upsert(
+                point,
+                for: index,
+                sourceIdentifier: sourceIdentifier,
+                fetchedAt: fetchedAt,
+                in: context
+            )
+            changedCount += 1
+        }
+
+        if context.hasChanges {
+            try context.save()
+        }
+        return changedCount
+    }
+
+    private func validateCurrency(
+        of point: MarketIndexPricePoint,
+        for target: Target
+    ) throws {
+        let received = MarketDataCurrencyCode.normalized(point.currencyCode)
+        let expected = MarketDataCurrencyCode.normalized(target.currencyCode)
+
+        guard received == expected else {
+            throw MarketIndexSyncError.currencyMismatch(
+                index: target.symbol,
+                expected: expected,
+                received: received
+            )
+        }
+    }
+
+    private func upsert(
+        _ point: MarketIndexPricePoint,
+        for index: MarketIndex,
+        sourceIdentifier: String,
+        fetchedAt: Date,
+        in context: NSManagedObjectContext
+    ) throws {
+        let day = UTCDateBoundary.startOfDay(for: point.tradingDate)
+        let request = NSFetchRequest<IndexPriceBar>(entityName: "IndexPriceBar")
+        request.fetchLimit = 1
+        request.predicate = NSPredicate(
+            format: "marketIndex == %@ AND tradingDate == %@ AND returnTypeRawValue == %@",
+            index,
+            day as NSDate,
+            IndexReturnType.price.rawValue
+        )
+
+        if let existing = try context.fetch(request).first {
+            existing.indexValue = NSDecimalNumber(decimal: point.indexValue)
+            existing.sourceIdentifier = sourceIdentifier
+            existing.fetchedAt = fetchedAt
+        } else {
+            _ = IndexPriceBar(
+                context: context,
+                marketIndex: index,
+                tradingDate: day,
+                indexValue: point.indexValue,
+                returnType: .price,
+                sourceIdentifier: sourceIdentifier,
+                fetchedAt: fetchedAt
+            )
+        }
+    }
 }
+
+// MARK: - GBP chart series
 
 struct MarketIndexChartPoint: Identifiable {
     let date: Date
@@ -304,7 +442,6 @@ struct MarketIndexChartPoint: Identifiable {
 
     var id: Date { date }
 }
-
 
 /// Converts daily index levels into a GBP-denominated percentage-return series.
 /// Every point is rebased to the first available observation in the selected
@@ -325,66 +462,63 @@ struct MarketIndexGBPChartSeries: Identifiable {
         through endDate: Date,
         in context: NSManagedObjectContext
     ) -> MarketIndexGBPChartSeries? {
-        let start = UTCDateBoundary.startOfDay(for: startDate)
-        let end = UTCDateBoundary.endExclusive(for: endDate)
-        let selected = bars
-            .filter {
-                $0.returnType == .price
-                    && ($0.tradingDate ?? .distantPast) >= start
-                    && ($0.tradingDate ?? .distantFuture) < end
-                    && ($0.indexValue ?? .zero).decimalValue > .zero
-            }
-            .sorted { ($0.tradingDate ?? .distantPast) < ($1.tradingDate ?? .distantPast) }
+        let selected = IndexObservation.select(
+            from: bars,
+            startDate: startDate,
+            endDate: endDate,
+            returnType: .price
+        ).filter { $0.value > .zero }
 
-        let currency = MarketDataCurrencyCode.normalized(currencyCode)
-        let lookup = ExchangeRateLookupService()
-        let converted: [(Date, Decimal)] = selected.compactMap { bar in
-            guard let date = bar.tradingDate,
-                  let level = bar.indexValue?.decimalValue else {
-                return nil
-            }
-
-            let gbpRate: Decimal
-            if currency == "GBP" {
-                gbpRate = 1
-            } else {
-                guard let rate = try? lookup.rate(
-                    from: currency,
-                    to: "GBP",
-                    on: date,
-                    in: context
-                ) else {
-                    return nil
-                }
-                gbpRate = rate
-            }
-            return (date, level * gbpRate)
-        }
+        let converted = convertToGBP(selected, currencyCode: currencyCode, in: context)
 
         // Do not compare a partial FX-converted series: missing start/end
         // exchange rates would make the benchmark period differ from the portfolio.
         guard converted.count == selected.count,
               let first = converted.first,
               let last = converted.last,
-              first.0 < last.0,
-              first.1 > .zero else {
+              (first.date < last.date),
+              first.value > .zero else {
             return nil
         }
 
-        let points = converted.map { date, value in
-            MarketIndexChartPoint(
-                date: date,
-                value: NSDecimalNumber(
-                    decimal: (value / first.1 - 1) * 100
-                ).doubleValue
+        let points = converted.map { observation in
+            let change = (observation.value / first.value - 1) * 100
+            return MarketIndexChartPoint(
+                date: observation.date,
+                value: NSDecimalNumber(decimal: change).doubleValue
             )
         }
 
         return MarketIndexGBPChartSeries(
             name: name,
             points: points,
-            percentageReturn: (last.1 / first.1 - 1) * 100,
+            percentageReturn: (last.value / first.value - 1) * 100,
             returnType: .price
         )
+    }
+
+    /// Observations with no available exchange rate are omitted.
+    private static func convertToGBP(
+        _ observations: [IndexObservation],
+        currencyCode: String,
+        in context: NSManagedObjectContext
+    ) -> [IndexObservation] {
+        let currency = MarketDataCurrencyCode.normalized(currencyCode)
+        if currency == "GBP" {
+            return observations
+        }
+
+        let lookup = ExchangeRateLookupService()
+        return observations.compactMap { observation in
+            guard let rate = try? lookup.rate(
+                from: currency,
+                to: "GBP",
+                on: observation.date,
+                in: context
+            ) else {
+                return nil
+            }
+            return IndexObservation(date: observation.date, value: observation.value * rate)
+        }
     }
 }
