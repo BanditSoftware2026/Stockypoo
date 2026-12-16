@@ -27,7 +27,8 @@ struct MarketDataDividendSyncService {
         through requestedEndDate: Date,
         using provider: MarketDataProvider,
         in context: NSManagedObjectContext,
-        fetchedAt: Date = Date()
+        fetchedAt: Date = Date(),
+        forceRefresh: Bool = false
     ) async throws -> MarketDataDividendSyncSummary {
         guard requestedStartDate <= requestedEndDate else {
             throw MarketDataSyncError.invalidDateRange
@@ -77,14 +78,24 @@ struct MarketDataDividendSyncService {
                 asOf: fetchedAt
             )
 
-        let ranges = isCached ? [] : MarketDataSyncCoveragePlanner.ranges(
-            requestedStartDate: requestedStartDate,
-            requestedEndDate: requestedEndDate,
-            coveredFromDate: setup.1,
-            coveredThroughDate: setup.2,
-            asOf: fetchedAt,
-            correctionLookbackDays: correctionLookbackDays
-        )
+        let ranges: [MarketDataDateRange]
+        if forceRefresh {
+            let refreshEndDate = min(requestedEndDate, fetchedAt)
+            ranges = refreshEndDate >= requestedStartDate
+                ? [MarketDataDateRange(start: requestedStartDate, end: refreshEndDate)]
+                : []
+        } else if isCached {
+            ranges = []
+        } else {
+            ranges = MarketDataSyncCoveragePlanner.ranges(
+                requestedStartDate: requestedStartDate,
+                requestedEndDate: requestedEndDate,
+                coveredFromDate: setup.1,
+                coveredThroughDate: setup.2,
+                asOf: fetchedAt,
+                correctionLookbackDays: correctionLookbackDays
+            )
+        }
 
         let providerRanges: [MarketDataDateRange]
         if provider is MarketDataFullHistoryCorporateActionsProvider,
@@ -131,7 +142,9 @@ struct MarketDataDividendSyncService {
                 for: storedStock,
                 sourceIdentifier: provider.identifier,
                 in: context,
-                replacingRanges: ranges
+                // A forced refresh is additive: an empty provider response must
+                // never delete previously imported dividend events.
+                replacingRanges: forceRefresh ? [] : ranges
             )
 
             let bounds = MarketDataSyncCoveragePlanner.coveredBounds(
