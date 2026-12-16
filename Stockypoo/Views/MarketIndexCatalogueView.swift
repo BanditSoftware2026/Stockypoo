@@ -89,7 +89,7 @@ struct MarketIndexCatalogueView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(index.name ?? "Market Index")
                     .font(.headline)
-                Text("\(index.symbol ?? "") · \(index.market ?? "") · \(index.currencyCode ?? "")")
+                Text("\(index.symbol ?? "") · \(index.market ?? "") · \(index.currencyCode ?? "") · \(index.providerReturnType.title)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
