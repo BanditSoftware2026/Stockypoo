@@ -59,9 +59,21 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
         XCTAssertEqual(events[0].currencyCode, "GBX")
         XCTAssertEqual(events[0].recordDate, utcDate(year: 2026, month: 4, day: 17))
         XCTAssertEqual(events[0].paymentDate, utcDate(year: 2026, month: 5, day: 20))
-        XCTAssertEqual(events[0].eventTypeRawValue, "Final")
+        XCTAssertEqual(events[0].eventTypeRawValue, "cash")
         XCTAssertNil(events[1].recordDate)
         XCTAssertNil(events[1].paymentDate)
+    }
+
+    func testDividendReferenceCSVNormalizesCashDividendCodeAndRetainsForeignCurrency() throws {
+        let csv = "symbol,effective_date,dividend_amount,currency,dividend_type\\n"
+            + "NWG,2018-08-23,0.052746,USD,CD\\n"
+
+        let events = try LondonStrategicEdgeProvider.parseDividendCSV(csv, fallbackCurrencyCode: "GBX")
+
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events[0].amountPerShare, Decimal(string: "0.052746"))
+        XCTAssertEqual(events[0].currencyCode, "USD")
+        XCTAssertEqual(events[0].eventTypeRawValue, "cash")
     }
 
     func testDividendReferenceCSVUsesInstrumentCurrencyWhenProviderCurrencyIsNull() throws {
