@@ -40,13 +40,19 @@ struct CorporateActionsSyncView: View {
             }
 
             Section {
-                Button(action: synchroniseDividends) {
-                    HStack {
-                        if isSyncingDividends { ProgressView() }
-                        Label(isSyncingDividends ? "Syncing dividends…" : "Sync Dividends", systemImage: "calendar.badge dollar")
-                    }
+                Button { synchroniseDividends(forceRefresh: false) } label: {
+                    Label(isSyncingDividends ? "Syncing dividends…" : "Sync Dividends", systemImage: "calendar.badge dollar")
                 }
                 .disabled(isSyncing)
+
+                Button { synchroniseDividends(forceRefresh: true) } label: {
+                    Label("Force Refresh Dividends", systemImage: "arrow.clockwise")
+                }
+                .disabled(isSyncing)
+
+                Text("Force refresh bypasses saved coverage and requests the full selected history again. Existing dividend events are preserved if the provider returns no events.")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
 
                 if isSyncingDividends {
                     ProgressView(value: dividendProgressValue)
@@ -167,7 +173,7 @@ struct CorporateActionsSyncView: View {
         return AlphaVantageProvider(apiKey: key)
     }
 
-    private func synchroniseDividends() {
+    private func synchroniseDividends(forceRefresh: Bool = false) {
         guard !isSyncing else { return }
         isSyncingDividends = true
         dividendResult = nil
@@ -203,7 +209,8 @@ struct CorporateActionsSyncView: View {
                     using: alphaVantage,
                     in: syncContext,
                     processPayments: splitSummary.failedCount == 0
-                        && splitSummary.pendingCount == 0
+                        && splitSummary.pendingCount == 0,
+                    forceRefresh: forceRefresh
                 ) { completed, total, symbol in
                     DispatchQueue.main.async {
                         dividendProgress = "\(completed)/\(total)"
@@ -214,7 +221,8 @@ struct CorporateActionsSyncView: View {
                     ? "payments deferred until split history completes"
                     : "\(summary.paymentsProcessedCount) historical payments credited, \(summary.paymentsFailedCount) individual payment failures"
                 let paymentError = summary.paymentProcessingError.map { "; payment processing issue: \($0)" } ?? ""
-                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.insertedOrUpdatedCount) dividend events inserted or refreshed, \(paymentStatus)\(paymentError); \(summary.deletedCount) events removed."
+                let refreshLabel = forceRefresh ? "Force refresh completed:" : "Completed:"
+                dividendResult = "\(refreshLabel) \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.insertedOrUpdatedCount) dividend events inserted or refreshed, \(paymentStatus)\(paymentError); \(summary.deletedCount) events removed."
                 dividendProgress = "Finished"
                 if summary.failedCount > 0 {
                     dividendFailureDetails = summary.results.compactMap {
