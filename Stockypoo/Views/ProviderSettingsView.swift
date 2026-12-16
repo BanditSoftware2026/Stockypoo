@@ -178,18 +178,6 @@ struct ProviderSettingsView: View {
             }
 
             Section {
-                NavigationLink {
-                    CorporateActionsSyncView()
-                } label: {
-                    Label("Sync Dividends & Splits", systemImage: "arrow.triangle.2.circlepath")
-                }
-            } header: {
-                Text("Corporate actions")
-            } footer: {
-                Text("Synchronise dividend and stock split history for your active catalogue investments.")
-            }
-
-            Section {
                 SecureField("API key", text: $apiKey)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -224,6 +212,18 @@ struct ProviderSettingsView: View {
                 Text("Account connection")
             } footer: {
                 Text("Your API key is stored in Apple's Keychain on this device. It is not saved in Stockypoo's Core Data database or synchronised through iCloud. Test Connection checks that the selected provider accepts your key.")
+            }
+
+            Section {
+                NavigationLink {
+                    CorporateActionsSyncView()
+                } label: {
+                    Label("Sync Dividends & Splits", systemImage: "arrow.triangle.2.circlepath")
+                }
+            } header: {
+                Text("Corporate actions")
+            } footer: {
+                Text("Synchronise dividend and stock split history for your active catalogue investments.")
             }
 
             if let statusMessage {
