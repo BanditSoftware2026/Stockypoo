@@ -253,12 +253,14 @@ struct DividendAutoProcessingService {
                         )
                     } catch {
                         noEntitlementCount += 1
+                        let portfolioName = portfolio.name ?? "Portfolio"
+                        let stockSymbol = stock.symbol ?? "Stock"
+                        let exDateText = exDate.formatted(date: .abbreviated, time: .omitted)
+                        let portfolioName = portfolio.name ?? "Portfolio"
+                        let stockSymbol = stock.symbol ?? "Stock"
+                        let exDateText = exDate.formatted(date: .abbreviated, time: .omitted)
                         noEntitlementDetails.append(
-                            "\(portfolio.name ?? \"Portfolio\") / \(stock.symbol ?? \"Stock\") — \(exDate.formatted(date: .abbreviated, time: .omitted)): invalid share history (\(error.localizedDescription))"
-                        )
-                        dividendPaymentLogger.error(
-                            "Invalid share history for \(portfolio.name ?? "Portfolio", privacy: .public) / \(stock.symbol ?? "Stock", privacy: .public): \(error.localizedDescription, privacy: .public)"
-                        )
+                            "\(portfolioName) / \(stockSymbol) — \(exDateText): 0 shares held before ex-date"
                         continue
                     }
                     guard sharesHeld > .zero else {
