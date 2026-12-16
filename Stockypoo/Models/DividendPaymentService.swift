@@ -140,6 +140,52 @@ struct DividendPaymentService {
 }
 
 
+
+/// Chooses the date a dividend is treated as paid. A provider date on or after
+/// the ex-date always wins. London dividends without one are estimated.
+struct DividendPaymentDatePolicy {
+    static let defaultLagDays = 30
+
+    /// `knownLags` are the ex-date to payment-date gaps, in days, of the same
+    /// stock's other dividends. Their median is preferred to the default.
+    static func paymentDate(
+        reported: Date?,
+        exDate: Date,
+        exchangeCode: String?,
+        knownLags: [Int]
+    ) -> Date? {
+        if let reported,
+           UTCDateBoundary.startOfDay(for: reported) >= UTCDateBoundary.startOfDay(for: exDate) {
+            return reported
+        }
+        guard ["LSE", "AIM"].contains(exchangeCode?.uppercased() ?? "") else {
+            return nil
+        }
+        let sorted = knownLags.filter { (0...120).contains($0) }.sorted()
+        let lag = sorted.isEmpty ? defaultLagDays : sorted[sorted.count / 2]
+        return exDate.addingTimeInterval(TimeInterval(lag) * 86_400)
+    }
+
+    static func paymentDate(for event: MarketDividendEvent) -> Date? {
+        guard let exDate = event.exDate else { return event.paymentDate }
+        let siblings = event.stock.flatMap { stock -> [MarketDividendEvent]? in
+            let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+            request.predicate = NSPredicate(format: "stock == %@", stock)
+            return try? event.managedObjectContext?.fetch(request)
+        } ?? []
+        let lags = siblings.compactMap { sibling -> Int? in
+            guard let ex = sibling.exDate, let paid = sibling.paymentDate else { return nil }
+            return Int(paid.timeIntervalSince(ex) / 86_400)
+        }
+        return paymentDate(
+            reported: event.paymentDate,
+            exDate: exDate,
+            exchangeCode: event.stock?.exchangeCode,
+            knownLags: lags
+        )
+    }
+}
+
 struct DividendAutoProcessingSummary {
     let processedCount: Int
     let alreadyProcessedCount: Int
@@ -200,7 +246,7 @@ struct DividendAutoProcessingService {
                     nonCashEventCount += 1
                     continue
                 }
-                guard let paymentDate = event.paymentDate else {
+                guard let paymentDate = DividendPaymentDatePolicy.paymentDate(for: event) else {
                     missingPaymentDateCount += 1
                     continue
                 }
@@ -318,7 +364,7 @@ struct DividendAutoProcessingService {
             var earliestPaymentByPortfolio: [NSManagedObjectID: Date] = [:]
             var affectedPortfolios: [NSManagedObjectID: Portfolio] = [:]
 
-            for job in preparation.0 {
+            for job in preparation.0.sorted(by: { $0.paymentDate < $1.paymentDate }) {
                 // Re-fetch by stable model UUIDs after the asynchronous FX
                 // preparation. Managed-object IDs are store-specific and can
                 // become unresolvable across contexts/store resets (notably
@@ -355,6 +401,7 @@ struct DividendAutoProcessingService {
                     let calculation = try DividendCalculationService().calculate(
                         event: event,
                         for: portfolio,
+                        paymentDate: job.paymentDate,
                         in: context
                     )
                     _ = try DividendPaymentService().process(
