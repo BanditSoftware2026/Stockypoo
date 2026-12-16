@@ -28,6 +28,7 @@ struct MarketDataDividendCatalogueSyncSummary {
     let futurePaymentDateCount: Int
     let nonCashEventCount: Int
     let beforePortfolioStartCount: Int
+    let noEntitlementDetails: [String]
     let paymentsDeferred: Bool
     let paymentProcessingError: String?
 
@@ -130,6 +131,7 @@ struct MarketDataDividendCatalogueSyncService {
                     futurePaymentDateCount: 0,
                     nonCashEventCount: 0,
                     beforePortfolioStartCount: 0,
+                    noEntitlementDetails: [],
                     failedCount: 0
                 )
             }
@@ -142,6 +144,7 @@ struct MarketDataDividendCatalogueSyncService {
                 futurePaymentDateCount: 0,
                 nonCashEventCount: 0,
                 beforePortfolioStartCount: 0,
+                noEntitlementDetails: [],
                 failedCount: 0
             )
         }
@@ -168,6 +171,7 @@ struct MarketDataDividendCatalogueSyncService {
             futurePaymentDateCount: paymentSummary.futurePaymentDateCount,
             nonCashEventCount: paymentSummary.nonCashEventCount,
             beforePortfolioStartCount: paymentSummary.beforePortfolioStartCount,
+            noEntitlementDetails: paymentSummary.noEntitlementDetails,
             paymentsDeferred: !processPayments,
             paymentProcessingError: paymentProcessingError
         )
