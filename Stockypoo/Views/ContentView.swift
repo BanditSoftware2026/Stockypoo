@@ -898,7 +898,7 @@ private struct PortfolioPerformanceView: View {
                     try context.save()
                 }
                 refreshBenchmarkSeries()
-                benchmarkSyncMessage = "Updated \\(imported) daily index observations. Index returns are price returns, converted to GBP where historical exchange rates are available."
+                benchmarkSyncMessage = "Updated \(imported) daily index observations. Index returns are price returns, converted to GBP where historical exchange rates are available."
             } catch {
                 benchmarkSyncMessage = error.localizedDescription
             }
@@ -1429,14 +1429,14 @@ private struct PortfolioPerformanceView: View {
                                     .foregroundColor(.secondary)
                             }
                             Spacer()
-                            Text("\\(series.percentageReturn.formatted(.number.precision(.fractionLength(2))))%")
+                            Text("\(series.percentageReturn.formatted(.number.precision(.fractionLength(2))))%")
                                 .font(.subheadline.weight(.semibold).monospacedDigit())
                                 .foregroundColor(series.percentageReturn >= .zero ? .green : .red)
                         }
                     }
                 }
 
-                Text("Benchmarks are rebased to the same starting date as the portfolio. USD index values are converted using historical USD/GBP rates. Total-return figures are not shown unless a provider supplies a genuine total-return series.")
+                Text("Benchmarks are rebased to the first available index session within the selected portfolio period. USD index values are converted using historical USD/GBP rates. Total-return figures are not shown unless a provider supplies a genuine total-return series.")
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }
