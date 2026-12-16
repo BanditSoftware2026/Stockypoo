@@ -899,7 +899,7 @@ private struct PortfolioPerformanceView: View {
             }
 
             refreshBenchmarkSeries()
-            benchmarkSyncMessage = "Updated \(imported) daily index observations from London Strategic Edge. FTSE 100 and NASDAQ Composite use total-return series; S&P 500 uses price return because a total-return series is not listed."
+            benchmarkSyncMessage = "Updated \(imported) daily index observations from London Strategic Edge. Each benchmark is labelled as price return or total return."
         } catch {
             benchmarkSyncMessage = error.localizedDescription
         }
