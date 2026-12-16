@@ -1484,7 +1484,7 @@ private struct PortfolioPerformanceView: View {
                     }
                 }
 
-                Text("Benchmarks are rebased to the first available index session within the selected portfolio period. London Strategic Edge total-return indices include reinvested dividends. The S&P 500 is shown as price return because no total-return twin is listed. USD index values are converted using historical USD/GBP rates.")
+                Text("Benchmarks are rebased to the first available index session within the selected portfolio period. Total-return indices include reinvested dividends; where no total-return series is listed, the available price-return series is labelled accordingly. USD index values are converted using historical USD/GBP rates.")
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }
