@@ -205,13 +205,21 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
     ) async throws -> [MarketDataDividendEvent] {
         guard startDate <= endDate else { return [] }
 
-        let csv = try await requestReferenceCSV(
-            dataset: "dividends",
-            symbol: instrument.symbol,
-            from: Self.utcDateFormatter.string(from: startDate),
-            to: Self.utcDateFormatter.string(from: endDate)
-        )
-        return try Self.parseDividendCSV(csv, fallbackCurrencyCode: instrument.currencyCode)
+        do {
+            let csv = try await requestReferenceCSV(
+                dataset: "dividends",
+                symbol: instrument.symbol,
+                country: instrument.countryCode,
+                from: Self.utcDateFormatter.string(from: startDate),
+                to: Self.utcDateFormatter.string(from: endDate)
+            )
+            return try Self.parseDividendCSV(csv, fallbackCurrencyCode: instrument.currencyCode)
+        } catch LondonStrategicEdgeError.httpStatus(404, let message)
+                    where message.contains("data-unavailable") {
+            // The reference collection has no matching dividend rows for
+            // this UK instrument and date range. This is a valid empty result.
+            return []
+        }
     }
 
     func fetchStockSplits(
@@ -221,13 +229,21 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
     ) async throws -> [MarketDataStockSplitEvent] {
         guard startDate <= endDate else { return [] }
 
-        let csv = try await requestReferenceCSV(
-            dataset: "stock_splits",
-            symbol: instrument.symbol,
-            from: Self.utcDateFormatter.string(from: startDate),
-            to: Self.utcDateFormatter.string(from: endDate)
-        )
-        return try Self.parseStockSplitCSV(csv)
+        do {
+            let csv = try await requestReferenceCSV(
+                dataset: "stock_splits",
+                symbol: instrument.symbol,
+                country: instrument.countryCode,
+                from: Self.utcDateFormatter.string(from: startDate),
+                to: Self.utcDateFormatter.string(from: endDate)
+            )
+            return try Self.parseStockSplitCSV(csv)
+        } catch LondonStrategicEdgeError.httpStatus(404, let message)
+                    where message.contains("data-unavailable") {
+            // No stored split rows is normal for a company with no split
+            // during the selected period; it is not a provider sync failure.
+            return []
+        }
     }
 }
 
@@ -252,12 +268,14 @@ private extension LondonStrategicEdgeProvider {
     func requestReferenceCSV(
         dataset: String,
         symbol: String,
+        country: String,
         from startDay: String,
         to endDay: String
     ) async throws -> String {
         let queryItems = [
             URLQueryItem(name: "dataset", value: dataset),
             URLQueryItem(name: "symbol", value: symbol),
+            URLQueryItem(name: "country", value: country),
             URLQueryItem(name: "from", value: startDay),
             URLQueryItem(name: "to", value: endDay),
             URLQueryItem(name: "format", value: "csv")
