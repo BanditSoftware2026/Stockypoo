@@ -271,7 +271,13 @@ struct MarketIndexSyncService {
     }
 }
 
-struct MarketIndexChartPoint: Identifiable {\n    let date: Date\n    let value: Double\n\n    var id: Date { date }\n}\n\n/// Converts daily index levels into a GBP-denominated percentage-return series.
+struct MarketIndexChartPoint: Identifiable {
+    let date: Date
+    let value: Double
+
+    var id: Date { date }
+}
+\n/// Converts daily index levels into a GBP-denominated percentage-return series.
 /// Every point is rebased to the first available observation in the selected
 /// period. USD indices require a historical USD/GBP rate for each observation.
 struct MarketIndexGBPChartSeries: Identifiable {
@@ -334,7 +340,7 @@ struct MarketIndexGBPChartSeries: Identifiable {
         }
 
         let points = converted.map { date, value in
-            PortfolioPerformanceChartPoint(
+            MarketIndexChartPoint(
                 date: date,
                 value: NSDecimalNumber(
                     decimal: (value / first.1 - 1) * 100
