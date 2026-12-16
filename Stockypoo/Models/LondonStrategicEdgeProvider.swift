@@ -88,17 +88,34 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRatePr
         let cleanedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanedQuery.isEmpty else { return [] }
 
+        let searchItems = [
+            URLQueryItem(name: "market", value: "uk_stocks"),
+            URLQueryItem(name: "q", value: cleanedQuery),
+            URLQueryItem(name: "limit", value: "50")
+        ]
         let response: PairSearchResponse = try await requestJSON(
+            path: "/v3/pairs",
+            queryItems: searchItems
+        )
+
+        let instruments = (response.pairs ?? []).compactMap(Self.instrument(from:))
+        guard instruments.isEmpty, !cleanedQuery.contains(where: { $0.isWhitespace }) else {
+            return instruments
+        }
+
+        // The LSE catalogue supports exact-symbol lookup separately from its
+        // general q search. Retry ticker-like queries through that route so
+        // symbols containing punctuation, such as BP. and RR., are found.
+        let exactResponse: PairSearchResponse = try await requestJSON(
             path: "/v3/pairs",
             queryItems: [
                 URLQueryItem(name: "market", value: "uk_stocks"),
-                URLQueryItem(name: "q", value: cleanedQuery),
+                URLQueryItem(name: "symbol", value: cleanedQuery),
                 URLQueryItem(name: "limit", value: "50")
             ]
         )
 
-        let pairs = response.pairs ?? []
-        return pairs.compactMap(Self.instrument(from:))
+        return (exactResponse.pairs ?? []).compactMap(Self.instrument(from:))
     }
 
     // MARK: Market data
