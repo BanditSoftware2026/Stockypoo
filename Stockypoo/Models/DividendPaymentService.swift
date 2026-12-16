@@ -256,17 +256,19 @@ struct DividendAutoProcessingService {
                         let portfolioName = portfolio.name ?? "Portfolio"
                         let stockSymbol = stock.symbol ?? "Stock"
                         let exDateText = exDate.formatted(date: .abbreviated, time: .omitted)
+                        noEntitlementDetails.append(
+                            "\(portfolioName) / \(stockSymbol) — \(exDateText): invalid share history (\(error.localizedDescription))"
+                        )
+                        continue
+                    }
+
+                    guard sharesHeld > .zero else {
+                        noEntitlementCount += 1
                         let portfolioName = portfolio.name ?? "Portfolio"
                         let stockSymbol = stock.symbol ?? "Stock"
                         let exDateText = exDate.formatted(date: .abbreviated, time: .omitted)
                         noEntitlementDetails.append(
                             "\(portfolioName) / \(stockSymbol) — \(exDateText): 0 shares held before ex-date"
-                        continue
-                    }
-                    guard sharesHeld > .zero else {
-                        noEntitlementCount += 1
-                        noEntitlementDetails.append(
-                            "\(portfolio.name ?? \"Portfolio\") / \(stock.symbol ?? \"Stock\") — \(exDate.formatted(date: .abbreviated, time: .omitted)): 0 shares held before ex-date"
                         )
                         continue
                     }
