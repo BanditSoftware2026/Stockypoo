@@ -76,8 +76,9 @@ extension IndexPriceBar {
         self.fetchedAt = fetchedAt
     }
 
-    var returnType: IndexReturnType {
-        IndexReturnType(rawValue: returnTypeRawValue ?? "") ?? .price
+    var returnType: IndexReturnType? {
+        guard let returnTypeRawValue else { return nil }
+        return IndexReturnType(rawValue: returnTypeRawValue)
     }
 }
 
@@ -210,10 +211,14 @@ private struct IndexObservation {
             guard bar.returnType == returnType,
                   let date = bar.tradingDate,
                   date >= start,
-                  date < end else {
+                  date < end,
+                  let storedValue = bar.indexValue else {
                 return nil
             }
-            let value = (bar.indexValue ?? .zero).decimalValue
+
+            let value = storedValue.decimalValue
+            guard value > .zero else { return nil }
+
             return IndexObservation(date: date, value: value)
         }
 
@@ -364,9 +369,12 @@ struct MarketIndexSyncService {
             return 0
         }
 
-        var changedCount = 0
         for point in points where point.indexValue > .zero {
             try validateCurrency(of: point, for: target)
+        }
+
+        var changedCount = 0
+        for point in points where point.indexValue > .zero {
             try upsert(
                 point,
                 for: index,
@@ -467,7 +475,7 @@ struct MarketIndexGBPChartSeries: Identifiable {
             startDate: startDate,
             endDate: endDate,
             returnType: .price
-        ).filter { $0.value > .zero }
+        )
 
         let converted = convertToGBP(selected, currencyCode: currencyCode, in: context)
 
