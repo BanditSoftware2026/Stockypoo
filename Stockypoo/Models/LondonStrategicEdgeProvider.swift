@@ -209,7 +209,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
             let csv = try await requestReferenceCSV(
                 dataset: "dividends",
                 symbol: instrument.symbol,
-                country: instrument.countryCode,
+                country: "GB",
                 from: Self.utcDateFormatter.string(from: startDate),
                 to: Self.utcDateFormatter.string(from: endDate)
             )
@@ -233,7 +233,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
             let csv = try await requestReferenceCSV(
                 dataset: "stock_splits",
                 symbol: instrument.symbol,
-                country: instrument.countryCode,
+                country: "GB",
                 from: Self.utcDateFormatter.string(from: startDate),
                 to: Self.utcDateFormatter.string(from: endDate)
             )
