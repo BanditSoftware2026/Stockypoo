@@ -5,6 +5,47 @@ import CoreData
 
 final class MarketDataDividendCatalogueSyncServiceTests: XCTestCase {
 
+    func testPaymentProcessingRequiresCompleteCatalogue() {
+        XCTAssertTrue(
+            MarketDataDividendCataloguePaymentPolicy.shouldProcess(
+                processPayments: true,
+                pendingCount: 0,
+                hasDeferredResults: false
+            )
+        )
+    }
+
+    func testPaymentProcessingIsDeferredWhenStocksArePending() {
+        XCTAssertFalse(
+            MarketDataDividendCataloguePaymentPolicy.shouldProcess(
+                processPayments: true,
+                pendingCount: 1,
+                hasDeferredResults: false
+            )
+        )
+    }
+
+    func testPaymentProcessingIsDeferredWhenAnyResultIsDeferred() {
+        XCTAssertFalse(
+            MarketDataDividendCataloguePaymentPolicy.shouldProcess(
+                processPayments: true,
+                pendingCount: 0,
+                hasDeferredResults: true
+            )
+        )
+    }
+
+    func testPaymentProcessingCanBeDisabledForCompleteCatalogue() {
+        XCTAssertFalse(
+            MarketDataDividendCataloguePaymentPolicy.shouldProcess(
+                processPayments: false,
+                pendingCount: 0,
+                hasDeferredResults: false
+            )
+        )
+    }
+
+
     func testSynchronisesActiveStocksInSymbolOrderAndReportsProgress() async throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
