@@ -171,3 +171,182 @@ enum MarketIndexPerformanceCalculator {
         )
     }
 }
+
+
+/// A provider-neutral daily observation for a market index.
+struct MarketIndexPricePoint {
+    let tradingDate: Date
+    let indexValue: Decimal
+    let currencyCode: String
+}
+
+protocol MarketIndexDataProvider {
+    var identifier: String { get }
+    func fetchDailyIndexPrices(
+        symbol: String,
+        currencyCode: String,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketIndexPricePoint]
+}
+
+/// Imports price-return observations without creating Stock, Holding or
+/// TradeTransaction records. Total-return data is only imported by a future
+/// provider adapter that can positively identify a genuine total-return series.
+struct MarketIndexSyncService {
+
+    func synchronise(
+        indices: [MarketIndex],
+        from startDate: Date,
+        through endDate: Date,
+        using provider: MarketIndexDataProvider,
+        in context: NSManagedObjectContext,
+        fetchedAt: Date = Date()
+    ) async throws -> Int {
+        guard startDate <= endDate else { return 0 }
+
+        let identities = try await context.perform {
+            indices.compactMap { index -> (NSManagedObjectID, String, String)? in
+                guard let symbol = index.providerSymbol, !symbol.isEmpty,
+                      let currency = index.currencyCode, !currency.isEmpty else {
+                    return nil
+                }
+                return (index.objectID, symbol, currency)
+            }
+        }
+
+        var importedCount = 0
+        for (objectID, symbol, currencyCode) in identities {
+            let points = try await provider.fetchDailyIndexPrices(
+                symbol: symbol,
+                currencyCode: currencyCode,
+                from: startDate,
+                through: endDate
+            )
+
+            importedCount += try await context.perform {
+                guard let index = try context.existingObject(with: objectID) as? MarketIndex else {
+                    return 0
+                }
+
+                var changedCount = 0
+                for point in points where point.indexValue > .zero {
+                    let day = UTCDateBoundary.startOfDay(for: point.tradingDate)
+                    let request = NSFetchRequest<IndexPriceBar>(entityName: "IndexPriceBar")
+                    request.fetchLimit = 1
+                    request.predicate = NSPredicate(
+                        format: "marketIndex == %@ AND tradingDate == %@ AND returnTypeRawValue == %@",
+                        index,
+                        day as NSDate,
+                        IndexReturnType.price.rawValue
+                    )
+
+                    let bar = try context.fetch(request).first
+                        ?? IndexPriceBar(
+                            context: context,
+                            marketIndex: index,
+                            tradingDate: day,
+                            indexValue: point.indexValue,
+                            returnType: .price,
+                            sourceIdentifier: provider.identifier,
+                            fetchedAt: fetchedAt
+                        )
+                    bar.marketIndex = index
+                    bar.tradingDate = day
+                    bar.indexValue = NSDecimalNumber(decimal: point.indexValue)
+                    bar.returnTypeRawValue = IndexReturnType.price.rawValue
+                    bar.sourceIdentifier = provider.identifier
+                    bar.fetchedAt = fetchedAt
+                    changedCount += 1
+                }
+
+                if context.hasChanges {
+                    try context.save()
+                }
+                return changedCount
+            }
+        }
+
+        return importedCount
+    }
+}
+
+/// Converts daily index levels into a GBP-denominated percentage-return series.
+/// Every point is rebased to the first available observation in the selected
+/// period. USD indices require a historical USD/GBP rate for each observation.
+struct MarketIndexGBPChartSeries: Identifiable {
+    let name: String
+    let points: [PortfolioPerformanceChartPoint]
+    let percentageReturn: Decimal
+    let returnType: IndexReturnType
+
+    var id: String { name }
+
+    static func build(
+        name: String,
+        currencyCode: String,
+        bars: [IndexPriceBar],
+        from startDate: Date,
+        through endDate: Date,
+        in context: NSManagedObjectContext
+    ) -> MarketIndexGBPChartSeries? {
+        let start = UTCDateBoundary.startOfDay(for: startDate)
+        let end = UTCDateBoundary.endExclusive(for: endDate)
+        let selected = bars
+            .filter {
+                $0.returnType == .price
+                    && ($0.tradingDate ?? .distantPast) >= start
+                    && ($0.tradingDate ?? .distantFuture) < end
+                    && ($0.indexValue ?? .zero).decimalValue > .zero
+            }
+            .sorted { ($0.tradingDate ?? .distantPast) < ($1.tradingDate ?? .distantPast) }
+
+        let currency = MarketDataCurrencyCode.normalized(currencyCode)
+        let lookup = ExchangeRateLookupService()
+        let converted: [(Date, Decimal)] = selected.compactMap { bar in
+            guard let date = bar.tradingDate,
+                  let level = bar.indexValue?.decimalValue else {
+                return nil
+            }
+
+            let gbpRate: Decimal
+            if currency == "GBP" {
+                gbpRate = 1
+            } else {
+                guard let rate = try? lookup.rate(
+                    from: currency,
+                    to: "GBP",
+                    on: date,
+                    in: context
+                ) else {
+                    return nil
+                }
+                gbpRate = rate
+            }
+            return (date, level * gbpRate)
+        }
+
+        guard let first = converted.first,
+              let last = converted.last,
+              first.0 < last.0,
+              first.1 > .zero else {
+            return nil
+        }
+
+        let points = converted.map { date, value in
+            PortfolioPerformanceChartPoint(
+                date: date,
+                value: NSDecimalNumber(
+                    decimal: (value / first.1 - 1) * 100
+                ).doubleValue
+            )
+        }
+
+        return MarketIndexGBPChartSeries(
+            name: name,
+            points: points,
+            percentageReturn: (last.1 / first.1 - 1) * 100,
+            returnType: .price
+        )
+    }
+}
