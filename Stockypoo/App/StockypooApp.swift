@@ -93,9 +93,9 @@ private enum MarketDataBackgroundSync {
     }
 
     private static func synchronisePendingMarketData() async throws {
-        let alphaVantageKey = try MarketDataCredentialStore.credential(for: .alphaVantage)
-        let hasAlphaVantageKey = !(alphaVantageKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        guard hasAlphaVantageKey else { return }
+        let lseKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge)
+        let hasLSEKey = !(lseKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard hasLSEKey, let lseKey else { return }
 
         let context = PersistenceController.shared.container.newBackgroundContext()
         context.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
@@ -105,9 +105,8 @@ private enum MarketDataBackgroundSync {
         let endDate = utcCalendar.startOfDay(for: Date())
         var firstError: Error?
 
-        if hasAlphaVantageKey, let alphaVantageKey {
-            do {
-                let provider = AlphaVantageProvider(apiKey: alphaVantageKey)
+        do {
+                let provider = LondonStrategicEdgeProvider(apiKey: lseKey)
                 let savedStartTimestamp = UserDefaults.standard.double(
                     forKey: "Stockypoo.corporateActions.historyStartDate"
                 )
@@ -150,7 +149,6 @@ private enum MarketDataBackgroundSync {
                 backgroundSyncLogger.error("Corporate actions background sync failed: \\(error.localizedDescription, privacy: .public)")
                 if firstError == nil { firstError = error }
             }
-        }
 
         if let firstError { throw firstError }
     }
