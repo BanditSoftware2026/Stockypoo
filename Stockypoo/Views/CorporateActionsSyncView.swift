@@ -48,6 +48,13 @@ struct CorporateActionsSyncView: View {
                 }
                 .disabled(isSyncing)
 
+                Button {
+                    synchroniseDividends(forceRefresh: true)
+                } label: {
+                    Label("Force Refresh Dividends", systemImage: "arrow.clockwise")
+                }
+                .disabled(isSyncing)
+
                 if isSyncingDividends {
                     ProgressView(value: dividendProgressValue)
                     Text(currentDividendStock.isEmpty ? dividendProgress : "Dividends: \(currentDividendStock) (\(dividendProgress))")
@@ -167,7 +174,7 @@ struct CorporateActionsSyncView: View {
         return AlphaVantageProvider(apiKey: key)
     }
 
-    private func synchroniseDividends() {
+    private func synchroniseDividends(forceRefresh: Bool = false) {
         guard !isSyncing else { return }
         isSyncingDividends = true
         dividendResult = nil
@@ -202,6 +209,7 @@ struct CorporateActionsSyncView: View {
                     through: end,
                     using: alphaVantage,
                     in: syncContext,
+                    forceRefresh: forceRefresh,
                     processPayments: splitSummary.failedCount == 0
                         && splitSummary.pendingCount == 0
                 ) { completed, total, symbol in
@@ -214,7 +222,8 @@ struct CorporateActionsSyncView: View {
                     ? "payments deferred until split history completes"
                     : "\(summary.paymentsProcessedCount) historical payments credited, \(summary.paymentsFailedCount) individual payment failures"
                 let paymentError = summary.paymentProcessingError.map { "; payment processing issue: \($0)" } ?? ""
-                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.insertedOrUpdatedCount) dividend events inserted or refreshed, \(paymentStatus)\(paymentError); \(summary.deletedCount) events removed."
+                let refreshStatus = forceRefresh ? " (forced full-range refresh)" : ""
+                dividendResult = "Completed\(refreshStatus): \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.insertedOrUpdatedCount) dividend events inserted or refreshed, \(paymentStatus)\(paymentError); \(summary.deletedCount) events removed."
                 dividendProgress = "Finished"
                 if summary.failedCount > 0 {
                     dividendFailureDetails = summary.results.compactMap {
