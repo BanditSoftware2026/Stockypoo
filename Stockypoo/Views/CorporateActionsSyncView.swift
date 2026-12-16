@@ -227,11 +227,14 @@ struct CorporateActionsSyncView: View {
                     ? "payments deferred until split history completes"
                     : "\(summary.paymentsProcessedCount) historical payments credited, \(summary.paymentsFailedCount) payment failures; skipped: \(summary.noEntitlementCount) without eligible shares, \(summary.missingPaymentDateCount) missing payment date, \(summary.futurePaymentDateCount) not yet payable, \(summary.nonCashEventCount) non-cash events, \(summary.beforePortfolioStartCount) before portfolio start date"
                 let paymentError = summary.paymentProcessingError.map { "; payment processing issue: \($0)" } ?? ""
+                let noEntitlementDetails = summary.noEntitlementDetails.isEmpty
+                    ? ""
+                    : "; zero-share details: \(summary.noEntitlementDetails.joined(separator: "; "))"
                 let rangeNotice = range.limitedStart.map { " Plan history begins \($0.formatted(date: .abbreviated, time: .omitted))." } ?? ""
                 let emptyDividendSymbols = summary.symbolsWithNoEvents.isEmpty
                     ? ""
                     : "; no events returned for: \(summary.symbolsWithNoEvents.joined(separator: ", "))"
-                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.downloadedEventCount) events returned, \(summary.insertedOrUpdatedCount) inserted or refreshed, \(paymentStatus)\(paymentError); \(summary.deletedCount) removed\(emptyDividendSymbols).\(rangeNotice)"
+                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.downloadedEventCount) events returned, \(summary.insertedOrUpdatedCount) inserted or refreshed, \(paymentStatus)\(paymentError)\(noEntitlementDetails); \(summary.deletedCount) removed\(emptyDividendSymbols).\(rangeNotice)"
                 dividendProgress = "Finished"
                 if summary.failedCount > 0 {
                     dividendFailureDetails = summary.results.compactMap {
