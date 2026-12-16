@@ -84,6 +84,14 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         return "Connected to London Strategic Edge. UK shares are available on the \(plan) plan."
     }
 
+    /// Returns the first date included in this key's dated reference datasets.
+    /// The Free plan exposes the most recent ten years; paid plans may start earlier.
+    func referenceHistoryStartDate() async throws -> Date? {
+        let usage: UsageResponse = try await requestJSON(path: "/v3/usage", queryItems: [])
+        guard let first = usage.dataHistory?.first else { return nil }
+        return Self.utcDateFormatter.date(from: first).map(Self.utcStartOfDay(for:))
+    }
+
     func searchInstruments(matching query: String) async throws -> [LondonStrategicEdgeInstrument] {
         let cleanedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanedQuery.isEmpty else { return [] }
@@ -627,6 +635,17 @@ private extension LondonStrategicEdgeProvider {
     struct UsageResponse: Decodable {
         let plan: String?
         let markets: [String]?
+        let dataHistory: DataHistory?
+
+        enum CodingKeys: String, CodingKey {
+            case plan
+            case markets
+            case dataHistory = "data_history"
+        }
+    }
+
+    struct DataHistory: Decodable {
+        let first: String?
     }
 
     struct PairSearchResponse: Decodable {
