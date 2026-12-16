@@ -258,6 +258,21 @@ final class DividendPaymentServiceTests: XCTestCase {
         XCTAssertEqual(record.netAmountGBP?.decimalValue, 5)
     }
 
+    func testPaymentDatePolicyEstimatesOnlyMissingLondonDates() {
+        let exDate = utcDate(year: 2026, month: 4, day: 16)
+        let reported = utcDate(year: 2026, month: 5, day: 20)
+        func date(_ reported: Date?, _ exchange: String, _ lags: [Int]) -> Date? {
+            DividendPaymentDatePolicy.paymentDate(
+                reported: reported, exDate: exDate, exchangeCode: exchange, knownLags: lags
+            )
+        }
+
+        XCTAssertEqual(date(reported, "LSE", [10]), reported)
+        XCTAssertEqual(date(nil, "LSE", []), utcDate(year: 2026, month: 5, day: 16))
+        XCTAssertEqual(date(nil, "AIM", [40, 34, 35]), utcDate(year: 2026, month: 5, day: 21))
+        XCTAssertNil(date(nil, "NASDAQ", [30]))
+    }
+
     private func makeStock(in context: NSManagedObjectContext) -> Stock {
         Stock(
             context: context,
