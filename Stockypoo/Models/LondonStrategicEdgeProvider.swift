@@ -42,7 +42,7 @@ struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
 
 /// London Strategic Edge adapter for UK shares and daily candles.
 /// London prices are quoted in pence and are represented internally as GBX.
-struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRateProvider {
+struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRateProvider, MarketIndexDataProvider {
     let identifier = "london-strategic-edge"
 
     private let apiKey: String
@@ -166,6 +166,39 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRatePr
         return points.sorted { $0.tradingDate < $1.tradingDate }
     }
 
+    /// Downloads daily index candles from LSE's dedicated indices market.
+    /// The provider symbol identifies either a price or total-return index.
+    func fetchDailyIndexPrices(
+        symbol: String,
+        currencyCode: String,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketIndexPricePoint] {
+        guard startDate <= endDate else { return [] }
+
+        let data = try await requestData(
+            path: "/v3/export",
+            queryItems: [
+                URLQueryItem(name: "market", value: "indices"),
+                URLQueryItem(name: "symbol", value: symbol),
+                URLQueryItem(name: "timeframe", value: "1d"),
+                URLQueryItem(name: "from", value: Self.utcDateFormatter.string(from: startDate)),
+                URLQueryItem(name: "to", value: Self.utcDateFormatter.string(from: endDate)),
+                URLQueryItem(name: "format", value: "csv")
+            ]
+        )
+
+        guard let csv = String(data: data, encoding: .utf8) else {
+            throw LondonStrategicEdgeError.invalidResponse
+        }
+
+        let points = Self.parseIndexCSV(csv, currencyCode: currencyCode)
+        guard !points.isEmpty else {
+            throw LondonStrategicEdgeError.noPriceData
+        }
+        return points
+    }
+
     /// Downloads daily GBP/USD candles and stores their reciprocal as USD/GBP.
     /// LSE publishes GBP_USD as USD per GBP; Stockypoo stores one USD in GBP.
     func fetchDailyExchangeRates(
@@ -198,6 +231,57 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRatePr
             throw LondonStrategicEdgeError.noExchangeRateData
         }
         return points
+    }
+
+    /// Parses daily index exports. LSE's index export uses UTC candle
+    /// timestamps and may omit the separate date column.
+    static func parseIndexCSV(
+        _ text: String,
+        currencyCode: String
+    ) -> [MarketIndexPricePoint] {
+        let rows = Self.parseCSV(text)
+        guard let header = rows.first else { return [] }
+        let columns = Dictionary(uniqueKeysWithValues: header.enumerated().map {
+            ($0.element.trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "\"", with: "")
+                .lowercased(), $0.offset)
+        })
+
+        guard let closeIndex = columns["close"] else { return [] }
+        let dateIndex = columns["date"]
+        let timeIndex = columns["time"]
+        guard dateIndex != nil || timeIndex != nil else { return [] }
+
+        return rows.dropFirst().compactMap { row in
+            guard row.indices.contains(closeIndex),
+                  let close = Decimal(
+                    string: row[closeIndex],
+                    locale: Locale(identifier: "en_US_POSIX")
+                  ),
+                  close > .zero else {
+                return nil
+            }
+
+            let explicitDate = dateIndex.flatMap { index in
+                row.indices.contains(index)
+                    ? Self.utcDateFormatter.date(from: row[index])
+                    : nil
+            }
+            let timestampDate = timeIndex.flatMap { index in
+                guard row.indices.contains(index),
+                      let timestamp = Self.indexTimestampFormatter.date(from: row[index]) else {
+                    return nil
+                }
+                return timestamp
+            }
+
+            guard let date = explicitDate ?? timestampDate else { return nil }
+            return MarketIndexPricePoint(
+                tradingDate: Self.utcStartOfDay(for: date),
+                indexValue: close,
+                currencyCode: MarketDataCurrencyCode.normalized(currencyCode)
+            )
+        }.sorted { $0.tradingDate < $1.tradingDate }
     }
 
     /// LSE's daily Forex export timestamps each candle at the start of its
@@ -362,6 +446,15 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRatePr
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         return calendar.startOfDay(for: date)
     }
+
+    private static let indexTimestampFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return formatter
+    }()
 
     private static let forexTimestampFormatter: DateFormatter = {
         let formatter = DateFormatter()
