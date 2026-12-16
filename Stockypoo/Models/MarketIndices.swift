@@ -155,6 +155,69 @@ enum MarketIndexCatalogueSeeder {
             currencyCode: "USD",
             providerSymbol: "XCMP",
             providerReturnType: .totalReturn
+        ),
+        Definition(
+            name: "FTSE 250",
+            symbol: "MCX",
+            market: "London",
+            countryCode: "GB",
+            currencyCode: "GBP",
+            providerSymbol: "BUK250N",
+            providerReturnType: .totalReturn
+        ),
+        Definition(
+            name: "Germany 40 (DAX)",
+            symbol: "DAX",
+            market: "Germany",
+            countryCode: "DE",
+            currencyCode: "EUR",
+            providerSymbol: "BDE40N",
+            providerReturnType: .totalReturn
+        ),
+        Definition(
+            name: "Eurozone 50",
+            symbol: "SX5E",
+            market: "Eurozone",
+            countryCode: "EU",
+            currencyCode: "EUR",
+            providerSymbol: "BEZ50N",
+            providerReturnType: .totalReturn
+        ),
+        Definition(
+            name: "US Tech 100 (Nasdaq 100)",
+            symbol: "NDX",
+            market: "United States",
+            countryCode: "US",
+            currencyCode: "USD",
+            providerSymbol: "XNDX",
+            providerReturnType: .totalReturn
+        ),
+        Definition(
+            name: "US 2000 (Russell 2000)",
+            symbol: "RUT",
+            market: "United States",
+            countryCode: "US",
+            currencyCode: "USD",
+            providerSymbol: "RUT",
+            providerReturnType: .price
+        ),
+        Definition(
+            name: "World Stocks (MSCI World)",
+            symbol: "MXWLD",
+            market: "Global",
+            countryCode: "001",
+            currencyCode: "USD",
+            providerSymbol: "MXWLD",
+            providerReturnType: .price
+        ),
+        Definition(
+            name: "Emerging Markets (MSCI EM)",
+            symbol: "MXEF",
+            market: "Emerging Markets",
+            countryCode: "EM",
+            currencyCode: "USD",
+            providerSymbol: "MXEF",
+            providerReturnType: .price
         )
     ]
 
