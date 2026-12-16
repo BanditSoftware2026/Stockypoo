@@ -179,7 +179,7 @@ enum MarketIndexSyncError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .currencyMismatch(let index, let expected, let received):
-            return "\\(index) returned data in \\(received), but the catalogue expects \\(expected). No observations were imported."
+            return "\(index) returned data in \(received), but the catalogue expects \(expected). No observations were imported."
         }
     }
 }
