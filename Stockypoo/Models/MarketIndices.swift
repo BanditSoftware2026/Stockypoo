@@ -40,7 +40,8 @@ extension MarketIndex {
         market: String,
         countryCode: String,
         currencyCode: String,
-        providerSymbol: String
+        providerSymbol: String,
+        providerReturnType: IndexReturnType = .price
     ) {
         self.init(context: context)
         self.id = UUID()
@@ -50,7 +51,21 @@ extension MarketIndex {
         self.countryCode = countryCode
         self.currencyCode = currencyCode
         self.providerSymbol = providerSymbol
+        self.providerReturnTypeRawValue = providerReturnType.rawValue
         self.isActive = true
+    }
+
+    var providerReturnType: IndexReturnType {
+        get {
+            guard let rawValue = providerReturnTypeRawValue,
+                  let returnType = IndexReturnType(rawValue: rawValue) else {
+                return .price
+            }
+            return returnType
+        }
+        set {
+            providerReturnTypeRawValue = newValue.rawValue
+        }
     }
 }
 
@@ -110,6 +125,7 @@ enum MarketIndexCatalogueSeeder {
         let countryCode: String
         let currencyCode: String
         let providerSymbol: String
+        let providerReturnType: IndexReturnType
     }
 
     private static let definitions: [Definition] = [
@@ -119,7 +135,8 @@ enum MarketIndexCatalogueSeeder {
             market: "London",
             countryCode: "GB",
             currencyCode: "GBP",
-            providerSymbol: "FTSE"
+            providerSymbol: "BUK100N",
+            providerReturnType: .totalReturn
         ),
         Definition(
             name: "S&P 500",
@@ -127,7 +144,8 @@ enum MarketIndexCatalogueSeeder {
             market: "United States",
             countryCode: "US",
             currencyCode: "USD",
-            providerSymbol: "SPX"
+            providerSymbol: "SPX",
+            providerReturnType: .price
         ),
         Definition(
             name: "NASDAQ Composite",
@@ -135,7 +153,8 @@ enum MarketIndexCatalogueSeeder {
             market: "United States",
             countryCode: "US",
             currencyCode: "USD",
-            providerSymbol: "IXIC"
+            providerSymbol: "XCMP",
+            providerReturnType: .totalReturn
         )
     ]
 
@@ -168,9 +187,11 @@ enum MarketIndexCatalogueSeeder {
         of index: MarketIndex,
         from definition: Definition
     ) {
-        // Only assign on a real change, so the object isn't dirtied needlessly.
         if index.providerSymbol != definition.providerSymbol {
             index.providerSymbol = definition.providerSymbol
+        }
+        if index.providerReturnType != definition.providerReturnType {
+            index.providerReturnType = definition.providerReturnType
         }
     }
 
@@ -185,7 +206,8 @@ enum MarketIndexCatalogueSeeder {
             market: definition.market,
             countryCode: definition.countryCode,
             currencyCode: definition.currencyCode,
-            providerSymbol: definition.providerSymbol
+            providerSymbol: definition.providerSymbol,
+            providerReturnType: definition.providerReturnType
         )
     }
 }
@@ -351,6 +373,7 @@ struct MarketIndexSyncService {
         let objectID: NSManagedObjectID
         let symbol: String
         let currencyCode: String
+        let returnType: IndexReturnType
     }
 
     func synchronise(
@@ -395,7 +418,12 @@ struct MarketIndexSyncService {
               let currencyCode = index.currencyCode, !currencyCode.isEmpty else {
             return nil
         }
-        return Target(objectID: index.objectID, symbol: symbol, currencyCode: currencyCode)
+        return Target(
+            objectID: index.objectID,
+            symbol: symbol,
+            currencyCode: currencyCode,
+            returnType: index.providerReturnType
+        )
     }
 
     /// Must be called on the context's queue.
@@ -421,6 +449,7 @@ struct MarketIndexSyncService {
                 for: index,
                 sourceIdentifier: sourceIdentifier,
                 fetchedAt: fetchedAt,
+                returnType: target.returnType,
                 in: context
             )
             changedCount += 1
@@ -453,6 +482,7 @@ struct MarketIndexSyncService {
         for index: MarketIndex,
         sourceIdentifier: String,
         fetchedAt: Date,
+        returnType: IndexReturnType,
         in context: NSManagedObjectContext
     ) throws {
         let day = UTCDateBoundary.startOfDay(for: point.tradingDate)
@@ -462,7 +492,7 @@ struct MarketIndexSyncService {
             format: "marketIndex == %@ AND tradingDate == %@ AND returnTypeRawValue == %@",
             index,
             day as NSDate,
-            IndexReturnType.price.rawValue
+            returnType.rawValue
         )
 
         if let existing = try context.fetch(request).first {
@@ -475,7 +505,7 @@ struct MarketIndexSyncService {
                 marketIndex: index,
                 tradingDate: day,
                 indexValue: point.indexValue,
-                returnType: .price,
+                returnType: returnType,
                 sourceIdentifier: sourceIdentifier,
                 fetchedAt: fetchedAt
             )
@@ -507,6 +537,7 @@ struct MarketIndexGBPChartSeries: Identifiable {
         name: String,
         currencyCode: String,
         bars: [IndexPriceBar],
+        returnType: IndexReturnType,
         from startDate: Date,
         through endDate: Date,
         in context: NSManagedObjectContext
@@ -515,7 +546,7 @@ struct MarketIndexGBPChartSeries: Identifiable {
             from: bars,
             startDate: startDate,
             endDate: endDate,
-            returnType: .price
+            returnType: returnType
         )
 
         let converted = convertToGBP(selected, currencyCode: currencyCode, in: context)
@@ -547,7 +578,7 @@ struct MarketIndexGBPChartSeries: Identifiable {
             name: name,
             points: points,
             percentageReturn: (last.value / first.value - 1) * 100,
-            returnType: .price
+            returnType: returnType
         )
     }
 
