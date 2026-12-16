@@ -124,6 +124,7 @@ struct MarketDataDividendCatalogueSyncService {
                     missingPaymentDateCount: 0,
                     futurePaymentDateCount: 0,
                     nonCashEventCount: 0,
+                    beforePortfolioStartCount: 0,
                     failedCount: 0
                 )
             }
@@ -135,6 +136,7 @@ struct MarketDataDividendCatalogueSyncService {
                 missingPaymentDateCount: 0,
                 futurePaymentDateCount: 0,
                 nonCashEventCount: 0,
+                beforePortfolioStartCount: 0,
                 failedCount: 0
             )
         }
