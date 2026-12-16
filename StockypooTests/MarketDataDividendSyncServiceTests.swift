@@ -117,6 +117,41 @@ final class MarketDataDividendSyncServiceTests: XCTestCase {
         )
     }
 
+
+    func testForceRefreshBypassesFreshFullHistoryCoverage() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let provider = FullHistoryDividendSyncStubProvider(events: [])
+        let start = utcDate(year: 2026, month: 1, day: 1)
+        let end = utcDate(year: 2026, month: 12, day: 10)
+        let syncedAt = utcDate(year: 2026, month: 12, day: 9)
+
+        _ = MarketDataSyncState(
+            context: context,
+            stock: stock,
+            providerIdentifier: provider.identifier + ":dividends",
+            coveredFromDate: start,
+            coveredThroughDate: end,
+            lastSyncedAt: syncedAt
+        )
+
+        let result = try await MarketDataDividendSyncService().synchronise(
+            stock: stock,
+            from: start,
+            through: end,
+            using: provider,
+            in: context,
+            fetchedAt: syncedAt.addingTimeInterval(60),
+            forceRefresh: true
+        )
+
+        XCTAssertEqual(provider.requestedRanges.count, 1)
+        XCTAssertEqual(provider.requestedRanges[0].start, start)
+        XCTAssertEqual(provider.requestedRanges[0].end, end)
+        XCTAssertEqual(result.requestedRangeCount, 1)
+    }
+
     func testFullHistoryCorporateActionCacheIsFreshFor24Hours() {
         let start = utcDate(year: 2026, month: 1, day: 1)
         let end = utcDate(year: 2026, month: 12, day: 10)
@@ -341,7 +376,7 @@ final class MarketDataDividendSyncServiceTests: XCTestCase {
     }
 }
 
-private final class DividendSyncStubProvider: MarketDataProvider {
+private class DividendSyncStubProvider: MarketDataProvider {
     let identifier = "dividend-sync-test-provider"
     let events: [MarketDataDividendEvent]
     var requestedRanges: [(start: Date, end: Date)] = []
@@ -367,3 +402,6 @@ private final class DividendSyncStubProvider: MarketDataProvider {
         return events.filter { $0.exDate >= startDate && $0.exDate <= endDate }
     }
 }
+
+private final class FullHistoryDividendSyncStubProvider: DividendSyncStubProvider,
+    MarketDataFullHistoryCorporateActionsProvider { }
