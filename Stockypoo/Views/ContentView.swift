@@ -934,7 +934,8 @@ private struct PortfolioPerformanceView: View {
 
             let bars = index.priceBars?.allObjects as? [IndexPriceBar] ?? []
             for bar in bars {
-                guard let date = bar.tradingDate,
+                guard bar.returnType == index.providerReturnType,
+                      let date = bar.tradingDate,
                       date >= startDate,
                       date <= endDate else {
                     continue
