@@ -115,9 +115,10 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRatePr
             selector: URLQueryItem(name: "pair_id", value: instrument.providerInstrumentID),
             from: Self.londonDateFormatter.string(from: startDate),
             to: Self.londonDateFormatter.string(from: endDate),
-            // LSE adjusts historical prices and volumes for stock splits.
-            // Split events rebuild holding quantities; they do not adjust these bars again.
-            additionalQueryItems: [URLQueryItem(name: "adjusted", value: "1")]
+            // Keep historical quotes unadjusted. Split events adjust holding
+            // quantities as of the valuation date; back-adjusted prices would
+            // otherwise mismatch quantities when valuing dates before a split.
+            additionalQueryItems: [URLQueryItem(name: "adjusted", value: "0")]
         )
 
         let points = try Self.parsePriceCSV(csv)
