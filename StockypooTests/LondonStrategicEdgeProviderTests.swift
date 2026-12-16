@@ -65,8 +65,8 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
     }
 
     func testDividendReferenceCSVNormalizesCashDividendCodeAndRetainsForeignCurrency() throws {
-        let csv = "symbol,effective_date,dividend_amount,currency,dividend_type\\n"
-            + "NWG,2018-08-23,0.052746,USD,CD\\n"
+        let csv = "symbol,effective_date,dividend_amount,currency,dividend_type\n"
+            + "NWG,2018-08-23,0.052746,USD,CD\n"
 
         let events = try LondonStrategicEdgeProvider.parseDividendCSV(csv, fallbackCurrencyCode: "GBX")
 
