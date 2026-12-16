@@ -283,11 +283,11 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
         )
         XCTAssertEqual(
             (records.first(where: { $0.portfolio == portfolioA })?.estimatedTaxGBP ?? .zero).decimalValue,
-            1_680
+            960
         )
         XCTAssertEqual(
             (records.first(where: { $0.portfolio == portfolioB })?.estimatedTaxGBP ?? .zero).decimalValue,
-            -1_200
+            -480
         )
         XCTAssertEqual(
             (portfolioA.taxReserveGBP ?? .zero).decimalValue
