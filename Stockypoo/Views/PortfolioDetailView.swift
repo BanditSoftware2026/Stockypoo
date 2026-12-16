@@ -437,18 +437,20 @@ struct PortfolioDetailView: View {
                     .foregroundColor(.secondary)
             } else {
                 ForEach(benchmarks, id: \.objectID) { benchmark in
-                    HStack {
+                    let index = benchmark.marketIndex
+                    HStack(alignment: .center) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(benchmark.marketIndex?.name ?? "Market Index")
+                            Text(index?.name ?? "Market Index")
                                 .font(.subheadline.weight(.semibold))
-                            Text("\(benchmark.marketIndex?.symbol ?? "") · \(benchmark.marketIndex?.currencyCode ?? "")")
+                            Text("\(index?.symbol ?? "") · \(index?.currencyCode ?? "") · \(index?.providerReturnType.title ?? IndexReturnType.price.title)")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
                         Spacer()
-                        Text("Awaiting price history")
+                        Text(benchmarkDataAvailability(for: index))
                             .font(.caption)
                             .foregroundColor(.secondary)
+                            .multilineTextAlignment(.trailing)
                     }
                     if benchmark.objectID != benchmarks.last?.objectID {
                         Divider()
@@ -464,6 +466,29 @@ struct PortfolioDetailView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func benchmarkDataAvailability(for index: MarketIndex?) -> String {
+        guard let index else { return "Index unavailable" }
+
+        let bars = (index.priceBars?.allObjects as? [IndexPriceBar] ?? [])
+            .filter {
+                $0.returnType == index.providerReturnType
+                    && $0.sourceIdentifier == "london-strategic-edge"
+                    && $0.tradingDate != nil
+                    && $0.indexValue != nil
+            }
+            .sorted {
+                ($0.tradingDate ?? .distantPast) < ($1.tradingDate ?? .distantPast)
+            }
+
+        guard let last = bars.last?.tradingDate else {
+            return "No price history imported"
+        }
+
+        let count = bars.count
+        let latestDate = last.formatted(date: .abbreviated, time: .omitted)
+        return "History available · \(count) observations\nLatest: \(latestDate)"
     }
 
     private var portfolioHeader: some View {
