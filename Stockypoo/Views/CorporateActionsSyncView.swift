@@ -67,7 +67,7 @@ struct CorporateActionsSyncView: View {
             } header: {
                 Text("Dividend history")
             } footer: {
-                Text("Refreshes stock splits first, then imports dividend events and automatically credits eligible historical payments to portfolios.")
+                Text("Uses your London Strategic Edge connection to refresh UK stock splits first, then imports dividend events and automatically credits eligible historical payments to portfolios.")
             }
 
             Section {
@@ -98,11 +98,11 @@ struct CorporateActionsSyncView: View {
             } header: {
                 Text("Stock split history")
             } footer: {
-                Text("Split events are stored separately and cached independently from prices and dividends.")
+                Text("Uses London Strategic Edge corporate-action reference data. Split events are stored separately and cached independently from prices and dividends.")
             }
 
             Section {
-                Text("Each operation runs independently. A failure during dividend synchronisation does not prevent you from running stock-split synchronisation, and vice versa.")
+                Text("Both operations use your saved London Strategic Edge API key. A failure during dividend synchronisation does not prevent you from running stock-split synchronisation, and vice versa.")
                     .font(.footnote)
                     .foregroundColor(.secondary)
                 Text("Stockypoo also schedules corporate-action synchronisation in the background. Successful stock syncs are saved individually, and unfinished work resumes in a later run.")
@@ -159,12 +159,12 @@ struct CorporateActionsSyncView: View {
         return (start, end)
     }
 
-    private func provider() throws -> AlphaVantageProvider {
-        guard let key = try MarketDataCredentialStore.credential(for: .alphaVantage),
+    private func provider() throws -> LondonStrategicEdgeProvider {
+        guard let key = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
               !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw CorporateActionsSyncError.missingAPIKey
         }
-        return AlphaVantageProvider(apiKey: key)
+        return LondonStrategicEdgeProvider(apiKey: key)
     }
 
     private func synchroniseDividends() {
@@ -180,7 +180,7 @@ struct CorporateActionsSyncView: View {
             let syncContext = PersistenceController.shared.container.newBackgroundContext()
             syncContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
             do {
-                let alphaVantage = try provider()
+                let lseProvider = try provider()
                 let (start, end) = dateRange()
 
                 // Entitlements depend on the split-adjusted share count on the
@@ -189,7 +189,7 @@ struct CorporateActionsSyncView: View {
                     .synchroniseActiveStocks(
                         from: start,
                         through: end,
-                        using: alphaVantage,
+                        using: lseProvider,
                         in: syncContext
                     )
                 splitResult = "Prepared split history: \(splitSummary.succeededCount) successful, \(splitSummary.failedCount) failed."
@@ -285,7 +285,7 @@ private enum CorporateActionsSyncError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingAPIKey:
-            return "Save and test your Alpha Vantage API key in Provider Settings before synchronising corporate actions."
+            return "Save and test your London Strategic Edge API key in Provider Settings before synchronising UK corporate actions."
         }
     }
 }
