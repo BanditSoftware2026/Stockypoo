@@ -228,7 +228,10 @@ struct CorporateActionsSyncView: View {
                     : "\(summary.paymentsProcessedCount) historical payments credited, \(summary.paymentsFailedCount) individual payment failures"
                 let paymentError = summary.paymentProcessingError.map { "; payment processing issue: \($0)" } ?? ""
                 let rangeNotice = range.limitedStart.map { " Plan history begins \($0.formatted(date: .abbreviated, time: .omitted))." } ?? ""
-                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.insertedOrUpdatedCount) dividend events inserted or refreshed, \(paymentStatus)\(paymentError); \(summary.deletedCount) events removed.\(rangeNotice)"
+                let emptyDividendSymbols = summary.symbolsWithNoEvents.isEmpty
+                    ? ""
+                    : "; no events returned for: \(summary.symbolsWithNoEvents.joined(separator: ", "))"
+                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.downloadedEventCount) events returned, \(summary.insertedOrUpdatedCount) inserted or refreshed, \(paymentStatus)\(paymentError); \(summary.deletedCount) removed\(emptyDividendSymbols).\(rangeNotice)"
                 dividendProgress = "Finished"
                 if summary.failedCount > 0 {
                     dividendFailureDetails = summary.results.compactMap {
@@ -276,7 +279,10 @@ struct CorporateActionsSyncView: View {
                     }
                 }
                 let rangeNotice = range.limitedStart.map { " Plan history begins \($0.formatted(date: .abbreviated, time: .omitted))." } ?? ""
-                splitResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.pendingCount) queued for a later run, \(summary.importedCount) split events imported or refreshed; \(summary.deletedCount) removed.\(rangeNotice)"
+                let emptySplitSymbols = summary.symbolsWithNoEvents.isEmpty
+                    ? ""
+                    : "; no events returned for: \(summary.symbolsWithNoEvents.joined(separator: ", "))"
+                splitResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) failed, \(summary.pendingCount) queued; \(summary.downloadedEventCount) events returned, \(summary.importedCount) imported or refreshed; \(summary.deletedCount) removed\(emptySplitSymbols).\(rangeNotice)"
                 splitProgress = "Finished"
                 if summary.failedCount > 0 {
                     splitFailureDetails = summary.results.compactMap {
