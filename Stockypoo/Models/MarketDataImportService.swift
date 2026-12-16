@@ -6,6 +6,7 @@ enum MarketDataImportError: Error, LocalizedError {
     case missingSourceIdentifier
     case missingStockCurrency
     case currencyMismatch(expected: String, received: String)
+    case dividendCurrencyMismatch(expected: String, received: String, exDate: Date, amount: Decimal, eventType: String)
     case tradingDateNotNormalized(Date)
     case duplicateTradingDate(Date)
     case nonPositivePrice(field: String, date: Date)
@@ -28,6 +29,8 @@ enum MarketDataImportError: Error, LocalizedError {
             return "The stock does not have a currency code."
         case let .currencyMismatch(expected, received):
             return "Expected prices in \(expected), but received \(received)."
+        case let .dividendCurrencyMismatch(expected, received, exDate, amount, eventType):
+            return "LSE dividend currency mismatch: expected \(expected), received \(received); ex-date \(ISO8601DateFormatter().string(from: exDate)); amount \(amount); type \(eventType)."
         case let .tradingDateNotNormalized(date):
             return "The trading date is not normalized to midnight UTC: \(date)."
         case let .duplicateTradingDate(date):
@@ -428,9 +431,12 @@ struct MarketDataImportService {
 
             let isGBPQuoteUnitDifference = [expectedCurrency, receivedCurrency].sorted() == ["GBP", "GBX"]
             guard receivedCurrency == expectedCurrency || isGBPQuoteUnitDifference else {
-                throw MarketDataImportError.currencyMismatch(
+                throw MarketDataImportError.dividendCurrencyMismatch(
                     expected: expectedCurrency,
-                    received: receivedCurrency
+                    received: receivedCurrency,
+                    exDate: event.exDate,
+                    amount: event.amountPerShare,
+                    eventType: event.eventTypeRawValue
                 )
             }
 
