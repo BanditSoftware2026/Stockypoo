@@ -73,7 +73,7 @@ struct TwelveDataInstrument: Identifiable, Equatable {
 
 /// First provider adapter. It translates Twelve Data responses into
 /// Stockypoo's provider-neutral market-data models.
-struct TwelveDataProvider: MarketDataProvider, MarketIndexDataProvider {
+struct TwelveDataProvider: MarketDataProvider {
 
     let identifier = "twelve-data"
 
@@ -333,64 +333,6 @@ struct TwelveDataProvider: MarketDataProvider, MarketIndexDataProvider {
         }
 
         return ranges
-    }
-
-    func fetchDailyIndexPrices(
-        symbol: String,
-        currencyCode: String,
-        from startDate: Date,
-        through endDate: Date
-    ) async throws -> [MarketIndexPricePoint] {
-        guard startDate <= endDate else { return [] }
-
-        let formatter = Self.dateFormatter
-        let ranges = Self.requestDateRanges(from: startDate, through: endDate)
-        var pointsByDate: [Date: MarketIndexPricePoint] = [:]
-
-        for range in ranges {
-            let response: TimeSeriesResponse = try await request(
-                path: "time_series",
-                queryItems: [
-                    URLQueryItem(name: "symbol", value: symbol),
-                    URLQueryItem(name: "interval", value: "1day"),
-                    URLQueryItem(name: "start_date", value: formatter.string(from: range.start)),
-                    URLQueryItem(name: "end_date", value: formatter.string(from: range.end)),
-                    URLQueryItem(name: "outputsize", value: "5000"),
-                    URLQueryItem(name: "order", value: "asc"),
-                    URLQueryItem(name: "adjust", value: "none")
-                ]
-            )
-
-            guard let values = response.values else {
-                throw TwelveDataError.invalidResponse
-            }
-
-            let resolvedCurrency = MarketDataCurrencyCode.normalized(
-                response.meta?.currency ?? currencyCode
-            )
-
-            for value in values {
-                guard let date = formatter.date(from: value.datetime),
-                      let close = Self.decimal(value.close),
-                      close > .zero else {
-                    throw TwelveDataError.invalidResponse
-                }
-
-                pointsByDate[date] = MarketIndexPricePoint(
-                    tradingDate: date,
-                    indexValue: close,
-                    currencyCode: resolvedCurrency
-                )
-            }
-        }
-
-        guard !pointsByDate.isEmpty else {
-            throw TwelveDataError.noPriceData
-        }
-
-        return pointsByDate.values.sorted {
-            $0.tradingDate < $1.tradingDate
-        }
     }
 
     /// Fetches the historical FX rate for the requested date.
