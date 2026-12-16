@@ -828,6 +828,7 @@ private struct PortfolioPerformanceView: View {
                 name: index.name ?? index.symbol ?? "Market Index",
                 currencyCode: index.currencyCode ?? "GBP",
                 bars: bars,
+                returnType: index.providerReturnType,
                 from: firstDate,
                 through: lastDate,
                 in: context
@@ -866,15 +867,15 @@ private struct PortfolioPerformanceView: View {
         defer { isSyncingBenchmarks = false }
 
         do {
-            guard let key = try MarketDataCredentialStore.credential(for: .twelveData),
+            guard let key = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
                   !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                benchmarkSyncMessage = "Save a Twelve Data API key in Data settings before refreshing market indices."
+                benchmarkSyncMessage = "Save a London Strategic Edge API key in Data settings before refreshing market indices."
                 return
             }
 
             let startDate = benchmarkStartDate(for: portfolio)
             let endDate = Date()
-            let provider = TwelveDataProvider(apiKey: key)
+            let provider = LondonStrategicEdgeProvider(apiKey: key)
             let imported = try await MarketIndexSyncService().synchronise(
                 indices: indices,
                 from: startDate,
@@ -898,7 +899,7 @@ private struct PortfolioPerformanceView: View {
             }
 
             refreshBenchmarkSeries()
-            benchmarkSyncMessage = "Updated \(imported) daily index observations. Index returns are price returns, converted to GBP where historical exchange rates are available."
+            benchmarkSyncMessage = "Updated \(imported) daily index observations from London Strategic Edge. FTSE 100 and NASDAQ Composite use total-return series; S&P 500 uses price return because a total-return series is not listed."
         } catch {
             benchmarkSyncMessage = error.localizedDescription
         }
@@ -1470,7 +1471,7 @@ private struct PortfolioPerformanceView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(series.name)
                                     .font(.subheadline.weight(.semibold))
-                                Text("Price return · GBP")
+                                Text("\(series.returnType.title) · GBP")
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                             }
@@ -1482,7 +1483,7 @@ private struct PortfolioPerformanceView: View {
                     }
                 }
 
-                Text("Benchmarks are rebased to the first available index session within the selected portfolio period. USD index values are converted using historical USD/GBP rates. Total-return figures are not shown unless a provider supplies a genuine total-return series.")
+                Text("Benchmarks are rebased to the first available index session within the selected portfolio period. London Strategic Edge total-return indices include reinvested dividends. The S&P 500 is shown as price return because no total-return twin is listed. USD index values are converted using historical USD/GBP rates.")
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }
