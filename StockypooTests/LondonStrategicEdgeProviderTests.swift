@@ -46,6 +46,52 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
         )
     }
 
+    func testDividendReferenceCSVParsesUKPenceAndAllRelevantDates() throws {
+        let csv = "\"id\",\"symbol\",\"effective_date\",\"declaration_date\",\"record_date\",\"payment_date\",\"dividend_amount\",\"currency\",\"dividend_type\"\\n"
+            + "1,\"LLOY\",\"2026-04-16\",\"2026-02-26\",\"2026-04-17\",\"2026-05-20\",2.43,\"GBX\",\"Final\"\\n"
+            + "2,\"LLOY\",\"2026-08-13\",\"2026-07-30\",\\N,\\N,1.58,\"GBX\",\"Interim\"\\n"
+
+        let events = try LondonStrategicEdgeProvider.parseDividendCSV(csv)
+
+        XCTAssertEqual(events.count, 2)
+        XCTAssertEqual(events[0].exDate, utcDate(year: 2026, month: 4, day: 16))
+        XCTAssertEqual(events[0].amountPerShare, Decimal(string: "2.43"))
+        XCTAssertEqual(events[0].currencyCode, "GBX")
+        XCTAssertEqual(events[0].recordDate, utcDate(year: 2026, month: 4, day: 17))
+        XCTAssertEqual(events[0].paymentDate, utcDate(year: 2026, month: 5, day: 20))
+        XCTAssertEqual(events[0].eventTypeRawValue, "Final")
+        XCTAssertNil(events[1].recordDate)
+        XCTAssertNil(events[1].paymentDate)
+    }
+
+    func testDividendReferenceCSVUsesInstrumentCurrencyWhenProviderCurrencyIsNull() throws {
+        let csv = "symbol,effective_date,dividend_amount,currency\\n"
+            + "LLOY,2026-04-16,2.43,\\N\\n"
+
+        let events = try LondonStrategicEdgeProvider.parseDividendCSV(
+            csv,
+            fallbackCurrencyCode: "GBX"
+        )
+
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events.first?.currencyCode, "GBX")
+    }
+
+    func testStockSplitReferenceCSVConvertsOldAndNewSharesToStockypooRatio() throws {
+        let csv = "\"id\",\"symbol\",\"effective_date\",\"split_from\",\"split_to\"\\n"
+            + "1,\"ABC\",\"2026-06-01\",1,5\\n"
+            + "2,\"ABC\",\"2026-09-01\",10,1\\n"
+
+        let events = try LondonStrategicEdgeProvider.parseStockSplitCSV(csv)
+
+        XCTAssertEqual(events.count, 2)
+        XCTAssertEqual(events[0].effectiveDate, utcDate(year: 2026, month: 6, day: 1))
+        XCTAssertEqual(events[0].numerator, Decimal(5))
+        XCTAssertEqual(events[0].denominator, Decimal(1))
+        XCTAssertEqual(events[1].numerator, Decimal(1))
+        XCTAssertEqual(events[1].denominator, Decimal(10))
+    }
+
     private func utcDate(year: Int, month: Int, day: Int) -> Date {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
