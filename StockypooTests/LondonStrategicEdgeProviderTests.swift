@@ -76,8 +76,8 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
 
 
     func testSharePriceCSVParsesDateColumn() throws {
-        let csv = "date,open,high,low,close,volume\\n"
-            + "2026-03-27,100,105,99,104,1200\\n"
+        let csv = "date,open,high,low,close,volume\n"
+            + "2026-03-27,100,105,99,104,1200\n"
 
         let points = try LondonStrategicEdgeProvider.parsePriceCSV(csv)
 
@@ -88,8 +88,8 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
 
     func testSharePriceCSVParsesTimeColumnUsingLondonDateDuringBST() throws {
         // 23:30 UTC on 29 March is already 00:30 on 30 March in London.
-        let csv = "time,open,high,low,close,volume\\n"
-            + "2026-03-29 23:30:00,100,105,99,104,1200\\n"
+        let csv = "time,open,high,low,close,volume\n"
+            + "2026-03-29 23:30:00,100,105,99,104,1200\n"
 
         let points = try LondonStrategicEdgeProvider.parsePriceCSV(csv)
 
@@ -100,9 +100,9 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
     func testSharePriceCSVUsesLondonCalendarAcrossAutumnClockChange() throws {
         // Both UTC timestamps map to 25 October in London, either side of
         // the repeated 01:00 local hour when British Summer Time ends.
-        let csv = "time,open,high,low,close,volume\\n"
-            + "2026-10-25 00:30:00,100,105,99,104,1200\\n"
-            + "2026-10-25 01:30:00,100,105,99,105,1300\\n"
+        let csv = "time,open,high,low,close,volume\n"
+            + "2026-10-25 00:30:00,100,105,99,104,1200\n"
+            + "2026-10-25 01:30:00,100,105,99,105,1300\n"
 
         let points = try LondonStrategicEdgeProvider.parsePriceCSV(csv)
 
