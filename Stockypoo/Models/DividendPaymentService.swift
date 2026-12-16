@@ -148,6 +148,7 @@ struct DividendAutoProcessingSummary {
     let futurePaymentDateCount: Int
     let nonCashEventCount: Int
     let beforePortfolioStartCount: Int
+    let noEntitlementDetails: [String]
     let failedCount: Int
 }
 
@@ -192,6 +193,7 @@ struct DividendAutoProcessingService {
             var futurePaymentDateCount = 0
             var nonCashEventCount = 0
             var beforePortfolioStartCount = 0
+            var noEntitlementDetails: [String] = []
 
             for event in events {
                 guard event.eventTypeRawValue == "cash" else {
@@ -251,6 +253,9 @@ struct DividendAutoProcessingService {
                         )
                     } catch {
                         noEntitlementCount += 1
+                        noEntitlementDetails.append(
+                            "\(portfolio.name ?? \"Portfolio\") / \(stock.symbol ?? \"Stock\") — \(exDate.formatted(date: .abbreviated, time: .omitted)): invalid share history (\(error.localizedDescription))"
+                        )
                         dividendPaymentLogger.error(
                             "Invalid share history for \(portfolio.name ?? "Portfolio", privacy: .public) / \(stock.symbol ?? "Stock", privacy: .public): \(error.localizedDescription, privacy: .public)"
                         )
@@ -258,6 +263,9 @@ struct DividendAutoProcessingService {
                     }
                     guard sharesHeld > .zero else {
                         noEntitlementCount += 1
+                        noEntitlementDetails.append(
+                            "\(portfolio.name ?? \"Portfolio\") / \(stock.symbol ?? \"Stock\") — \(exDate.formatted(date: .abbreviated, time: .omitted)): 0 shares held before ex-date"
+                        )
                         continue
                     }
 
@@ -273,7 +281,7 @@ struct DividendAutoProcessingService {
                 }
             }
 
-            return (jobs, alreadyProcessedCount, noEntitlementCount, missingPaymentDateCount, futurePaymentDateCount, nonCashEventCount, beforePortfolioStartCount)
+            return (jobs, alreadyProcessedCount, noEntitlementCount, missingPaymentDateCount, futurePaymentDateCount, nonCashEventCount, beforePortfolioStartCount, noEntitlementDetails)
         }
 
         let fxRequests = Set(preparation.0.compactMap { job -> HistoricalExchangeRateRequest? in
@@ -405,6 +413,7 @@ struct DividendAutoProcessingService {
                 futurePaymentDateCount: preparation.4,
                 nonCashEventCount: preparation.5,
                 beforePortfolioStartCount: preparation.6,
+                noEntitlementDetails: preparation.7,
                 failedCount: failedCount
             )
         }
