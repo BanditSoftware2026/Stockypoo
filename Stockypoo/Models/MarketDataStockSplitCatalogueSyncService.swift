@@ -67,6 +67,7 @@ struct MarketDataStockSplitCatalogueSyncService {
             through: endDate,
             providerIdentifier: provider.identifier,
             dataType: "splits",
+            exchangeCodes: provider.identifier == "london-strategic-edge" ? ["LSE", "AIM"] : nil,
             in: context,
             progress: progress
         ) { stock, stockContext in
