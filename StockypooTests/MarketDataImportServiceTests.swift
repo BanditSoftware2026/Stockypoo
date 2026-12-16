@@ -396,7 +396,7 @@ final class MarketDataImportServiceTests: XCTestCase {
         XCTAssertEqual(try context.fetch(request).count, 1)
     }
 
-    func testDividendImportRejectsCurrencyMismatch() throws {
+    func testDividendImportAcceptsForeignCurrencyForHistoricalFXConversion() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
         let stock = makeStock(in: context)
@@ -409,17 +409,18 @@ final class MarketDataImportServiceTests: XCTestCase {
             eventTypeRawValue: "cash"
         )
 
-        XCTAssertThrowsError(
-            try MarketDataImportService().importDividendEvents(
-                [event],
-                for: stock,
-                sourceIdentifier: "test-provider",
-                in: context
-            )
+        let result = try MarketDataImportService().importDividendEvents(
+            [event],
+            for: stock,
+            sourceIdentifier: "test-provider",
+            in: context
         )
 
+        XCTAssertEqual(result.insertedCount, 1)
         let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
-        XCTAssertEqual(try context.fetch(request).count, 0)
+        let saved = try XCTUnwrap(context.fetch(request).first)
+        XCTAssertEqual(saved.currencyCode, "USD")
+        XCTAssertEqual(saved.amountPerShare?.decimalValue, Decimal(string: "0.42"))
     }
 
     func testDividendImportRejectsDuplicateEventsInOneBatch() throws {
