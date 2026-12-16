@@ -840,6 +840,7 @@ private struct PortfolioPerformanceView: View {
             benchmarkSyncMessage = "Choose one portfolio to synchronise its benchmarks."
             return
         }
+
         let indices = selectedBenchmarkIndices
         guard !indices.isEmpty else {
             benchmarkSyncMessage = "Add at least one benchmark index to this portfolio first."
@@ -849,60 +850,105 @@ private struct PortfolioPerformanceView: View {
         isSyncingBenchmarks = true
         benchmarkSyncMessage = nil
 
-        Task { @MainActor in
-            defer { isSyncingBenchmarks = false }
+        Task {
+            await performBenchmarkSynchronisation(
+                portfolio: portfolio,
+                indices: indices
+            )
+        }
+    }
 
-            do {
-                guard let key = try MarketDataCredentialStore.credential(for: .twelveData),
-                      !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    benchmarkSyncMessage = "Save a Twelve Data API key in Data settings before refreshing market indices."
-                    return
+    @MainActor
+    private func performBenchmarkSynchronisation(
+        portfolio: Portfolio,
+        indices: [MarketIndex]
+    ) async {
+        defer { isSyncingBenchmarks = false }
+
+        do {
+            guard let key = try MarketDataCredentialStore.credential(for: .twelveData),
+                  !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                benchmarkSyncMessage = "Save a Twelve Data API key in Data settings before refreshing market indices."
+                return
+            }
+
+            let startDate = benchmarkStartDate(for: portfolio)
+            let endDate = Date()
+            let provider = TwelveDataProvider(apiKey: key)
+            let imported = try await MarketIndexSyncService().synchronise(
+                indices: indices,
+                from: startDate,
+                through: endDate,
+                using: provider,
+                in: context
+            )
+
+            let fxRequests = benchmarkFXRequests(
+                for: indices,
+                from: startDate,
+                through: endDate
+            )
+            try await ExchangeRatePreparationService().prepareRates(
+                for: fxRequests,
+                in: context
+            )
+
+            if context.hasChanges {
+                try context.save()
+            }
+
+            refreshBenchmarkSeries()
+            benchmarkSyncMessage = "Updated \(imported) daily index observations. Index returns are price returns, converted to GBP where historical exchange rates are available."
+        } catch {
+            benchmarkSyncMessage = error.localizedDescription
+        }
+    }
+
+    private func benchmarkStartDate(for portfolio: Portfolio) -> Date {
+        if let baselineDate = baselinePoint?.date {
+            return baselineDate
+        }
+
+        if let portfolioStartDate = portfolio.startDate {
+            return portfolioStartDate
+        }
+
+        if let createdAt = portfolio.createdAt {
+            return createdAt
+        }
+
+        return selectedPeriod.startDate(relativeTo: Date())
+    }
+
+    private func benchmarkFXRequests(
+        for indices: [MarketIndex],
+        from startDate: Date,
+        through endDate: Date
+    ) -> Set<HistoricalExchangeRateRequest> {
+        var requests = Set<HistoricalExchangeRateRequest>()
+
+        for index in indices {
+            let currency = MarketDataCurrencyCode.normalized(index.currencyCode ?? "GBP")
+            guard currency != "GBP" else { continue }
+
+            let bars = index.priceBars?.allObjects as? [IndexPriceBar] ?? []
+            for bar in bars {
+                guard let date = bar.tradingDate,
+                      date >= startDate,
+                      date <= endDate else {
+                    continue
                 }
 
-                let startDate = baselinePoint?.date
-                    ?? portfolio.startDate
-                    ?? portfolio.createdAt
-                    ?? selectedPeriod.startDate(relativeTo: Date())
-                let endDate = Date()
-                let provider = TwelveDataProvider(apiKey: key)
-                let imported = try await MarketIndexSyncService().synchronise(
-                    indices: indices,
-                    from: startDate,
-                    through: endDate,
-                    using: provider,
-                    in: context
+                requests.insert(
+                    HistoricalExchangeRateRequest(
+                        currencyCode: currency,
+                        date: date
+                    )
                 )
-
-                let fxRequests = Set(indices.flatMap { index in
-                    let currency = MarketDataCurrencyCode.normalized(index.currencyCode ?? "GBP")
-                    guard currency != "GBP" else { return [HistoricalExchangeRateRequest]() }
-                    let bars = index.priceBars?.allObjects as? [IndexPriceBar] ?? []
-                    return bars.compactMap { bar in
-                        guard let date = bar.tradingDate,
-                              date >= startDate,
-                              date <= endDate else {
-                            return nil
-                        }
-                        return HistoricalExchangeRateRequest(
-                            currencyCode: currency,
-                            date: date
-                        )
-                    }
-                })
-                try await ExchangeRatePreparationService().prepareRates(
-                    for: fxRequests,
-                    in: context
-                )
-
-                if context.hasChanges {
-                    try context.save()
-                }
-                refreshBenchmarkSeries()
-                benchmarkSyncMessage = "Updated \(imported) daily index observations. Index returns are price returns, converted to GBP where historical exchange rates are available."
-            } catch {
-                benchmarkSyncMessage = error.localizedDescription
             }
         }
+
+        return requests
     }
 
     private var periodStartDate: Date {
