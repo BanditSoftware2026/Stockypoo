@@ -173,6 +173,17 @@ enum MarketIndexPerformanceCalculator {
 }
 
 
+enum MarketIndexSyncError: LocalizedError {
+    case currencyMismatch(index: String, expected: String, received: String)
+
+    var errorDescription: String? {
+        switch self {
+        case .currencyMismatch(let index, let expected, let received):
+            return "\\(index) returned data in \\(received), but the catalogue expects \\(expected). No observations were imported."
+        }
+    }
+}
+
 /// A provider-neutral daily observation for a market index.
 struct MarketIndexPricePoint {
     let tradingDate: Date
@@ -231,6 +242,16 @@ struct MarketIndexSyncService {
 
                 var changedCount = 0
                 for point in points where point.indexValue > .zero {
+                    let receivedCurrency = MarketDataCurrencyCode.normalized(point.currencyCode)
+                    let expectedCurrency = MarketDataCurrencyCode.normalized(currencyCode)
+                    guard receivedCurrency == expectedCurrency else {
+                        throw MarketIndexSyncError.currencyMismatch(
+                            index: symbol,
+                            expected: expectedCurrency,
+                            received: receivedCurrency
+                        )
+                    }
+
                     let day = UTCDateBoundary.startOfDay(for: point.tradingDate)
                     let request = NSFetchRequest<IndexPriceBar>(entityName: "IndexPriceBar")
                     request.fetchLimit = 1
