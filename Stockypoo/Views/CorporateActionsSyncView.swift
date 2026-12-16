@@ -200,7 +200,7 @@ struct CorporateActionsSyncView: View {
                 let summary = try await MarketDataDividendCatalogueSyncService().synchroniseActiveStocks(
                     from: start,
                     through: end,
-                    using: alphaVantage,
+                    using: lseProvider,
                     in: syncContext,
                     processPayments: splitSummary.failedCount == 0
                         && splitSummary.pendingCount == 0
@@ -246,12 +246,12 @@ struct CorporateActionsSyncView: View {
             let syncContext = PersistenceController.shared.container.newBackgroundContext()
             syncContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
             do {
-                let alphaVantage = try provider()
+                let lseProvider = try provider()
                 let (start, end) = dateRange()
                 let summary = try await MarketDataStockSplitCatalogueSyncService().synchroniseActiveStocks(
                     from: start,
                     through: end,
-                    using: alphaVantage,
+                    using: lseProvider,
                     in: syncContext
                 ) { completed, total, symbol in
                     DispatchQueue.main.async {
