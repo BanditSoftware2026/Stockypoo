@@ -6,7 +6,6 @@ enum MarketDataImportError: Error, LocalizedError {
     case missingSourceIdentifier
     case missingStockCurrency
     case currencyMismatch(expected: String, received: String)
-    case dividendCurrencyMismatch(expected: String, received: String, exDate: Date, amount: Decimal, eventType: String)
     case tradingDateNotNormalized(Date)
     case duplicateTradingDate(Date)
     case nonPositivePrice(field: String, date: Date)
@@ -29,8 +28,6 @@ enum MarketDataImportError: Error, LocalizedError {
             return "The stock does not have a currency code."
         case let .currencyMismatch(expected, received):
             return "Expected prices in \(expected), but received \(received)."
-        case let .dividendCurrencyMismatch(expected, received, exDate, amount, eventType):
-            return "LSE dividend currency mismatch: expected \(expected), received \(received); ex-date \(ISO8601DateFormatter().string(from: exDate)); amount \(amount); type \(eventType)."
         case let .tradingDateNotNormalized(date):
             return "The trading date is not normalized to midnight UTC: \(date)."
         case let .duplicateTradingDate(date):
@@ -203,7 +200,7 @@ struct MarketDataImportService {
             throw MarketDataImportError.missingStockCurrency
         }
 
-        try validateDividendEvents(events, expectedCurrencyCode: stockCurrency)
+        try validateDividendEvents(events)
 
         let earliestDate = events.map(\.exDate).min()
         let latestDate = events.map(\.exDate).max()
@@ -415,11 +412,9 @@ struct MarketDataImportService {
     }
 
     private func validateDividendEvents(
-        _ events: [MarketDataDividendEvent],
-        expectedCurrencyCode: String
+        _ events: [MarketDataDividendEvent]
     ) throws {
 
-        let expectedCurrency = MarketDataCurrencyCode.normalized(expectedCurrencyCode)
         var seenKeys = Set<DividendEventKey>()
 
         for event in events {
@@ -429,16 +424,8 @@ struct MarketDataImportService {
                 throw MarketDataImportError.missingDividendCurrency
             }
 
-            let isGBPQuoteUnitDifference = [expectedCurrency, receivedCurrency].sorted() == ["GBP", "GBX"]
-            guard receivedCurrency == expectedCurrency || isGBPQuoteUnitDifference else {
-                throw MarketDataImportError.dividendCurrencyMismatch(
-                    expected: expectedCurrency,
-                    received: receivedCurrency,
-                    exDate: event.exDate,
-                    amount: event.amountPerShare,
-                    eventType: event.eventTypeRawValue
-                )
-            }
+            // Dividend denomination may differ from the share's quote currency.
+            // Payment calculation converts it to GBP using historical FX.
 
             guard !event.eventTypeRawValue
                 .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
