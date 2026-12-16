@@ -450,6 +450,13 @@ extension LondonStrategicEdgeProvider {
             let rawType = table.value("dividend_type", in: row)
                 .flatMap { $0 == "\\N" || $0.isEmpty ? nil : $0 }
                 ?? "cash"
+            let normalizedType: String
+            switch rawType.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() {
+            case "CD", "CASH", "CASH DIVIDEND", "REGULAR", "INTERIM", "FINAL":
+                normalizedType = "cash"
+            default:
+                normalizedType = rawType
+            }
 
             return MarketDataDividendEvent(
                 exDate: utcStartOfDay(for: exDate),
@@ -457,7 +464,7 @@ extension LondonStrategicEdgeProvider {
                 currencyCode: MarketDataCurrencyCode.normalized(rawCurrency),
                 paymentDate: table.date("payment_date", in: row, using: utcDateFormatter).map { utcStartOfDay(for: $0) },
                 recordDate: table.date("record_date", in: row, using: utcDateFormatter).map(utcStartOfDay(for:)),
-                eventTypeRawValue: rawType
+                eventTypeRawValue: normalizedType
             )
         }.sorted { $0.exDate < $1.exDate }
     }
