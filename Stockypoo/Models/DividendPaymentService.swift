@@ -144,6 +144,9 @@ struct DividendAutoProcessingSummary {
     let processedCount: Int
     let alreadyProcessedCount: Int
     let noEntitlementCount: Int
+    let missingPaymentDateCount: Int
+    let futurePaymentDateCount: Int
+    let nonCashEventCount: Int
     let failedCount: Int
 }
 
@@ -172,8 +175,7 @@ struct DividendAutoProcessingService {
                 entityName: "MarketDividendEvent"
             )
             eventRequest.predicate = NSPredicate(
-                format: "paymentDate <= %@ AND exDate <= %@ AND amountPerShare > 0",
-                processingDate as NSDate,
+                format: "exDate <= %@ AND amountPerShare > 0",
                 processingDate as NSDate
             )
             eventRequest.sortDescriptors = [
@@ -185,12 +187,25 @@ struct DividendAutoProcessingService {
             var jobs: [PaymentJob] = []
             var alreadyProcessedCount = 0
             var noEntitlementCount = 0
+            var missingPaymentDateCount = 0
+            var futurePaymentDateCount = 0
+            var nonCashEventCount = 0
 
             for event in events {
-                guard event.eventTypeRawValue == "cash",
-                      let eventID = event.id,
+                guard event.eventTypeRawValue == "cash" else {
+                    nonCashEventCount += 1
+                    continue
+                }
+                guard let paymentDate = event.paymentDate else {
+                    missingPaymentDateCount += 1
+                    continue
+                }
+                guard paymentDate <= processingDate else {
+                    futurePaymentDateCount += 1
+                    continue
+                }
+                guard let eventID = event.id,
                       let exDate = event.exDate,
-                      let paymentDate = event.paymentDate,
                       let stock = event.stock,
                       let currencyCode = event.currencyCode,
                       !currencyCode.isEmpty else {
@@ -255,7 +270,7 @@ struct DividendAutoProcessingService {
                 }
             }
 
-            return (jobs, alreadyProcessedCount, noEntitlementCount)
+            return (jobs, alreadyProcessedCount, noEntitlementCount, missingPaymentDateCount, futurePaymentDateCount, nonCashEventCount)
         }
 
         let fxRequests = Set(preparation.0.compactMap { job -> HistoricalExchangeRateRequest? in
@@ -383,6 +398,9 @@ struct DividendAutoProcessingService {
                 processedCount: processedCount,
                 alreadyProcessedCount: preparation.1,
                 noEntitlementCount: preparation.2,
+                missingPaymentDateCount: preparation.3,
+                futurePaymentDateCount: preparation.4,
+                nonCashEventCount: preparation.5,
                 failedCount: failedCount
             )
         }
