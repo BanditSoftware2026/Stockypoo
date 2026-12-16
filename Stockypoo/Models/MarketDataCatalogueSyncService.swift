@@ -118,6 +118,7 @@ struct MarketDataCatalogueSyncRunner {
         through endDate: Date,
         providerIdentifier: String,
         dataType: String,
+        exchangeCodes: Set<String>? = nil,
         in context: NSManagedObjectContext,
         progress: ((Int, Int, String) -> Void)? = nil,
         sync: (Stock, NSManagedObjectContext) async throws -> Summary
@@ -131,7 +132,15 @@ struct MarketDataCatalogueSyncRunner {
             : providerIdentifier + ":" + dataType
         let stocks = try await context.perform {
             let request: NSFetchRequest<Stock> = Stock.fetchRequest()
-            request.predicate = NSPredicate(format: "%K == YES", #keyPath(Stock.isActive))
+            if let exchangeCodes, !exchangeCodes.isEmpty {
+                request.predicate = NSPredicate(
+                    format: "%K == YES AND exchangeCode IN %@",
+                    #keyPath(Stock.isActive),
+                    Array(exchangeCodes)
+                )
+            } else {
+                request.predicate = NSPredicate(format: "%K == YES", #keyPath(Stock.isActive))
+            }
             let catalogueStocks = try context.fetch(request)
             try context.obtainPermanentIDs(for: catalogueStocks)
 
