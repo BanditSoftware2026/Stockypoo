@@ -482,8 +482,7 @@ struct PortfolioDetailView: View {
                 ($0.tradingDate ?? .distantPast) < ($1.tradingDate ?? .distantPast)
             }
 
-        guard let first = bars.first?.tradingDate,
-              let last = bars.last?.tradingDate else {
+        guard let last = bars.last?.tradingDate else {
             return "No price history imported"
         }
 
