@@ -79,10 +79,10 @@ private enum MarketDataBackgroundSync {
             do {
                 try await synchronisePendingMarketData()
                 task.setTaskCompleted(success: true)
-        } catch is CancellationError {
+            } catch is CancellationError {
                 task.setTaskCompleted(success: false)
-        } catch {
-            backgroundSyncLogger.error("Market data background sync failed: \\(error.localizedDescription, privacy: .public)")
+            } catch {
+                backgroundSyncLogger.error("Market data background sync failed: \\(error.localizedDescription, privacy: .public)")
                 task.setTaskCompleted(success: false)
             }
         }
@@ -94,62 +94,54 @@ private enum MarketDataBackgroundSync {
 
     private static func synchronisePendingMarketData() async throws {
         let lseKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge)
-        let hasLSEKey = !(lseKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        guard hasLSEKey, let lseKey else { return }
+        guard let lseKey, !lseKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return
+        }
 
+        let provider = LondonStrategicEdgeProvider(apiKey: lseKey)
         let context = PersistenceController.shared.container.newBackgroundContext()
         context.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
 
         var utcCalendar = Calendar(identifier: .gregorian)
         utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let endDate = utcCalendar.startOfDay(for: Date())
-        var firstError: Error?
+        let savedStartTimestamp = UserDefaults.standard.double(
+            forKey: "Stockypoo.corporateActions.historyStartDate"
+        )
+        let defaultStartDate = utcCalendar.date(
+            from: DateComponents(year: 2000, month: 1, day: 1)
+        ) ?? endDate
+        let requestedStartDate = utcCalendar.startOfDay(for: savedStartTimestamp > 0
+            ? Date(timeIntervalSince1970: savedStartTimestamp)
+            : defaultStartDate)
+        let availableStartDate = try await provider.referenceHistoryStartDate()
+        let startDate = max(requestedStartDate, availableStartDate ?? requestedStartDate)
 
-        do {
-            let provider = LondonStrategicEdgeProvider(apiKey: lseKey)
-            let savedStartTimestamp = UserDefaults.standard.double(
-                    forKey: "Stockypoo.corporateActions.historyStartDate"
-                )
-            let defaultStartDate = utcCalendar.date(
-                    from: DateComponents(year: 2000, month: 1, day: 1)
-            ) ?? endDate
-            let startDate = utcCalendar.startOfDay(for: savedStartTimestamp > 0
-                    ? Date(timeIntervalSince1970: savedStartTimestamp)
-                    : defaultStartDate)
-
-            // Load split history before calculating dividend entitlements so
-                // share counts reflect all corporate actions on each ex-date.
-            let splitSummary = try await MarketDataStockSplitCatalogueSyncService()
-                    .synchroniseActiveStocks(
-                        from: startDate,
-                        through: endDate,
-                        using: provider,
-                        in: context
-                    )
-            try await context.perform {
-                    if context.hasChanges { try context.save() }
-                }
-
-            try Task.checkCancellation()
-
-            _ = try await MarketDataDividendCatalogueSyncService().synchroniseActiveStocks(
-                    from: startDate,
-                    through: endDate,
-                    using: provider,
-                    in: context,
-                processPayments: splitSummary.failedCount == 0
-                    && splitSummary.pendingCount == 0
+        // Load split history before calculating dividend entitlements so
+        // share counts reflect all corporate actions on each ex-date.
+        let splitSummary = try await MarketDataStockSplitCatalogueSyncService()
+            .synchroniseActiveStocks(
+                from: startDate,
+                through: endDate,
+                using: provider,
+                in: context
             )
-                try await context.perform {
-                    if context.hasChanges { try context.save() }
-                }
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                backgroundSyncLogger.error("Corporate actions background sync failed: \\(error.localizedDescription, privacy: .public)")
-            if firstError == nil { firstError = error }
+        try await context.perform {
+            if context.hasChanges { try context.save() }
         }
 
-        if let firstError { throw firstError }
+        try Task.checkCancellation()
+
+        _ = try await MarketDataDividendCatalogueSyncService().synchroniseActiveStocks(
+            from: startDate,
+            through: endDate,
+            using: provider,
+            in: context,
+            processPayments: splitSummary.failedCount == 0
+                && splitSummary.pendingCount == 0
+        )
+        try await context.perform {
+            if context.hasChanges { try context.save() }
+        }
     }
 }
