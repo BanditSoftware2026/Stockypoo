@@ -41,7 +41,7 @@ struct CorporateActionsSyncView: View {
             }
 
             Section {
-                Button(action: synchroniseDividends) {
+                Button { synchroniseDividends() } label: {
                     HStack {
                         if isSyncingDividends { ProgressView() }
                         Label(isSyncingDividends ? "Syncing dividends…" : "Sync Dividends", systemImage: "calendar.badge dollar")
