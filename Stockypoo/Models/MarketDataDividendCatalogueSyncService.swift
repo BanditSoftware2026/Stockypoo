@@ -62,6 +62,7 @@ struct MarketDataDividendCatalogueSyncService {
         using provider: MarketDataProvider,
         in context: NSManagedObjectContext,
         fetchedAt: Date = Date(),
+        forceRefresh: Bool = false,
         processPayments: Bool = true,
         progress: ((Int, Int, String) -> Void)? = nil
     ) async throws -> MarketDataDividendCatalogueSyncSummary {
@@ -79,7 +80,8 @@ struct MarketDataDividendCatalogueSyncService {
                 through: endDate,
                 using: provider,
                 in: stockContext,
-                fetchedAt: fetchedAt
+                fetchedAt: fetchedAt,
+                forceRefresh: forceRefresh
             )
         }
 
