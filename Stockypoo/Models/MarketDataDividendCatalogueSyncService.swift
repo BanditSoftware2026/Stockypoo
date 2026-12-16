@@ -121,6 +121,9 @@ struct MarketDataDividendCatalogueSyncService {
                     processedCount: 0,
                     alreadyProcessedCount: 0,
                     noEntitlementCount: 0,
+                    missingPaymentDateCount: 0,
+                    futurePaymentDateCount: 0,
+                    nonCashEventCount: 0,
                     failedCount: 0
                 )
             }
@@ -129,6 +132,9 @@ struct MarketDataDividendCatalogueSyncService {
                 processedCount: 0,
                 alreadyProcessedCount: 0,
                 noEntitlementCount: 0,
+                missingPaymentDateCount: 0,
+                futurePaymentDateCount: 0,
+                nonCashEventCount: 0,
                 failedCount: 0
             )
         }
