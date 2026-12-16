@@ -49,6 +49,13 @@ struct CorporateActionsSyncView: View {
                 }
                 .disabled(isSyncing)
 
+                Button {
+                    synchroniseDividends(forceRefresh: true)
+                } label: {
+                    Label("Force Refresh Dividends", systemImage: "arrow.clockwise")
+                }
+                .disabled(isSyncing)
+
                 if isSyncingDividends {
                     ProgressView(value: dividendProgressValue)
                     Text(currentDividendStock.isEmpty ? dividendProgress : "Dividends: \(currentDividendStock) (\(dividendProgress))")
@@ -185,7 +192,7 @@ struct CorporateActionsSyncView: View {
         return LondonStrategicEdgeProvider(apiKey: key)
     }
 
-    private func synchroniseDividends() {
+    private func synchroniseDividends(forceRefresh: Bool = false) {
         guard !isSyncing else { return }
         isSyncingDividends = true
         dividendResult = nil
@@ -223,6 +230,7 @@ struct CorporateActionsSyncView: View {
                     through: end,
                     using: lseProvider,
                     in: syncContext,
+                    forceRefresh: forceRefresh,
                     processPayments: splitSummary.failedCount == 0
                         && splitSummary.pendingCount == 0
                 ) { completed, total, symbol in
@@ -242,7 +250,8 @@ struct CorporateActionsSyncView: View {
                 let emptyDividendSymbols = summary.symbolsWithNoEvents.isEmpty
                     ? ""
                     : "; no events returned for: \(summary.symbolsWithNoEvents.joined(separator: ", "))"
-                dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.downloadedEventCount) events returned, \(summary.insertedOrUpdatedCount) inserted or refreshed, \(paymentStatus)\(paymentError)\(noEntitlementDetails); \(summary.deletedCount) removed\(emptyDividendSymbols).\(rangeNotice)"
+                let refreshStatus = forceRefresh ? " (forced full-range refresh)" : ""
+                dividendResult = "Completed\(refreshStatus): \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.downloadedEventCount) events returned, \(summary.insertedOrUpdatedCount) inserted or refreshed, \(paymentStatus)\(paymentError)\(noEntitlementDetails); \(summary.deletedCount) removed\(emptyDividendSymbols).\(rangeNotice)"
                 dividendStockDetails = summary.results.map { result in
                     let count = result.syncSummary?.downloadedEventCount ?? 0
                     let imported = (result.syncSummary?.imported.insertedCount ?? 0)
