@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F80000000000000000000003 /* MarketIndexCatalogueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000004 /* MarketIndexCatalogueView.swift */; };
+		F80000000000000000000001 /* MarketIndices.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000002 /* MarketIndices.swift */; };
 		E40000000000000000000001 /* LondonStrategicEdgeProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40000000000000000000002 /* LondonStrategicEdgeProvider.swift */; };
 		E40000000000000000000003 /* LondonStrategicEdgeProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40000000000000000000004 /* LondonStrategicEdgeProviderTests.swift */; };
 		9A0000000000000000000001 /* TaxSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0000000000000000000002 /* TaxSettingsView.swift */; };
@@ -85,6 +87,10 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		F90000000000000000000002 /* StockypooV8.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV8.xcdatamodel; sourceTree = "<group>"; };
+		F91000000000000000000002 /* StockypooV9.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV9.xcdatamodel; sourceTree = "<group>"; };
+		F80000000000000000000004 /* MarketIndexCatalogueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketIndexCatalogueView.swift; sourceTree = "<group>"; };
+		F80000000000000000000002 /* MarketIndices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketIndices.swift; sourceTree = "<group>"; };
 		E40000000000000000000002 /* LondonStrategicEdgeProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeProvider.swift; sourceTree = "<group>"; };
 		E40000000000000000000004 /* LondonStrategicEdgeProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeProviderTests.swift; sourceTree = "<group>"; };
 		9A0000000000000000000002 /* TaxSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaxSettingsView.swift; sourceTree = "<group>"; };
@@ -229,6 +235,7 @@
 		95BD440030CAB86700C6662A /* Models */ = {
 			isa = PBXGroup;
 			children = (
+				F80000000000000000000002 /* MarketIndices.swift */,
 				F30000000000000000000002 /* SimulationRules.swift */,
 				F30000000000000000000004 /* HistoricalTaxYearDefaultsSeeder.swift */,
 				95BD440130CAB86700C6662A /* TradeTransaction.swift */,
@@ -269,6 +276,7 @@
 		95BD441130CAB87100C6662A /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				F80000000000000000000004 /* MarketIndexCatalogueView.swift */,
 				95BD441230CAB87100C6662A /* ContentView.swift */,
 				A10000000000000000000002 /* PortfolioDetailView.swift */,
 				F60000000000000000000002 /* InvestmentDetailView.swift */,
@@ -416,6 +424,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F80000000000000000000003 /* MarketIndexCatalogueView.swift in Sources */,
+				F80000000000000000000001 /* MarketIndices.swift in Sources */,
 				95E0FEE630CAE1D400F7251E /* Stockypoo.xcdatamodeld in Sources */,
 				95BD440C30CAB86700C6662A /* Portfolio.swift in Sources */,
 				95BD43FE30CAB85900C6662A /* StockypooApp.swift in Sources */,
@@ -754,8 +764,10 @@
 				C50000000000000000000002 /* StockypooV5.xcdatamodel */,
 				C60000000000000000000002 /* StockypooV6.xcdatamodel */,
 				C70000000000000000000002 /* StockypooV7.xcdatamodel */,
+				F90000000000000000000002 /* StockypooV8.xcdatamodel */,
+				F91000000000000000000002 /* StockypooV9.xcdatamodel */,
 			);
-			currentVersion = C70000000000000000000002 /* StockypooV7.xcdatamodel */;
+			currentVersion = F91000000000000000000002 /* StockypooV9.xcdatamodel */;
 			path = Stockypoo.xcdatamodeld;
 			sourceTree = "<group>";
 			versionGroupType = wrapper.xcdatamodel;

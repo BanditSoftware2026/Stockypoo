@@ -52,6 +52,66 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
         return calendar.date(from: DateComponents(year: year, month: month, day: day))!
     }
 
+    func testIndexCSVParsesDailyUTCValuesWithoutDateColumn() {
+        let csv = "\"time\",\"open\",\"high\",\"low\",\"close\",\"volume\",\"trades\"\n"
+            + "\"2026-12-15 14:30:00\",7400,7450,7390,7425.5,0,1200\n"
+        let points = LondonStrategicEdgeProvider.parseIndexCSV(csv, currencyCode: "USD")
+
+        XCTAssertEqual(points.count, 1)
+        XCTAssertEqual(points.first?.tradingDate, utcDate(year: 2026, month: 12, day: 15))
+        XCTAssertEqual(points.first?.indexValue, Decimal(string: "7425.5"))
+        XCTAssertEqual(points.first?.currencyCode, "USD")
+    }
+
+    func testIndexCSVUsesExplicitDateColumnAndSkipsInvalidValues() {
+        let csv = "time,open,high,low,close,volume,trades,date\n"
+            + "2026-12-15 14:30:00,7400,7450,7390,7425.5,0,1200,2026-12-16\n"
+            + "2026-12-16 14:30:00,7400,7450,7390,0,0,1200,2026-12-16\n"
+        let points = LondonStrategicEdgeProvider.parseIndexCSV(csv, currencyCode: "GBP")
+
+        XCTAssertEqual(points.count, 1)
+        XCTAssertEqual(points.first?.tradingDate, utcDate(year: 2026, month: 12, day: 16))
+        XCTAssertEqual(points.first?.indexValue, Decimal(string: "7425.5"))
+    }
+
+
+    func testSharePriceCSVParsesDateColumn() throws {
+        let csv = "date,open,high,low,close,volume\n"
+            + "2026-03-27,100,105,99,104,1200\n"
+
+        let points = try LondonStrategicEdgeProvider.parsePriceCSV(csv)
+
+        XCTAssertEqual(points.count, 1)
+        XCTAssertEqual(points.first?.tradingDate, utcDate(year: 2026, month: 3, day: 27))
+        XCTAssertEqual(points.first?.closePrice, Decimal(104))
+    }
+
+    func testSharePriceCSVParsesTimeColumnUsingLondonDateDuringBST() throws {
+        // 23:30 UTC on 29 March is already 00:30 on 30 March in London.
+        let csv = "time,open,high,low,close,volume\n"
+            + "2026-03-29 23:30:00,100,105,99,104,1200\n"
+
+        let points = try LondonStrategicEdgeProvider.parsePriceCSV(csv)
+
+        XCTAssertEqual(points.count, 1)
+        XCTAssertEqual(points.first?.tradingDate, utcDate(year: 2026, month: 3, day: 30))
+    }
+
+    func testSharePriceCSVUsesLondonCalendarAcrossAutumnClockChange() throws {
+        // Both UTC timestamps map to 25 October in London, either side of
+        // the repeated 01:00 local hour when British Summer Time ends.
+        let csv = "time,open,high,low,close,volume\n"
+            + "2026-10-25 00:30:00,100,105,99,104,1200\n"
+            + "2026-10-25 01:30:00,100,105,99,105,1300\n"
+
+        let points = try LondonStrategicEdgeProvider.parsePriceCSV(csv)
+
+        XCTAssertEqual(points.count, 2)
+        XCTAssertTrue(points.allSatisfy {
+            $0.tradingDate == utcDate(year: 2026, month: 10, day: 25)
+        })
+    }
+
     func testLondonInstrumentUsesPenceAndCanonicalExchange() {
         let instrument = LondonStrategicEdgeInstrument(
             symbol: "VOD",

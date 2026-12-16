@@ -23,6 +23,7 @@ struct ContentView: View {
 
     @State private var showingCreatePortfolio = false
     @State private var showingStockCatalogue = false
+    @State private var showingMarketIndexCatalogue = false
     @State private var showingProviderSettings = false
     @State private var showingTaxSummary = false
     @State private var showingTaxSettings = false
@@ -54,6 +55,14 @@ struct ContentView: View {
                     } label: {
                         Label("Stocks", systemImage: "chart.line.uptrend.xyaxis")
                     }
+                }
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button {
+                        showingMarketIndexCatalogue = true
+                    } label: {
+                        Label("Indices", systemImage: "chart.xyaxis.line")
+                    }
+                    .accessibilityHint("Manage portfolio market benchmarks")
                 }
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button {
@@ -97,6 +106,11 @@ struct ContentView: View {
             .sheet(isPresented: $showingStockCatalogue) {
                 NavigationStack {
                     StockCatalogueView()
+                }
+            }
+            .sheet(isPresented: $showingMarketIndexCatalogue) {
+                NavigationStack {
+                    MarketIndexCatalogueView()
                 }
             }
             .sheet(isPresented: $showingCreatePortfolio) {
@@ -750,6 +764,9 @@ private struct PortfolioPerformanceView: View {
     @State private var showingHistoryGenerator = false
     @State private var isBackfillingPerformanceHistory = false
     @State private var aggregatePointsCache: [PortfolioPerformancePoint] = []
+    @State private var benchmarkSeriesCache: [MarketIndexGBPChartSeries] = []
+    @State private var isSyncingBenchmarks = false
+    @State private var benchmarkSyncMessage: String?
 
     init() {
         let request = NSFetchRequest<PortfolioPerformanceSnapshot>(
@@ -775,11 +792,165 @@ private struct PortfolioPerformanceView: View {
         aggregatePointsCache
     }
 
+    private var selectedBenchmarkPortfolio: Portfolio? {
+        guard selectedPortfolioKey != "all", selectedPortfolios.count == 1 else {
+            return nil
+        }
+        return selectedPortfolios.first
+    }
+
+    private var selectedBenchmarkIndices: [MarketIndex] {
+        guard let portfolio = selectedBenchmarkPortfolio else { return [] }
+        let links = portfolio.benchmarks?.allObjects as? [PortfolioBenchmark] ?? []
+        return links.compactMap(\.marketIndex).sorted {
+            ($0.name ?? "") < ($1.name ?? "")
+        }
+    }
+
     private func refreshAggregatePoints() {
         aggregatePointsCache = PortfolioPerformanceAggregation().points(
             for: selectedPortfolios,
             snapshots: Array(snapshots)
         )
+        refreshBenchmarkSeries()
+    }
+
+    private func refreshBenchmarkSeries() {
+        guard let firstDate = baselinePoint?.date,
+              let lastDate = currentPoint?.date else {
+            benchmarkSeriesCache = []
+            return
+        }
+
+        benchmarkSeriesCache = selectedBenchmarkIndices.compactMap { index in
+            let bars = index.priceBars?.allObjects as? [IndexPriceBar] ?? []
+            return MarketIndexGBPChartSeries.build(
+                name: index.name ?? index.symbol ?? "Market Index",
+                currencyCode: index.currencyCode ?? "GBP",
+                bars: bars,
+                returnType: index.providerReturnType,
+                from: firstDate,
+                through: lastDate,
+                in: context
+            )
+        }
+    }
+
+    private func synchroniseBenchmarks() {
+        guard let portfolio = selectedBenchmarkPortfolio else {
+            benchmarkSyncMessage = "Choose one portfolio to synchronise its benchmarks."
+            return
+        }
+
+        let indices = selectedBenchmarkIndices
+        guard !indices.isEmpty else {
+            benchmarkSyncMessage = "Add at least one benchmark index to this portfolio first."
+            return
+        }
+
+        isSyncingBenchmarks = true
+        benchmarkSyncMessage = nil
+
+        Task {
+            await performBenchmarkSynchronisation(
+                portfolio: portfolio,
+                indices: indices
+            )
+        }
+    }
+
+    @MainActor
+    private func performBenchmarkSynchronisation(
+        portfolio: Portfolio,
+        indices: [MarketIndex]
+    ) async {
+        defer { isSyncingBenchmarks = false }
+
+        do {
+            guard let key = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
+                  !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                benchmarkSyncMessage = "Save a London Strategic Edge API key in Data settings before refreshing market indices."
+                return
+            }
+
+            let startDate = benchmarkStartDate(for: portfolio)
+            let endDate = Date()
+            let provider = LondonStrategicEdgeProvider(apiKey: key)
+            let imported = try await MarketIndexSyncService().synchronise(
+                indices: indices,
+                from: startDate,
+                through: endDate,
+                using: provider,
+                in: context
+            )
+
+            let fxRequests = benchmarkFXRequests(
+                for: indices,
+                from: startDate,
+                through: endDate
+            )
+            try await ExchangeRatePreparationService().prepareRates(
+                for: fxRequests,
+                in: context
+            )
+
+            if context.hasChanges {
+                try context.save()
+            }
+
+            refreshBenchmarkSeries()
+            benchmarkSyncMessage = "Updated \(imported) daily index observations from London Strategic Edge. Each benchmark is labelled as price return or total return."
+        } catch {
+            benchmarkSyncMessage = error.localizedDescription
+        }
+    }
+
+    private func benchmarkStartDate(for portfolio: Portfolio) -> Date {
+        if let baselineDate = baselinePoint?.date {
+            return baselineDate
+        }
+
+        if let portfolioStartDate = portfolio.startDate {
+            return portfolioStartDate
+        }
+
+        if let createdAt = portfolio.createdAt {
+            return createdAt
+        }
+
+        return selectedPeriod.startDate(relativeTo: Date())
+    }
+
+    private func benchmarkFXRequests(
+        for indices: [MarketIndex],
+        from startDate: Date,
+        through endDate: Date
+    ) -> Set<HistoricalExchangeRateRequest> {
+        var requests = Set<HistoricalExchangeRateRequest>()
+
+        for index in indices {
+            let currency = MarketDataCurrencyCode.normalized(index.currencyCode ?? "GBP")
+            guard currency != "GBP" else { continue }
+
+            let bars = index.priceBars?.allObjects as? [IndexPriceBar] ?? []
+            for bar in bars {
+                guard bar.returnType == index.providerReturnType,
+                      let date = bar.tradingDate,
+                      date >= startDate,
+                      date <= endDate else {
+                    continue
+                }
+
+                requests.insert(
+                    HistoricalExchangeRateRequest(
+                        currencyCode: currency,
+                        date: date
+                    )
+                )
+            }
+        }
+
+        return requests
     }
 
     private var periodStartDate: Date {
@@ -870,6 +1041,7 @@ private struct PortfolioPerformanceView: View {
                 selectionSection
                 summarySection
                 chartSection
+                benchmarkReportingSection
                 explanationSection
             }
             .padding()
@@ -882,6 +1054,10 @@ private struct PortfolioPerformanceView: View {
         }
         .onChange(of: selectedPortfolioKey) { _ in
             refreshAggregatePoints()
+            benchmarkSyncMessage = nil
+        }
+        .onChange(of: selectedPeriod) { _ in
+            refreshBenchmarkSeries()
         }
         .onReceive(
             NotificationCenter.default.publisher(
@@ -895,7 +1071,11 @@ private struct PortfolioPerformanceView: View {
                 .union(notification.userInfo?[NSUpdatedObjectsKey] as? Set<NSManagedObject> ?? [])
                 .union(notification.userInfo?[NSDeletedObjectsKey] as? Set<NSManagedObject> ?? [])
                 return changedObjects.contains {
-                    $0 is PortfolioPerformanceSnapshot || $0 is Portfolio
+                    $0 is PortfolioPerformanceSnapshot
+                        || $0 is Portfolio
+                        || $0 is PortfolioBenchmark
+                        || $0 is MarketIndex
+                        || $0 is IndexPriceBar
                 }
             }
             .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
@@ -1054,6 +1234,39 @@ private struct PortfolioPerformanceView: View {
                 }
             }
             .pickerStyle(.segmented)
+
+            if let portfolio = selectedBenchmarkPortfolio {
+                if selectedBenchmarkIndices.isEmpty {
+                    NavigationLink {
+                        MarketIndexCatalogueView(portfolio: portfolio)
+                    } label: {
+                        Label("Add benchmark indices", systemImage: "plus.circle")
+                    }
+                } else {
+                    Button(action: synchroniseBenchmarks) {
+                        HStack {
+                            if isSyncingBenchmarks {
+                                ProgressView()
+                            } else {
+                                Image(systemName: "arrow.clockwise")
+                            }
+                            Text(isSyncingBenchmarks ? "Updating benchmarks…" : "Refresh benchmark data")
+                        }
+                    }
+                    .disabled(isSyncingBenchmarks)
+                }
+            } else if selectedPortfolioKey == "all" {
+                Text("Select an individual portfolio to include its benchmark indices.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+
+            if let benchmarkSyncMessage {
+                Text(benchmarkSyncMessage)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(16)
         .background(Color(.secondarySystemGroupedBackground))
@@ -1141,11 +1354,20 @@ private struct PortfolioPerformanceView: View {
             if let baselinePoint, baselinePoint.valueGBP > .zero, !plottedPoints.isEmpty {
                 Chart {
                     ForEach(plottedPoints) { point in
-                        LineMark(
-                            x: .value("Date", point.date),
-                            y: .value(selectedMetric.title, point.value)
-                        )
-                        .interpolationMethod(.monotone)
+                        if selectedMetric == .returns {
+                            LineMark(
+                                x: .value("Date", point.date),
+                                y: .value(selectedMetric.title, point.value)
+                            )
+                            .foregroundStyle(by: .value("Series", "Portfolio"))
+                            .interpolationMethod(.monotone)
+                        } else {
+                            LineMark(
+                                x: .value("Date", point.date),
+                                y: .value(selectedMetric.title, point.value)
+                            )
+                            .interpolationMethod(.monotone)
+                        }
 
                         AreaMark(
                             x: .value("Date", point.date),
@@ -1165,6 +1387,18 @@ private struct PortfolioPerformanceView: View {
                     }
 
                     if selectedMetric == .returns {
+                        ForEach(benchmarkSeriesCache) { series in
+                            ForEach(series.points) { point in
+                                LineMark(
+                                    x: .value("Date", point.date),
+                                    y: .value("Period return", point.value)
+                                )
+                                .foregroundStyle(by: .value("Series", series.name))
+                                .lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 3]))
+                                .interpolationMethod(.monotone)
+                            }
+                        }
+
                         RuleMark(y: .value("Break even", 0))
                             .foregroundStyle(.secondary)
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
@@ -1182,6 +1416,7 @@ private struct PortfolioPerformanceView: View {
                     }
                 }
                 .chartYScale(domain: .automatic(includesZero: selectedMetric == .returns))
+                .chartLegend(position: .bottom, alignment: .leading)
                 .chartYAxis {
                     AxisMarks(position: .leading) { _ in
                         AxisGridLine()
@@ -1203,6 +1438,60 @@ private struct PortfolioPerformanceView: View {
         .padding(16)
         .background(Color(.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+
+    @ViewBuilder
+    private var benchmarkReportingSection: some View {
+        if selectedPortfolioKey == "all" {
+            EmptyView()
+        } else if selectedBenchmarkIndices.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Portfolio benchmarks", systemImage: "chart.xyaxis.line")
+                    .font(.subheadline.weight(.semibold))
+                Text("Add the FTSE 100, S&P 500 or NASDAQ Composite to this portfolio to compare its performance.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Benchmark returns")
+                    .font(.headline)
+
+                if benchmarkSeriesCache.isEmpty {
+                    Text("No comparable benchmark history is available yet. Refresh benchmark data above. USD indices also need historical USD/GBP rates.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                } else {
+                    ForEach(benchmarkSeriesCache) { series in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(series.name)
+                                    .font(.subheadline.weight(.semibold))
+                                Text("\(series.returnType.title) · GBP")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Text("\(series.percentageReturn.formatted(.number.precision(.fractionLength(2))))%")
+                                .font(.subheadline.weight(.semibold).monospacedDigit())
+                                .foregroundColor(series.percentageReturn >= .zero ? .green : .red)
+                        }
+                    }
+                }
+
+                Text("Benchmarks are rebased to the first available index session within the selected portfolio period. Total-return indices include reinvested dividends; where no total-return series is listed, the available price-return series is labelled accordingly. USD index values are converted using historical USD/GBP rates.")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
+            .padding(16)
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+        }
     }
 
     private var explanationSection: some View {

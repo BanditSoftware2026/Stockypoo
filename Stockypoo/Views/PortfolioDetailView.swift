@@ -16,6 +16,7 @@ struct PortfolioDetailView: View {
     @State private var showingError = false
     @State private var errorMessage = ""
     @State private var showingEditPortfolio = false
+    @State private var showingBenchmarkCatalogue = false
     @State private var showingBuyInvestment = false
     @State private var showingSellInvestment = false
     @State private var showingArchiveConfirmation = false
@@ -281,16 +282,22 @@ struct PortfolioDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                portfolioHeader
-                portfolioValueSection
-                summarySection
-                performanceSection
-                performanceHistorySection
-                holdingsSection
-                activitySection
-                dividendHistorySection
-                taxHistorySection
-                portfolioInformation
+                Group {
+                    portfolioHeader
+                    portfolioValueSection
+                    summarySection
+                    performanceSection
+                    performanceHistorySection
+                }
+
+                Group {
+                    benchmarksSection
+                    holdingsSection
+                    activitySection
+                    dividendHistorySection
+                    taxHistorySection
+                    portfolioInformation
+                }
             }
             .padding()
         }
@@ -375,6 +382,12 @@ struct PortfolioDetailView: View {
                     .environment(\.managedObjectContext, context)
             }
         }
+        .sheet(isPresented: $showingBenchmarkCatalogue) {
+            NavigationStack {
+                MarketIndexCatalogueView(portfolio: portfolio)
+                    .environment(\.managedObjectContext, context)
+            }
+        }
         .sheet(isPresented: $showingEditPortfolio) {
             NavigationStack {
                 PortfolioEditView(portfolio: portfolio, canEditStartDate: transactions.isEmpty)
@@ -398,6 +411,59 @@ struct PortfolioDetailView: View {
         } message: {
             Text(errorMessage)
         }
+    }
+
+    private var benchmarksSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Market Benchmarks")
+                    .font(.headline)
+                Spacer()
+                Button {
+                    showingBenchmarkCatalogue = true
+                } label: {
+                    Label("Manage", systemImage: "slider.horizontal.3")
+                        .font(.subheadline)
+                }
+                .disabled(portfolio.isArchived)
+            }
+
+            let benchmarks = (portfolio.benchmarks as? Set<PortfolioBenchmark> ?? [])
+                .sorted { ($0.marketIndex?.name ?? "") < ($1.marketIndex?.name ?? "") }
+
+            if benchmarks.isEmpty {
+                Text("Add an index such as the FTSE 100 or S&P 500 to compare its performance with this portfolio.")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+            } else {
+                ForEach(benchmarks, id: \.objectID) { benchmark in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(benchmark.marketIndex?.name ?? "Market Index")
+                                .font(.subheadline.weight(.semibold))
+                            Text("\(benchmark.marketIndex?.symbol ?? "") · \(benchmark.marketIndex?.currencyCode ?? "")")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        Text("Awaiting price history")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    if benchmark.objectID != benchmarks.last?.objectID {
+                        Divider()
+                    }
+                }
+            }
+
+            Text("Index returns will be shown separately from portfolio returns. Total return will only be used when the provider supplies a genuine reinvested-dividend series.")
+                .font(.caption2)
+                .foregroundColor(.secondary)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
     private var portfolioHeader: some View {

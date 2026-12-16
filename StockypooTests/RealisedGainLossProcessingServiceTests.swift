@@ -223,25 +223,25 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
 
         XCTAssertEqual(result.processedSaleCount, 2)
         XCTAssertEqual(result.totalRealisedGainLossGBP, 7_000)
-        XCTAssertEqual(result.totalEstimatedTaxGBP, 800)
+        XCTAssertEqual(result.totalEstimatedTaxGBP, 960)
 
         let taxRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
         let records = try context.fetch(taxRequest)
         XCTAssertEqual(records.count, 2)
         XCTAssertEqual(
             (records.first(where: { $0.portfolio == portfolioA })?.estimatedTaxGBP ?? .zero).decimalValue,
-            .zero
+            240
         )
         XCTAssertEqual(
             (records.first(where: { $0.portfolio == portfolioB })?.estimatedTaxGBP ?? .zero).decimalValue,
-            800
+            720
         )
-        XCTAssertEqual((portfolioA.taxReserveGBP ?? .zero).decimalValue, .zero)
-        XCTAssertEqual((portfolioB.taxReserveGBP ?? .zero).decimalValue, 800)
+        XCTAssertEqual((portfolioA.taxReserveGBP ?? .zero).decimalValue, 240)
+        XCTAssertEqual((portfolioB.taxReserveGBP ?? .zero).decimalValue, 720)
         XCTAssertEqual(
             (portfolioA.taxReserveGBP ?? .zero).decimalValue
                 + (portfolioB.taxReserveGBP ?? .zero).decimalValue,
-            800
+            960
         )
     }
 
@@ -272,19 +272,27 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
         )
 
         XCTAssertEqual(result.totalRealisedGainLossGBP, 5_000)
-        XCTAssertEqual(result.totalEstimatedTaxGBP, .zero)
+        XCTAssertEqual(result.totalEstimatedTaxGBP, 480)
 
         let taxRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
         let records = try context.fetch(taxRequest)
         XCTAssertEqual(records.count, 2)
         XCTAssertEqual(
             records.reduce(Decimal.zero) { $0 + ($1.estimatedTaxGBP ?? .zero).decimalValue },
-            .zero
+            480
+        )
+        XCTAssertEqual(
+            (records.first(where: { $0.portfolio == portfolioA })?.estimatedTaxGBP ?? .zero).decimalValue,
+            960
+        )
+        XCTAssertEqual(
+            (records.first(where: { $0.portfolio == portfolioB })?.estimatedTaxGBP ?? .zero).decimalValue,
+            -480
         )
         XCTAssertEqual(
             (portfolioA.taxReserveGBP ?? .zero).decimalValue
                 + (portfolioB.taxReserveGBP ?? .zero).decimalValue,
-            .zero
+            480
         )
     }
 
