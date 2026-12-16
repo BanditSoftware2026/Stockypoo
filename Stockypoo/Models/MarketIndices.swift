@@ -224,13 +224,15 @@ private struct IndexObservation {
         from bars: [IndexPriceBar],
         startDate: Date,
         endDate: Date,
-        returnType: IndexReturnType
+        returnType: IndexReturnType,
+        sourceIdentifier: String? = nil
     ) -> [IndexObservation] {
         let start = UTCDateBoundary.startOfDay(for: startDate)
         let end = UTCDateBoundary.endExclusive(for: endDate)
 
         let matching: [IndexObservation] = bars.compactMap { bar in
             guard bar.returnType == returnType,
+                  sourceIdentifier == nil || bar.sourceIdentifier == sourceIdentifier,
                   let date = bar.tradingDate,
                   date >= start,
                   date < end,
@@ -545,7 +547,8 @@ struct MarketIndexGBPChartSeries: Identifiable {
             from: bars,
             startDate: startDate,
             endDate: endDate,
-            returnType: returnType
+            returnType: returnType,
+            sourceIdentifier: "london-strategic-edge"
         )
 
         let converted = convertToGBP(selected, currencyCode: currencyCode, in: context)
