@@ -252,36 +252,39 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRatePr
         let timeIndex = columns["time"]
         guard dateIndex != nil || timeIndex != nil else { return [] }
 
-        return rows.dropFirst().compactMap { row in
+        var points: [MarketIndexPricePoint] = []
+
+        for row in rows.dropFirst() {
             guard row.indices.contains(closeIndex),
                   let close = Decimal(
                     string: row[closeIndex],
                     locale: Locale(identifier: "en_US_POSIX")
                   ),
                   close > .zero else {
-                return nil
+                continue
             }
 
-            let explicitDate = dateIndex.flatMap { index in
-                row.indices.contains(index)
-                    ? Self.utcDateFormatter.date(from: row[index])
-                    : nil
+            let explicitDate = dateIndex.flatMap { index -> Date? in
+                guard row.indices.contains(index) else { return nil }
+                return Self.utcDateFormatter.date(from: row[index])
             }
-            let timestampDate = timeIndex.flatMap { index in
-                guard row.indices.contains(index),
-                      let timestamp = Self.indexTimestampFormatter.date(from: row[index]) else {
-                    return nil
-                }
-                return timestamp
+            let timestampDate = timeIndex.flatMap { index -> Date? in
+                guard row.indices.contains(index) else { return nil }
+                return Self.indexTimestampFormatter.date(from: row[index])
             }
 
-            guard let date = explicitDate ?? timestampDate else { return nil }
-            return MarketIndexPricePoint(
-                tradingDate: Self.utcStartOfDay(for: date),
-                indexValue: close,
-                currencyCode: MarketDataCurrencyCode.normalized(currencyCode)
+            guard let date = explicitDate ?? timestampDate else { continue }
+
+            points.append(
+                MarketIndexPricePoint(
+                    tradingDate: Self.utcStartOfDay(for: date),
+                    indexValue: close,
+                    currencyCode: MarketDataCurrencyCode.normalized(currencyCode)
+                )
             )
-        }.sorted { $0.tradingDate < $1.tradingDate }
+        }
+
+        return points.sorted { $0.tradingDate < $1.tradingDate }
     }
 
     /// LSE's daily Forex export timestamps each candle at the start of its
