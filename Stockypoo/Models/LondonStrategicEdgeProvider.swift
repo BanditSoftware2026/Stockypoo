@@ -1,5 +1,7 @@
 import Foundation
 
+// MARK: - Errors
+
 enum LondonStrategicEdgeError: LocalizedError {
     case invalidAPIKey
     case invalidURL
@@ -13,18 +15,29 @@ enum LondonStrategicEdgeError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidAPIKey: return "Enter your London Strategic Edge API key in Provider Settings."
-        case .invalidURL: return "Stockypoo could not create the London Strategic Edge request."
-        case .invalidResponse: return "London Strategic Edge returned data Stockypoo could not understand."
-        case .accessDenied(let message): return message
-        case .rateLimitExceeded: return "The London Strategic Edge API limit has been reached. Please try again later."
-        case .noPriceData: return "London Strategic Edge returned no daily prices for this instrument and date range."
-        case .noExchangeRateData: return "London Strategic Edge returned no daily FX rates for this date range."
-        case .unsupportedEndpoint(let endpoint): return "London Strategic Edge \(endpoint) data has not yet been integrated."
-        case .httpStatus(let status, let message): return "London Strategic Edge returned HTTP \(status): \(message)"
+        case .invalidAPIKey:
+            return "Enter your London Strategic Edge API key in Provider Settings."
+        case .invalidURL:
+            return "Stockypoo could not create the London Strategic Edge request."
+        case .invalidResponse:
+            return "London Strategic Edge returned data Stockypoo could not understand."
+        case .accessDenied(let message):
+            return message
+        case .rateLimitExceeded:
+            return "The London Strategic Edge API limit has been reached. Please try again later."
+        case .noPriceData:
+            return "London Strategic Edge returned no daily prices for this instrument and date range."
+        case .noExchangeRateData:
+            return "London Strategic Edge returned no daily FX rates for this date range."
+        case .unsupportedEndpoint(let endpoint):
+            return "London Strategic Edge \(endpoint) data has not yet been integrated."
+        case .httpStatus(let status, let message):
+            return "London Strategic Edge returned HTTP \(status): \(message)"
         }
     }
 }
+
+// MARK: - Instrument
 
 struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
     let symbol: String
@@ -40,6 +53,8 @@ struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
     var providerInstrumentID: String { String(pairID) }
 }
 
+// MARK: - Provider
+
 /// London Strategic Edge adapter for UK shares and daily candles.
 /// London prices are quoted in pence and are represented internally as GBX.
 struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRateProvider, MarketIndexDataProvider {
@@ -54,21 +69,26 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRatePr
         self.session = session
     }
 
+    // MARK: Connection and search
+
     func testConnection() async throws -> String {
-        let usage: UsageResponse = try await request(path: "/v3/usage", queryItems: [])
+        let usage: UsageResponse = try await requestJSON(path: "/v3/usage", queryItems: [])
+
         guard usage.markets?.contains("uk_stocks") == true else {
             throw LondonStrategicEdgeError.accessDenied(
                 "The connected London Strategic Edge key does not currently include UK shares."
             )
         }
-        return "Connected to London Strategic Edge. UK shares are available on the \(usage.plan ?? "current") plan."
+
+        let plan = usage.plan ?? "current"
+        return "Connected to London Strategic Edge. UK shares are available on the \(plan) plan."
     }
 
     func searchInstruments(matching query: String) async throws -> [LondonStrategicEdgeInstrument] {
         let cleanedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanedQuery.isEmpty else { return [] }
 
-        let response: PairSearchResponse = try await request(
+        let response: PairSearchResponse = try await requestJSON(
             path: "/v3/pairs",
             queryItems: [
                 URLQueryItem(name: "market", value: "uk_stocks"),
@@ -77,23 +97,11 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRatePr
             ]
         )
 
-        return (response.pairs ?? []).compactMap { pair in
-            guard
-                let symbol = pair.symbol?.trimmingCharacters(in: .whitespacesAndNewlines),
-                !symbol.isEmpty,
-                let name = pair.name?.trimmingCharacters(in: .whitespacesAndNewlines),
-                !name.isEmpty,
-                let pairID = pair.pairID
-            else { return nil }
-
-            return LondonStrategicEdgeInstrument(
-                symbol: symbol,
-                name: name,
-                pairID: pairID,
-                isActive: pair.active ?? true
-            )
-        }
+        let pairs = response.pairs ?? []
+        return pairs.compactMap(Self.instrument(from:))
     }
+
+    // MARK: Market data
 
     func fetchDailyPrices(
         for instrument: MarketDataInstrument,
@@ -102,68 +110,17 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRatePr
     ) async throws -> [MarketDataPricePoint] {
         guard startDate <= endDate else { return [] }
 
-        let requestDateFormatter = Self.londonDateFormatter
-        let data = try await requestData(
-            path: "/v3/export",
-            queryItems: [
-                URLQueryItem(name: "market", value: "uk_stocks"),
-                URLQueryItem(name: "pair_id", value: instrument.providerInstrumentID),
-                URLQueryItem(name: "timeframe", value: "1d"),
-                URLQueryItem(name: "from", value: requestDateFormatter.string(from: startDate)),
-                URLQueryItem(name: "to", value: requestDateFormatter.string(from: endDate)),
-                URLQueryItem(name: "format", value: "csv"),
-                URLQueryItem(name: "adjusted", value: "1")
-            ]
+        let csv = try await requestDailyCSV(
+            market: "uk_stocks",
+            selector: URLQueryItem(name: "pair_id", value: instrument.providerInstrumentID),
+            from: Self.londonDateFormatter.string(from: startDate),
+            to: Self.londonDateFormatter.string(from: endDate),
+            additionalQueryItems: [URLQueryItem(name: "adjusted", value: "1")]
         )
 
-        guard let csv = String(data: data, encoding: .utf8) else {
-            throw LondonStrategicEdgeError.invalidResponse
-        }
-
-        let rows = Self.parseCSV(csv)
-        guard let header = rows.first else { throw LondonStrategicEdgeError.noPriceData }
-        let columns = Dictionary(uniqueKeysWithValues: header.enumerated().map {
-            ($0.element.lowercased(), $0.offset)
-        })
-
-        guard
-            let dateIndex = columns["date"],
-            let openIndex = columns["open"],
-            let highIndex = columns["high"],
-            let lowIndex = columns["low"],
-            let closeIndex = columns["close"]
-        else { throw LondonStrategicEdgeError.invalidResponse }
-
-        var points: [MarketDataPricePoint] = []
-        for row in rows.dropFirst() {
-            guard
-                row.indices.contains(dateIndex),
-                row.indices.contains(openIndex),
-                row.indices.contains(highIndex),
-                row.indices.contains(lowIndex),
-                row.indices.contains(closeIndex),
-                let date = Self.utcDateFormatter.date(from: row[dateIndex]),
-                let open = Decimal(string: row[openIndex], locale: Locale(identifier: "en_US_POSIX")),
-                let high = Decimal(string: row[highIndex], locale: Locale(identifier: "en_US_POSIX")),
-                let low = Decimal(string: row[lowIndex], locale: Locale(identifier: "en_US_POSIX")),
-                let close = Decimal(string: row[closeIndex], locale: Locale(identifier: "en_US_POSIX"))
-            else { continue }
-
-            let volume = columns["volume"].flatMap { row.indices.contains($0) ? Int64(row[$0]) : nil } ?? 0
-            points.append(MarketDataPricePoint(
-                tradingDate: date,
-                openPrice: open,
-                highPrice: high,
-                lowPrice: low,
-                closePrice: close,
-                adjustedClosePrice: nil,
-                volume: volume,
-                currencyCode: "GBX"
-            ))
-        }
-
+        let points = try Self.parsePriceCSV(csv)
         guard !points.isEmpty else { throw LondonStrategicEdgeError.noPriceData }
-        return points.sorted { $0.tradingDate < $1.tradingDate }
+        return points
     }
 
     /// Downloads daily index candles from LSE's dedicated indices market.
@@ -176,26 +133,15 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRatePr
     ) async throws -> [MarketIndexPricePoint] {
         guard startDate <= endDate else { return [] }
 
-        let data = try await requestData(
-            path: "/v3/export",
-            queryItems: [
-                URLQueryItem(name: "market", value: "indices"),
-                URLQueryItem(name: "symbol", value: symbol),
-                URLQueryItem(name: "timeframe", value: "1d"),
-                URLQueryItem(name: "from", value: Self.utcDateFormatter.string(from: startDate)),
-                URLQueryItem(name: "to", value: Self.utcDateFormatter.string(from: endDate)),
-                URLQueryItem(name: "format", value: "csv")
-            ]
+        let csv = try await requestDailyCSV(
+            market: "indices",
+            selector: URLQueryItem(name: "symbol", value: symbol),
+            from: Self.utcDateFormatter.string(from: startDate),
+            to: Self.utcDateFormatter.string(from: endDate)
         )
 
-        guard let csv = String(data: data, encoding: .utf8) else {
-            throw LondonStrategicEdgeError.invalidResponse
-        }
-
         let points = Self.parseIndexCSV(csv, currencyCode: currencyCode)
-        guard !points.isEmpty else {
-            throw LondonStrategicEdgeError.noPriceData
-        }
+        guard !points.isEmpty else { throw LondonStrategicEdgeError.noPriceData }
         return points
     }
 
@@ -207,80 +153,149 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRatePr
     ) async throws -> [MarketDataExchangeRatePoint] {
         guard startDate <= endDate else { return [] }
 
-        let data = try await requestData(
-            path: "/v3/export",
-            queryItems: [
-                URLQueryItem(name: "market", value: "forex"),
-                URLQueryItem(name: "symbol", value: "GBP_USD"),
-                URLQueryItem(name: "timeframe", value: "1d"),
-                URLQueryItem(name: "from", value: Self.utcDateFormatter.string(from: startDate)),
-                URLQueryItem(name: "to", value: Self.utcDateFormatter.string(from: endDate)),
-                URLQueryItem(name: "format", value: "csv")
-            ]
+        let csv = try await requestDailyCSV(
+            market: "forex",
+            selector: URLQueryItem(name: "symbol", value: "GBP_USD"),
+            from: Self.utcDateFormatter.string(from: startDate),
+            to: Self.utcDateFormatter.string(from: endDate)
         )
+
+        let firstDay = Self.utcStartOfDay(for: startDate)
+        let lastDay = Self.utcStartOfDay(for: endDate)
+        let points = Self.parseForexCSV(csv).filter { point in
+            point.rateDate >= firstDay && point.rateDate <= lastDay
+        }
+
+        guard !points.isEmpty else { throw LondonStrategicEdgeError.noExchangeRateData }
+        return points
+    }
+
+    func fetchDividendEvents(
+        for instrument: MarketDataInstrument,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataDividendEvent] {
+        throw LondonStrategicEdgeError.unsupportedEndpoint("dividend reference")
+    }
+}
+
+// MARK: - Networking
+
+private extension LondonStrategicEdgeProvider {
+    func requestJSON<Response: Decodable>(
+        path: String,
+        queryItems: [URLQueryItem]
+    ) async throws -> Response {
+        let data = try await requestData(path: path, queryItems: queryItems)
+
+        do {
+            return try JSONDecoder().decode(Response.self, from: data)
+        } catch {
+            throw LondonStrategicEdgeError.invalidResponse
+        }
+    }
+
+    /// Requests a daily-candle CSV export.
+    /// `selector` picks the instrument, by either `pair_id` or `symbol`.
+    func requestDailyCSV(
+        market: String,
+        selector: URLQueryItem,
+        from startDay: String,
+        to endDay: String,
+        additionalQueryItems: [URLQueryItem] = []
+    ) async throws -> String {
+        let queryItems = [
+            URLQueryItem(name: "market", value: market),
+            selector,
+            URLQueryItem(name: "timeframe", value: "1d"),
+            URLQueryItem(name: "from", value: startDay),
+            URLQueryItem(name: "to", value: endDay),
+            URLQueryItem(name: "format", value: "csv")
+        ] + additionalQueryItems
+
+        let data = try await requestData(path: "/v3/export", queryItems: queryItems)
 
         guard let csv = String(data: data, encoding: .utf8) else {
             throw LondonStrategicEdgeError.invalidResponse
         }
-
-        let points = Self.parseForexCSV(csv).filter { point in
-            point.rateDate >= Self.utcStartOfDay(for: startDate)
-                && point.rateDate <= Self.utcStartOfDay(for: endDate)
-        }
-        guard !points.isEmpty else {
-            throw LondonStrategicEdgeError.noExchangeRateData
-        }
-        return points
+        return csv
     }
 
+    func requestData(path: String, queryItems: [URLQueryItem]) async throws -> Data {
+        let request = try makeRequest(path: path, queryItems: queryItems)
+
+        try await ProviderRequestGate.shared.waitTurn(for: requestQuotaIdentifier)
+        let (data, response) = try await session.data(for: request)
+
+        try await validate(response, data: data)
+        return data
+    }
+
+    func makeRequest(path: String, queryItems: [URLQueryItem]) throws -> URLRequest {
+        guard !apiKey.isEmpty else { throw LondonStrategicEdgeError.invalidAPIKey }
+
+        var components = URLComponents(string: baseURL + path)
+        components?.queryItems = queryItems.isEmpty ? nil : queryItems
+        guard let url = components?.url else { throw LondonStrategicEdgeError.invalidURL }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue(apiKey, forHTTPHeaderField: "X-API-Key")
+        request.setValue("application/json, text/csv", forHTTPHeaderField: "Accept")
+        return request
+    }
+
+    func validate(_ response: URLResponse, data: Data) async throws {
+        guard let http = response as? HTTPURLResponse else {
+            throw LondonStrategicEdgeError.invalidResponse
+        }
+
+        switch http.statusCode {
+        case 200..<300:
+            return
+
+        case 401:
+            throw LondonStrategicEdgeError.invalidAPIKey
+
+        case 429:
+            let error = MarketDataProviderError.rateLimited(
+                message: LondonStrategicEdgeError.rateLimitExceeded.localizedDescription,
+                retryAfter: MarketDataProviderError.retryDate(from: http)
+            )
+            await ProviderRequestGate.shared.record(error, for: requestQuotaIdentifier)
+            throw error
+
+        default:
+            let message = String(data: data, encoding: .utf8) ?? "Request failed."
+            throw LondonStrategicEdgeError.httpStatus(http.statusCode, message)
+        }
+    }
+}
+
+// MARK: - Parsing
+
+extension LondonStrategicEdgeProvider {
     /// Parses daily index exports. LSE's index export uses UTC candle
     /// timestamps and may omit the separate date column.
     static func parseIndexCSV(
         _ text: String,
         currencyCode: String
     ) -> [MarketIndexPricePoint] {
-        let rows = Self.parseCSV(text)
-        guard let header = rows.first else { return [] }
-        let columns = Dictionary(uniqueKeysWithValues: header.enumerated().map {
-            ($0.element.trimmingCharacters(in: .whitespacesAndNewlines)
-                .replacingOccurrences(of: "\"", with: "")
-                .lowercased(), $0.offset)
-        })
+        guard let table = CSVTable(text) else { return [] }
 
-        guard let closeIndex = columns["close"] else { return [] }
-        let dateIndex = columns["date"]
-        let timeIndex = columns["time"]
-        guard dateIndex != nil || timeIndex != nil else { return [] }
-
-        var points: [MarketIndexPricePoint] = []
-
-        for row in rows.dropFirst() {
-            guard row.indices.contains(closeIndex),
-                  let close = Decimal(
-                    string: row[closeIndex],
-                    locale: Locale(identifier: "en_US_POSIX")
-                  ),
-                  close > .zero else {
-                continue
+        let points = table.rows.compactMap { row -> MarketIndexPricePoint? in
+            guard let close = table.decimal("close", in: row), close > .zero else {
+                return nil
             }
 
-            let explicitDate = dateIndex.flatMap { index -> Date? in
-                guard row.indices.contains(index) else { return nil }
-                return Self.utcDateFormatter.date(from: row[index])
-            }
-            let timestampDate = timeIndex.flatMap { index -> Date? in
-                guard row.indices.contains(index) else { return nil }
-                return Self.indexTimestampFormatter.date(from: row[index])
-            }
+            let explicitDate = table.date("date", in: row, using: utcDateFormatter)
+            let timestampDate = table.date("time", in: row, using: utcTimestampFormatter)
+            guard let date = explicitDate ?? timestampDate else { return nil }
 
-            guard let date = explicitDate ?? timestampDate else { continue }
-
-            points.append(
-                MarketIndexPricePoint(
-                    tradingDate: Self.utcStartOfDay(for: date),
-                    indexValue: close,
-                    currencyCode: MarketDataCurrencyCode.normalized(currencyCode)
-                )
+            return MarketIndexPricePoint(
+                tradingDate: utcStartOfDay(for: date),
+                indexValue: close,
+                currencyCode: MarketDataCurrencyCode.normalized(currencyCode)
             )
         }
 
@@ -291,140 +306,69 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRatePr
     /// New York trading day (the UTC evening before the session date). When
     /// the CSV has no explicit date column, the session date is the next UTC day.
     static func parseForexCSV(_ text: String) -> [MarketDataExchangeRatePoint] {
-        let rows = Self.parseCSV(text)
-        guard let header = rows.first else { return [] }
-        let columns = Dictionary(uniqueKeysWithValues: header.enumerated().map {
-            ($0.element.trimmingCharacters(in: .whitespacesAndNewlines)
-                .replacingOccurrences(of: "\"", with: "")
-                .lowercased(), $0.offset)
-        })
+        guard let table = CSVTable(text) else { return [] }
 
-        guard let closeIndex = columns["close"] else { return [] }
-        let dateIndex = columns["date"]
-        let timeIndex = columns["time"]
-        var points: [MarketDataExchangeRatePoint] = []
-
-        for row in rows.dropFirst() {
-            guard row.indices.contains(closeIndex),
-                  let gbpUSD = Decimal(
-                    string: row[closeIndex],
-                    locale: Locale(identifier: "en_US_POSIX")
-                  ),
-                  gbpUSD > .zero else {
-                continue
+        let points = table.rows.compactMap { row -> MarketDataExchangeRatePoint? in
+            guard let gbpUSD = table.decimal("close", in: row), gbpUSD > .zero else {
+                return nil
             }
 
-            let explicitDate = dateIndex.flatMap { index in
-                row.indices.contains(index)
-                    ? Self.utcDateFormatter.date(from: row[index])
-                    : nil
+            let explicitDate = table.date("date", in: row, using: utcDateFormatter)
+            let timestamp = table.date("time", in: row, using: utcTimestampFormatter)
+            let sessionDate = timestamp.flatMap {
+                utcCalendar.date(byAdding: .day, value: 1, to: $0)
             }
-            let timestampDate = timeIndex.flatMap { index -> Date? in
-                guard row.indices.contains(index),
-                      let timestamp = Self.forexTimestampFormatter.date(from: row[index]) else {
-                    return nil
-                }
-                var calendar = Calendar(identifier: .gregorian)
-                calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-                return calendar.date(byAdding: .day, value: 1, to: timestamp)
-                    .map { calendar.startOfDay(for: $0) }
-            }
+            guard let rateDate = explicitDate ?? sessionDate else { return nil }
 
-            guard let rateDate = explicitDate ?? timestampDate else { continue }
-            points.append(MarketDataExchangeRatePoint(
-                rateDate: Self.utcStartOfDay(for: rateDate),
+            return MarketDataExchangeRatePoint(
+                rateDate: utcStartOfDay(for: rateDate),
                 baseCurrencyCode: "USD",
                 quoteCurrencyCode: "GBP",
                 rate: Decimal(1) / gbpUSD
-            ))
+            )
         }
 
         return points.sorted { $0.rateDate < $1.rateDate }
     }
 
-    func fetchDividendEvents(
-        for instrument: MarketDataInstrument,
-        from startDate: Date,
-        through endDate: Date
-    ) async throws -> [MarketDataDividendEvent] {
-        throw LondonStrategicEdgeError.unsupportedEndpoint("dividend reference")
-    }
-
-    private func request<Response: Decodable>(
-        path: String,
-        queryItems: [URLQueryItem]
-    ) async throws -> Response {
-        let data = try await requestData(path: path, queryItems: queryItems)
-        do {
-            return try JSONDecoder().decode(Response.self, from: data)
-        } catch {
-            throw LondonStrategicEdgeError.invalidResponse
-        }
-    }
-
-    private func requestData(path: String, queryItems: [URLQueryItem]) async throws -> Data {
-        guard !apiKey.isEmpty else { throw LondonStrategicEdgeError.invalidAPIKey }
-        var components = URLComponents(string: baseURL + path)
-        components?.queryItems = queryItems.isEmpty ? nil : queryItems
-        guard let url = components?.url else { throw LondonStrategicEdgeError.invalidURL }
-
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.setValue(apiKey, forHTTPHeaderField: "X-API-Key")
-        request.setValue("application/json, text/csv", forHTTPHeaderField: "Accept")
-
-        try await ProviderRequestGate.shared.waitTurn(for: requestQuotaIdentifier)
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw LondonStrategicEdgeError.invalidResponse
-        }
-        guard (200..<300).contains(http.statusCode) else {
-            if http.statusCode == 401 { throw LondonStrategicEdgeError.invalidAPIKey }
-            if http.statusCode == 429 {
-                let error = MarketDataProviderError.rateLimited(
-                    message: LondonStrategicEdgeError.rateLimitExceeded.localizedDescription,
-                    retryAfter: MarketDataProviderError.retryDate(from: http)
-                )
-                await ProviderRequestGate.shared.record(error, for: requestQuotaIdentifier)
-                throw error
-            }
-            throw LondonStrategicEdgeError.httpStatus(
-                http.statusCode,
-                String(data: data, encoding: .utf8) ?? "Request failed."
-            )
-        }
-        return data
-    }
-
+    /// Splits CSV text into rows of fields, honouring quoted fields.
     static func parseCSV(_ text: String) -> [[String]] {
         var rows: [[String]] = []
         var row: [String] = []
         var field = ""
         var quoted = false
-        let chars = Array(text)
+        let characters = Array(text)
         var index = 0
 
-        while index < chars.count {
-            let char = chars[index]
-            if char == "\"" {
-                if quoted, index + 1 < chars.count, chars[index + 1] == "\"" {
+        while index < characters.count {
+            let character = characters[index]
+
+            if character == "\"" {
+                let isEscapedQuote = quoted
+                    && index + 1 < characters.count
+                    && characters[index + 1] == "\""
+
+                if isEscapedQuote {
                     field.append("\"")
                     index += 1
                 } else {
                     quoted.toggle()
                 }
-            } else if char == ",", !quoted {
+            } else if character == ",", !quoted {
                 row.append(field)
                 field = ""
-            } else if (char == "\n" || char == "\r" || char == "\r\n"), !quoted {
-                if char == "\r", index + 1 < chars.count, chars[index + 1] == "\n" { index += 1 }
+            } else if character == "\n" || character == "\r" || character == "\r\n", !quoted {
+                // Swift reads CR+LF as a single Character, so no look-ahead is needed.
                 row.append(field)
-                if row.contains(where: { !$0.isEmpty }) { rows.append(row) }
+                if row.contains(where: { !$0.isEmpty }) {
+                    rows.append(row)
+                }
                 row = []
                 field = ""
             } else {
-                field.append(char)
+                field.append(character)
             }
+
             index += 1
         }
 
@@ -435,58 +379,112 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRatePr
         return rows
     }
 
-    private static let londonDateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = TimeZone(identifier: "Europe/London")
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter
-    }()
+    /// Parses a daily share-price export into price points, oldest first.
+    private static func parsePriceCSV(_ text: String) throws -> [MarketDataPricePoint] {
+        guard let table = CSVTable(text) else {
+            throw LondonStrategicEdgeError.noPriceData
+        }
+        guard table.hasColumns(["date", "open", "high", "low", "close"]) else {
+            throw LondonStrategicEdgeError.invalidResponse
+        }
 
-    private static func utcStartOfDay(for date: Date) -> Date {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        return calendar.startOfDay(for: date)
+        let points = table.rows.compactMap { row -> MarketDataPricePoint? in
+            guard
+                let date = table.date("date", in: row, using: utcDateFormatter),
+                let open = table.decimal("open", in: row),
+                let high = table.decimal("high", in: row),
+                let low = table.decimal("low", in: row),
+                let close = table.decimal("close", in: row)
+            else { return nil }
+
+            let volume = table.value("volume", in: row).flatMap { Int64($0) } ?? 0
+
+            return MarketDataPricePoint(
+                tradingDate: date,
+                openPrice: open,
+                highPrice: high,
+                lowPrice: low,
+                closePrice: close,
+                adjustedClosePrice: nil,
+                volume: volume,
+                currencyCode: "GBX"
+            )
+        }
+
+        return points.sorted { $0.tradingDate < $1.tradingDate }
     }
 
-    private static let indexTimestampFormatter: DateFormatter = {
+    private static func instrument(from pair: Pair) -> LondonStrategicEdgeInstrument? {
+        guard
+            let symbol = pair.symbol?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !symbol.isEmpty,
+            let name = pair.name?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !name.isEmpty,
+            let pairID = pair.pairID
+        else { return nil }
+
+        return LondonStrategicEdgeInstrument(
+            symbol: symbol,
+            name: name,
+            pairID: pairID,
+            isActive: pair.active ?? true
+        )
+    }
+}
+
+// MARK: - Dates
+
+private extension LondonStrategicEdgeProvider {
+    static let utcTimeZone = TimeZone(secondsFromGMT: 0)!
+
+    static let utcCalendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = utcTimeZone
+        return calendar
+    }()
+
+    static let londonDateFormatter = makeFormatter(
+        format: "yyyy-MM-dd",
+        timeZone: TimeZone(identifier: "Europe/London")!
+    )
+
+    static let utcDateFormatter = makeFormatter(
+        format: "yyyy-MM-dd",
+        timeZone: utcTimeZone
+    )
+
+    static let utcTimestampFormatter = makeFormatter(
+        format: "yyyy-MM-dd HH:mm:ss",
+        timeZone: utcTimeZone
+    )
+
+    static func makeFormatter(format: String, timeZone: TimeZone) -> DateFormatter {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        formatter.timeZone = timeZone
+        formatter.dateFormat = format
         return formatter
-    }()
+    }
 
-    private static let forexTimestampFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        return formatter
-    }()
+    static func utcStartOfDay(for date: Date) -> Date {
+        utcCalendar.startOfDay(for: date)
+    }
+}
 
-    private static let utcDateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter
-    }()
+// MARK: - Response models
 
-    private struct UsageResponse: Decodable {
+private extension LondonStrategicEdgeProvider {
+    struct UsageResponse: Decodable {
         let plan: String?
         let markets: [String]?
     }
 
-    private struct PairSearchResponse: Decodable {
+    struct PairSearchResponse: Decodable {
         let pairs: [Pair]?
     }
 
-    private struct Pair: Decodable {
+    struct Pair: Decodable {
         let active: Bool?
         let name: String?
         let pairID: Int64?
@@ -498,5 +496,52 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRatePr
             case pairID = "pair_id"
             case symbol
         }
+    }
+}
+
+// MARK: - CSV table
+
+/// A parsed CSV export whose cells are looked up by column name.
+private struct CSVTable {
+    let rows: [[String]]
+    private let columns: [String: Int]
+
+    /// Returns nil when the text has no header row.
+    init?(_ text: String) {
+        let allRows = LondonStrategicEdgeProvider.parseCSV(text)
+        guard let header = allRows.first else { return nil }
+
+        let namedColumns = header.enumerated().map { index, title in
+            let name = title
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "\"", with: "")
+                .lowercased()
+            return (name, index)
+        }
+
+        // A repeated column name keeps its first position instead of crashing.
+        columns = Dictionary(namedColumns, uniquingKeysWith: { first, _ in first })
+        rows = Array(allRows.dropFirst())
+    }
+
+    func hasColumns(_ names: [String]) -> Bool {
+        names.allSatisfy { columns[$0] != nil }
+    }
+
+    func value(_ column: String, in row: [String]) -> String? {
+        guard let index = columns[column], row.indices.contains(index) else {
+            return nil
+        }
+        return row[index]
+    }
+
+    func decimal(_ column: String, in row: [String]) -> Decimal? {
+        value(column, in: row).flatMap {
+            Decimal(string: $0, locale: Locale(identifier: "en_US_POSIX"))
+        }
+    }
+
+    func date(_ column: String, in row: [String], using formatter: DateFormatter) -> Date? {
+        value(column, in: row).flatMap { formatter.date(from: $0) }
     }
 }
