@@ -115,6 +115,8 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataExchangeRatePr
             selector: URLQueryItem(name: "pair_id", value: instrument.providerInstrumentID),
             from: Self.londonDateFormatter.string(from: startDate),
             to: Self.londonDateFormatter.string(from: endDate),
+            // LSE adjusts historical prices and volumes for stock splits.
+            // Split events rebuild holding quantities; they do not adjust these bars again.
             additionalQueryItems: [URLQueryItem(name: "adjusted", value: "1")]
         )
 
@@ -380,17 +382,20 @@ extension LondonStrategicEdgeProvider {
     }
 
     /// Parses a daily share-price export into price points, oldest first.
-    private static func parsePriceCSV(_ text: String) throws -> [MarketDataPricePoint] {
+    static func parsePriceCSV(_ text: String) throws -> [MarketDataPricePoint] {
         guard let table = CSVTable(text) else {
             throw LondonStrategicEdgeError.noPriceData
         }
-        guard table.hasColumns(["date", "open", "high", "low", "close"]) else {
+        guard table.hasColumns(["open", "high", "low", "close"]),
+              table.hasColumns(["date"]) || table.hasColumns(["time"]) else {
             throw LondonStrategicEdgeError.invalidResponse
         }
 
         let points = table.rows.compactMap { row -> MarketDataPricePoint? in
+            let explicitDate = table.date("date", in: row, using: utcDateFormatter)
+            let timestamp = table.date("time", in: row, using: utcTimestampFormatter)
             guard
-                let date = table.date("date", in: row, using: utcDateFormatter),
+                let date = explicitDate ?? timestamp.map({ londonSessionDate(from: $0) }),
                 let open = table.decimal("open", in: row),
                 let high = table.decimal("high", in: row),
                 let low = table.decimal("low", in: row),
@@ -457,6 +462,21 @@ private extension LondonStrategicEdgeProvider {
         format: "yyyy-MM-dd HH:mm:ss",
         timeZone: utcTimeZone
     )
+
+    static let londonTimeZone = TimeZone(identifier: "Europe/London")!
+
+    static let londonCalendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = londonTimeZone
+        return calendar
+    }()
+
+    /// LSE's time is a UTC instant; UK share session dates use the London calendar.
+    /// The returned date is normalized to midnight UTC for persistence.
+    static func londonSessionDate(from utcTimestamp: Date) -> Date {
+        let components = londonCalendar.dateComponents([.year, .month, .day], from: utcTimestamp)
+        return utcCalendar.date(from: components)!
+    }
 
     static func makeFormatter(format: String, timeZone: TimeZone) -> DateFormatter {
         let formatter = DateFormatter()
