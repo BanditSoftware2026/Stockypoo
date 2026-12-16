@@ -20,6 +20,7 @@ struct CorporateActionsSyncView: View {
     @State private var dividendResult: String?
     @State private var splitResult: String?
     @State private var dividendFailureDetails: String?
+    @State private var dividendStockDetails: String?
     @State private var splitFailureDetails: String?
     @State private var currentDividendStock = ""
     @State private var currentSplitStock = ""
@@ -57,6 +58,12 @@ struct CorporateActionsSyncView: View {
                     Text(dividendResult ?? dividendProgress)
                         .font(.footnote)
                         .foregroundColor(.secondary)
+                    if let dividendStockDetails {
+                        Text(dividendStockDetails)
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                            .textSelection(.enabled)
+                    }
                     if let dividendFailureDetails {
                         Text(dividendFailureDetails)
                             .font(.footnote)
@@ -183,6 +190,7 @@ struct CorporateActionsSyncView: View {
         isSyncingDividends = true
         dividendResult = nil
         dividendFailureDetails = nil
+        dividendStockDetails = nil
         dividendProgress = "Preparing…"
         currentDividendStock = ""
 
@@ -235,6 +243,14 @@ struct CorporateActionsSyncView: View {
                     ? ""
                     : "; no events returned for: \(summary.symbolsWithNoEvents.joined(separator: ", "))"
                 dividendResult = "Completed: \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.downloadedEventCount) events returned, \(summary.insertedOrUpdatedCount) inserted or refreshed, \(paymentStatus)\(paymentError)\(noEntitlementDetails); \(summary.deletedCount) removed\(emptyDividendSymbols).\(rangeNotice)"
+                dividendStockDetails = summary.results.map { result in
+                    let count = result.syncSummary?.downloadedEventCount ?? 0
+                    let imported = (result.syncSummary?.imported.insertedCount ?? 0)
+                        + (result.syncSummary?.imported.updatedCount ?? 0)
+                    let status = result.failureMessage.map { " — FAILED: \($0)" }
+                        ?? (result.isDeferred ? " — queued" : "")
+                    return "\(result.symbol): \(count) events returned, \(imported) imported/refreshed\(status)"
+                }.joined(separator: "\n")
                 dividendProgress = "Finished"
                 if summary.failedCount > 0 {
                     dividendFailureDetails = summary.results.compactMap {
