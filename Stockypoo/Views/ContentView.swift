@@ -1107,6 +1107,10 @@ private struct PortfolioPerformanceView: View {
     private func backfillPerformanceHistory() async {
         guard !isBackfillingPerformanceHistory else { return }
 
+        // Don't write snapshots while the CGT cash migration is still
+        // rewriting them from another context.
+        await PersistenceController.shared.waitForTaxCashMigration()
+
         let portfolioIDs = Array(Set(
             portfolios
                 .filter { !$0.isArchived }
