@@ -24,6 +24,7 @@
 		D60000000000000000000001 /* MarketDataStockSplitSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D60000000000000000000002 /* MarketDataStockSplitSyncService.swift */; };
 		D80000000000000000000001 /* MarketDataStockSplitCatalogueSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D80000000000000000000002 /* MarketDataStockSplitCatalogueSyncService.swift */; };
 		D90000000000000000000001 /* CorporateActionsSyncView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D90000000000000000000002 /* CorporateActionsSyncView.swift */; };
+		940000000000000000000001 /* ManualCorporateActionDeletionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 940000000000000000000002 /* ManualCorporateActionDeletionService.swift */; };
 		D70000000000000000000001 /* MarketDataStockSplitSyncServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D70000000000000000000002 /* MarketDataStockSplitSyncServiceTests.swift */; };
 		D20000000000000000000001 /* ProviderSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000002 /* ProviderSettingsView.swift */; };
 		C10000000000000000000001 /* PortfolioPerformanceSnapshotService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000002 /* PortfolioPerformanceSnapshotService.swift */; };
@@ -111,6 +112,7 @@
 		D60000000000000000000002 /* MarketDataStockSplitSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataStockSplitSyncService.swift; sourceTree = "<group>"; };
 		D80000000000000000000002 /* MarketDataStockSplitCatalogueSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataStockSplitCatalogueSyncService.swift; sourceTree = "<group>"; };
 		D90000000000000000000002 /* CorporateActionsSyncView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CorporateActionsSyncView.swift; sourceTree = "<group>"; };
+		940000000000000000000002 /* ManualCorporateActionDeletionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualCorporateActionDeletionService.swift; sourceTree = "<group>"; };
 		D70000000000000000000002 /* MarketDataStockSplitSyncServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataStockSplitSyncServiceTests.swift; sourceTree = "<group>"; };
 		D20000000000000000000002 /* ProviderSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderSettingsView.swift; sourceTree = "<group>"; };
 		C10000000000000000000002 /* PortfolioPerformanceSnapshotService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioPerformanceSnapshotService.swift; sourceTree = "<group>"; };
@@ -268,6 +270,7 @@
 				D80000000000000000000002 /* MarketDataStockSplitCatalogueSyncService.swift */,
 				E30000000000000000000002 /* MarketReferenceData.swift */,
 				A70000000000000000000002 /* InvestmentPurchaseService.swift */,
+				940000000000000000000002 /* ManualCorporateActionDeletionService.swift */,
 
 			);
 			path = Models;
@@ -466,6 +469,7 @@
 				E30000000000000000000001 /* MarketReferenceData.swift in Sources */,
 				D20000000000000000000001 /* ProviderSettingsView.swift in Sources */,
 				D90000000000000000000001 /* CorporateActionsSyncView.swift in Sources */,
+				940000000000000000000001 /* ManualCorporateActionDeletionService.swift in Sources */,
 				A70000000000000000000001 /* InvestmentPurchaseService.swift in Sources */,
 				A80000000000000000000001 /* BuyInvestmentView.swift in Sources */,
 				C20000000000000000000001 /* SellInvestmentView.swift in Sources */,
