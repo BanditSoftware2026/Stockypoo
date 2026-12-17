@@ -263,11 +263,18 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
     ) async throws -> [MarketDataStockSplitEvent] {
         guard startDate <= endDate else { return [] }
 
+        // US and other non-sterling listings are not found under GB. London
+        // stocks keep the filter: split rows carry no currency to tell
+        // same-named listings apart.
+        let isSterling = ["GBP", "GBX"].contains(
+            MarketDataCurrencyCode.normalized(instrument.currencyCode)
+        )
+
         do {
             let csv = try await requestReferenceCSV(
                 dataset: "stock_splits",
                 symbol: instrument.symbol,
-                country: "GB",
+                country: isSterling ? "GB" : nil,
                 from: Self.utcDateFormatter.string(from: startDate),
                 to: Self.utcDateFormatter.string(from: endDate)
             )
