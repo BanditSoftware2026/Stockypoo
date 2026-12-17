@@ -258,7 +258,7 @@ struct RealisedGainLossProcessingService {
                 in: context
             )
             affected.0.cashBalanceGBP = NSDecimalNumber(decimal: cash)
-            try snapshotService.rebuildSnapshots(
+            try snapshotService.repairSnapshots(
                 for: affected.0,
                 from: affected.1,
                 using: cashHistory,
