@@ -43,6 +43,7 @@ struct CorporateActionsSyncView: View {
             Section {
                 NavigationLink("Add Dividend Manually") { ManualDividendView() }
                 NavigationLink("Add Stock Split Manually") { ManualStockSplitView() }
+                NavigationLink("Manage Manual Entries") { ManualCorporateActionsView() }
             }
 
             Section {
@@ -348,6 +349,173 @@ private enum CorporateActionsSyncError: LocalizedError {
     }
 }
 
+struct ManualCorporateActionsView: View {
+    @Environment(\.managedObjectContext) private var context
+
+    @FetchRequest(
+        sortDescriptors: [NSSortDescriptor(key: "exDate", ascending: false)],
+        predicate: NSPredicate(format: "sourceIdentifier == %@", ManualDividendService.sourceIdentifier)
+    )
+    private var manualDividends: FetchedResults<MarketDividendEvent>
+
+    @FetchRequest(
+        sortDescriptors: [NSSortDescriptor(key: "effectiveDate", ascending: false)],
+        predicate: NSPredicate(format: "sourceIdentifier == %@", ManualStockSplitService.sourceIdentifier)
+    )
+    private var manualSplits: FetchedResults<StockSplitEvent>
+
+    @State private var dividendToDelete: MarketDividendEvent?
+    @State private var splitToDelete: StockSplitEvent?
+    @State private var showingDividendConfirmation = false
+    @State private var showingSplitConfirmation = false
+    @State private var isDeleting = false
+    @State private var message: String?
+    @State private var errorMessage: String?
+    @State private var showingError = false
+
+    var body: some View {
+        List {
+            Section {
+                if manualDividends.isEmpty {
+                    Text("No manually entered dividends.")
+                        .foregroundColor(.secondary)
+                } else {
+                    ForEach(manualDividends, id: \.objectID) { event in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("\(event.stock?.symbol ?? "Stock") — \(event.exDate?.formatted(date: .abbreviated, time: .omitted) ?? "Unknown date")")
+                                    .font(.body)
+                                Text("\(event.amountPerShare?.stringValue ?? "—") \(event.currencyCode ?? "") per share · paid \(event.paymentDate?.formatted(date: .abbreviated, time: .omitted) ?? "date not set")")
+                                    .font(.footnote)
+                                    .foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Button(role: .destructive) {
+                                dividendToDelete = event
+                                showingDividendConfirmation = true
+                            } label: {
+                                Image(systemName: "trash")
+                            }
+                            .disabled(isDeleting)
+                            .accessibilityLabel("Delete manual dividend")
+                        }
+                    }
+                }
+            } header: {
+                Text("Manual dividends")
+            }
+
+            Section {
+                if manualSplits.isEmpty {
+                    Text("No manually entered stock splits.")
+                        .foregroundColor(.secondary)
+                } else {
+                    ForEach(manualSplits, id: \.objectID) { split in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("\(split.stock?.symbol ?? "Stock") — \(split.effectiveDate?.formatted(date: .abbreviated, time: .omitted) ?? "Unknown date")")
+                                    .font(.body)
+                                Text("\(split.numerator?.stringValue ?? "—") new for \(split.denominator?.stringValue ?? "—") old")
+                                    .font(.footnote)
+                                    .foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Button(role: .destructive) {
+                                splitToDelete = split
+                                showingSplitConfirmation = true
+                            } label: {
+                                Image(systemName: "trash")
+                            }
+                            .disabled(isDeleting)
+                            .accessibilityLabel("Delete manual stock split")
+                        }
+                    }
+                }
+            } header: {
+                Text("Manual stock splits")
+            }
+
+            if let message {
+                Section {
+                    Text(message)
+                        .font(.footnote)
+                }
+            }
+        }
+        .navigationTitle("Manage Manual Entries")
+        .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog(
+            "Delete this manual dividend?",
+            isPresented: $showingDividendConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Delete Dividend", role: .destructive) {
+                guard let event = dividendToDelete else { return }
+                Task { await deleteDividend(event) }
+            }
+        } message: {
+            Text("Any credited cash and its dividend tax entry will be reversed. A matching provider dividend may then be processed instead.")
+        }
+        .confirmationDialog(
+            "Delete this manual stock split?",
+            isPresented: $showingSplitConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Delete Stock Split", role: .destructive) {
+                guard let split = splitToDelete else { return }
+                Task { await deleteSplit(split) }
+            }
+        } message: {
+            Text("Holdings, later dividend entitlements, capital gains tax and performance history will be recalculated.")
+        }
+        .alert("Unable to remove entry", isPresented: $showingError) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(errorMessage ?? "An unexpected error occurred.")
+        }
+    }
+
+    @MainActor
+    private func deleteDividend(_ event: MarketDividendEvent) async {
+        guard !isDeleting else { return }
+        isDeleting = true
+        defer {
+            isDeleting = false
+            dividendToDelete = nil
+        }
+        do {
+            let issue = try await ManualCorporateActionDeletionService()
+                .deleteDividend(event, in: context)
+            message = issue.map {
+                "Dividend removed. Reprocessing a matching provider event needs attention: \($0)"
+            } ?? "Dividend removed. Cash, tax and performance history have been updated."
+        } catch {
+            errorMessage = error.localizedDescription
+            showingError = true
+        }
+    }
+
+    @MainActor
+    private func deleteSplit(_ split: StockSplitEvent) async {
+        guard !isDeleting else { return }
+        isDeleting = true
+        defer {
+            isDeleting = false
+            splitToDelete = nil
+        }
+        do {
+            let issue = try await ManualCorporateActionDeletionService()
+                .deleteSplit(split, in: context)
+            message = issue.map {
+                "Split removed. Reprocessing affected dividends needs attention: \($0)"
+            } ?? "Split removed. Holdings, dividends, tax and performance history have been recalculated."
+        } catch {
+            errorMessage = error.localizedDescription
+            showingError = true
+        }
+    }
+}
+
 struct ManualDividendView: View {
     @Environment(\.managedObjectContext) private var context
     @FetchRequest(sortDescriptors: [NSSortDescriptor(key: "symbol", ascending: true)])
@@ -476,7 +644,7 @@ struct ManualStockSplitView: View {
         }
         .navigationTitle("Add Stock Split")
         .confirmationDialog(
-            "Add a \\(newShares)-for-\\(oldShares) split? It cannot be edited or removed here.",
+            "Add a \\(newShares)-for-\\(oldShares) split? You can remove it later from Manage Manual Entries.",
             isPresented: $isConfirming,
             titleVisibility: .visible
         ) {
