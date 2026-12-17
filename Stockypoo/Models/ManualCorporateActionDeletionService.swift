@@ -116,7 +116,8 @@ struct ManualCorporateActionDeletionService {
         context.delete(split)
 
         // Recalculate each live holding from the corrected trade/split ledger.
-        for portfolio in affectedPortfolios.values {
+        do {
+            for portfolio in affectedPortfolios.values {
             let history = try RealisedGainLossService().calculate(
                 for: portfolio,
                 stock: stock,
@@ -161,6 +162,12 @@ struct ManualCorporateActionDeletionService {
                     )
                 }
             }
+            }
+        } catch {
+            // A split that would make a later sale impossible must not be removed.
+            // Restore the context so the user can correct the dependent ledger first.
+            context.rollback()
+            throw error
         }
 
         try context.save()
