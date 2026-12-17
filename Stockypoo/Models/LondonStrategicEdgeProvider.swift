@@ -21,6 +21,7 @@ enum LondonStrategicEdgeError: LocalizedError {
     case invalidAPIKey
     case invalidURL
     case invalidResponse
+    case invalidMCPResponse(String)
     case accessDenied(String)
     case rateLimitExceeded
     case noPriceData
@@ -36,6 +37,8 @@ enum LondonStrategicEdgeError: LocalizedError {
             return "Stockypoo could not create the London Strategic Edge request."
         case .invalidResponse:
             return "London Strategic Edge returned data Stockypoo could not understand."
+        case .invalidMCPResponse(let message):
+            return "London Strategic Edge MCP: \(message)"
         case .accessDenied(let message):
             return message
         case .rateLimitExceeded:
