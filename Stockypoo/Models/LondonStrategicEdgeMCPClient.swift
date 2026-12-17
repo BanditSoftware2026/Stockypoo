@@ -70,14 +70,22 @@ struct LondonStrategicEdgeMCPClient {
             state: state
         )
 
-        guard let instruments = search["instruments"] as? [[String: Any]],
-              let match = instruments.first(where: {
-                  ($0["symbol"] as? String)?.caseInsensitiveCompare(instrument.symbol) == .orderedSame
-              }),
-              let exactSymbol = match["symbol"] as? String,
-              let pairID = match["pair_id"] as? NSNumber,
-              pairID.int64Value > 0 else {
-            throw LondonStrategicEdgeError.invalidResponse
+        guard let instruments = search["instruments"] as? [[String: Any]] else {
+            throw LondonStrategicEdgeError.invalidMCPResponse(
+                "The search_instruments response did not contain an instruments array. Keys: \(search.keys.sorted().joined(separator: ", "))."
+            )
+        }
+        guard let match = instruments.first(where: {
+            ($0["symbol"] as? String)?.caseInsensitiveCompare(instrument.symbol) == .orderedSame
+        }), let exactSymbol = match["symbol"] as? String else {
+            throw LondonStrategicEdgeError.invalidMCPResponse(
+                "The MCP instrument search returned no exact match for \(instrument.symbol)."
+            )
+        }
+        guard let pairID = match["pair_id"] as? NSNumber, pairID.int64Value > 0 else {
+            throw LondonStrategicEdgeError.invalidMCPResponse(
+                "The MCP instrument match for \(instrument.symbol) did not contain a valid pair_id."
+            )
         }
 
         let actions = try await callTool(
@@ -91,12 +99,26 @@ struct LondonStrategicEdgeMCPClient {
             state: state
         )
 
-        guard let dividendData = actions["dividends"] as? [String: Any],
-              dividendData["status"] as? String == "ok",
-              let unit = dividendData["unit"] as? String,
-              let dividendRows = dividendData["rows"] as? [[String: Any]],
-              let splitRows = actions["splits"] as? [[String: Any]] else {
-            throw LondonStrategicEdgeError.invalidResponse
+        guard let dividendData = actions["dividends"] as? [String: Any] else {
+            throw LondonStrategicEdgeError.invalidMCPResponse(
+                "get_corporate_actions did not contain a dividends object. Keys: \(actions.keys.sorted().joined(separator: ", "))."
+            )
+        }
+        guard dividendData["status"] as? String == "ok" else {
+            throw LondonStrategicEdgeError.invalidMCPResponse(
+                "The MCP dividend catalogue status was not ok: \(String(describing: dividendData["status"]))."
+            )
+        }
+        guard let unit = dividendData["unit"] as? String,
+              let dividendRows = dividendData["rows"] as? [[String: Any]] else {
+            throw LondonStrategicEdgeError.invalidMCPResponse(
+                "The MCP dividend catalogue was missing its unit or rows array."
+            )
+        }
+        guard let splitRows = actions["splits"] as? [[String: Any]] else {
+            throw LondonStrategicEdgeError.invalidMCPResponse(
+                "The MCP corporate-actions response was missing its splits array."
+            )
         }
 
         let currencyCode = MarketDataCurrencyCode.normalized(unit)
@@ -146,9 +168,17 @@ struct LondonStrategicEdgeMCPClient {
             params: ["name": name, "arguments": arguments],
             state: state
         )
-        guard let result = response["result"] as? [String: Any],
-              (result["isError"] as? Bool) != true else {
-            throw LondonStrategicEdgeError.invalidResponse
+        guard let result = response["result"] as? [String: Any] else {
+            throw LondonStrategicEdgeError.invalidMCPResponse(
+                "MCP tools/call \(name) returned no result object. Keys: \(response.keys.sorted().joined(separator: ", "))."
+            )
+        }
+        if (result["isError"] as? Bool) == true {
+            let message = (result["content"] as? [[String: Any]])?
+                .compactMap { $0["text"] as? String }.joined(separator: " ")
+            throw LondonStrategicEdgeError.invalidMCPResponse(
+                "MCP tool \(name) reported an error: \(message ?? "No detail supplied.")"
+            )
         }
         if let structured = result["structuredContent"] as? [String: Any] {
             return structured
@@ -157,7 +187,9 @@ struct LondonStrategicEdgeMCPClient {
               let text = content.first(where: { $0["type"] as? String == "text" })?["text"] as? String,
               let data = text.data(using: .utf8),
               let decoded = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw LondonStrategicEdgeError.invalidResponse
+            throw LondonStrategicEdgeError.invalidMCPResponse(
+                "MCP tool \(name) did not return a JSON object in structuredContent or text content."
+            )
         }
         return decoded
     }
@@ -226,7 +258,9 @@ struct LondonStrategicEdgeMCPClient {
         }
         guard let object = try JSONSerialization.jsonObject(with: payload) as? [String: Any],
               object["error"] == nil else {
-            throw LondonStrategicEdgeError.invalidResponse
+            throw LondonStrategicEdgeError.invalidMCPResponse(
+                "The MCP \(method) response was not a valid JSON-RPC object."
+            )
         }
         return object
     }
