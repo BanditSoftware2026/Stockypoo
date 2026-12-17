@@ -103,7 +103,7 @@ final class LondonStrategicEdgeMCPSession {
         guard !data.isEmpty else { return [:] }
 
         let method = message["method"] as? String ?? "unknown"
-        return try decode(data, from: http, method: method)
+        return try decode(data, from: http, method: method, expectedRequestID: message["id"])
     }
 
     private func makeURLRequest(for message: [String: Any]) throws -> URLRequest {
@@ -147,38 +147,67 @@ final class LondonStrategicEdgeMCPSession {
     private func decode(
         _ data: Data,
         from http: HTTPURLResponse,
-        method: String
+        method: String,
+        expectedRequestID: Any?
     ) throws -> [String: Any] {
         let contentType = http.value(forHTTPHeaderField: "Content-Type") ?? "unknown"
         let body = String(data: data, encoding: .utf8) ?? ""
+        let isEventStream = contentType.localizedCaseInsensitiveContains("text/event-stream")
+        var responseObject: [String: Any]?
 
-        let dataLines: [String] = body
-            .components(separatedBy: .newlines)
-            .compactMap { line in
-                let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard trimmed.hasPrefix("data:") else { return nil }
-                return String(trimmed.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+        if isEventStream {
+            // SSE events are separated by blank lines. Ignore progress events
+            // and select the JSON-RPC response matching this request's ID.
+            let lines = body.components(separatedBy: .newlines)
+            var eventLines: [String] = []
+            var events: [String] = []
+
+            for line in lines {
+                if line.trimmingCharacters(in: .whitespaces).isEmpty {
+                    if !eventLines.isEmpty {
+                        events.append(eventLines.joined(separator: "\n"))
+                        eventLines.removeAll(keepingCapacity: true)
+                    }
+                } else {
+                    eventLines.append(line)
+                }
+            }
+            if !eventLines.isEmpty {
+                events.append(eventLines.joined(separator: "\n"))
             }
 
-        let isEventStream = contentType.localizedCaseInsensitiveContains("text/event-stream")
-            || !dataLines.isEmpty
+            for event in events {
+                let dataLines = event.components(separatedBy: .newlines).compactMap { line -> String? in
+                    let trimmed = line.trimmingCharacters(in: .whitespaces)
+                    guard trimmed.hasPrefix("data:") else { return nil }
+                    return String(trimmed.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+                }
+                guard !dataLines.isEmpty else { continue }
+                let payload = Data(dataLines.joined(separator: "\n").utf8)
+                guard let candidate = (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any],
+                      Self.requestID(candidate["id"], matches: expectedRequestID) else {
+                    continue
+                }
+                responseObject = candidate
+                break
+            }
 
-        var payload = data
-        if isEventStream {
-            guard !dataLines.isEmpty else {
+            guard responseObject != nil else {
                 throw LondonStrategicEdgeError.invalidMCPResponse(
-                    "The MCP \(method) event-stream response had no data field (HTTP \(http.statusCode), Content-Type: \(contentType)). Response: \(body.prefix(500))"
+                    "The MCP \(method) event stream contained no response matching request ID \(String(describing: expectedRequestID)). HTTP \(http.statusCode), Content-Type: \(contentType). Response: \(body.prefix(500))"
                 )
             }
-            payload = Data(dataLines.joined(separator: "\n").utf8)
+        } else {
+            guard let decoded = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+                throw LondonStrategicEdgeError.invalidMCPResponse(
+                    "The MCP \(method) response was not a JSON-RPC object (HTTP \(http.statusCode), Content-Type: \(contentType)). Response: \(body.prefix(500))"
+                )
+            }
+            responseObject = decoded
         }
 
-        guard let object = try JSONSerialization.jsonObject(with: payload) as? [String: Any] else {
-            let preview = String(data: payload, encoding: .utf8).map { String($0.prefix(500)) }
-                ?? "<non-UTF8 response>"
-            throw LondonStrategicEdgeError.invalidMCPResponse(
-                "The MCP \(method) response was not a JSON-RPC object (HTTP \(http.statusCode), Content-Type: \(contentType)). Response: \(preview)"
-            )
+        guard let object = responseObject else {
+            throw LondonStrategicEdgeError.invalidResponse
         }
         if let error = object["error"] {
             throw LondonStrategicEdgeError.invalidMCPResponse(
@@ -186,5 +215,14 @@ final class LondonStrategicEdgeMCPSession {
             )
         }
         return object
+    }
+
+    private static func requestID(_ responseID: Any?, matches requestID: Any?) -> Bool {
+        guard let responseID, let requestID else { return false }
+        if let responseNumber = responseID as? NSNumber,
+           let requestNumber = requestID as? NSNumber {
+            return responseNumber == requestNumber
+        }
+        return String(describing: responseID) == String(describing: requestID)
     }
 }
