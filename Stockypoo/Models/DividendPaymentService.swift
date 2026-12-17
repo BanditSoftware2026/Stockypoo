@@ -117,6 +117,7 @@ struct DividendPaymentService {
         portfolio.cashBalanceGBP = NSDecimalNumber(
             decimal: currentCash + calculation.netAmountGBP
         )
+        try portfolio.refreshTaxPaidTotal(in: context)
 
         return DividendPaymentResult(
             dividendRecord: record,
