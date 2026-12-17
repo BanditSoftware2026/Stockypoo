@@ -41,6 +41,10 @@ struct CorporateActionsSyncView: View {
             }
 
             Section {
+                NavigationLink("Add Dividend Manually") { ManualDividendView() }
+            }
+
+            Section {
                 Button { synchroniseDividends() } label: {
                     HStack {
                         if isSyncingDividends { ProgressView() }
@@ -339,6 +343,88 @@ private enum CorporateActionsSyncError: LocalizedError {
         switch self {
         case .missingAPIKey:
             return "Save and test your London Strategic Edge API key in Provider Settings before synchronising UK corporate actions."
+        }
+    }
+}
+
+struct ManualDividendView: View {
+    @Environment(\.managedObjectContext) private var context
+    @FetchRequest(sortDescriptors: [NSSortDescriptor(key: "symbol", ascending: true)])
+    private var stocks: FetchedResults<Stock>
+
+    @State private var stockID: NSManagedObjectID?
+    @State private var exDate = Date()
+    @State private var paymentDate = Date()
+    @State private var pence = ""
+    @State private var message: String?
+    @State private var isConfirming = false
+    @State private var isSaving = false
+
+    private var londonStocks: [Stock] {
+        stocks.filter { ["LSE", "AIM"].contains($0.exchangeCode?.uppercased() ?? "") }
+    }
+
+    private var amount: Decimal? {
+        Decimal(string: pence.replacingOccurrences(of: ",", with: "."))
+    }
+
+    var body: some View {
+        Form {
+            Picker("Stock", selection: $stockID) {
+                Text("Choose").tag(NSManagedObjectID?.none)
+                ForEach(londonStocks, id: \.objectID) { stock in
+                    Text(stock.symbol ?? "—").tag(Optional(stock.objectID))
+                }
+            }
+            DatePicker("Ex-date", selection: $exDate, displayedComponents: .date)
+            DatePicker("Payment date", selection: $paymentDate, displayedComponents: .date)
+            TextField("Pence per share", text: $pence)
+                .keyboardType(.decimalPad)
+
+            Button("Add Dividend") { isConfirming = true }
+                .disabled(stockID == nil || amount == nil || isSaving)
+
+            if let message {
+                Text(message).font(.footnote)
+            }
+        }
+        .navigationTitle("Add Dividend")
+        .confirmationDialog(
+            "Add \(pence)p per share? It cannot be edited or removed here.",
+            isPresented: $isConfirming,
+            titleVisibility: .visible
+        ) {
+            Button("Add") { save() }
+        }
+    }
+
+    private func save() {
+        guard !isSaving, let stockID, let amount,
+              let stock = stocks.first(where: { $0.objectID == stockID }) else { return }
+        isSaving = true
+        Task { @MainActor in
+            defer { isSaving = false }
+            do {
+                let event = try ManualDividendService().add(
+                    stock: stock,
+                    exDate: exDate,
+                    paymentDate: paymentDate,
+                    pencePerShare: amount,
+                    in: context
+                )
+                try context.save()
+                _ = try await DividendAutoProcessingService().processMaturedDividends(in: context)
+
+                let request = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+                request.predicate = NSPredicate(format: "dividendEventID == %@", event.id! as NSUUID)
+                let credited = try context.count(for: request)
+                message = credited > 0
+                    ? "Saved and credited to \\(credited) portfolio(s)."
+                    : "Saved, but not credited. Check the payment date has passed and shares were held before the ex-date."
+                pence = ""
+            } catch {
+                message = error.localizedDescription
+            }
         }
     }
 }
