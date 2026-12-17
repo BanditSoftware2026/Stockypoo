@@ -78,13 +78,20 @@ struct LondonStrategicEdgeMCPClient {
 
     /// Maps Stockypoo country codes to London Strategic Edge MCP markets.
     private func market(for instrument: MarketDataInstrument) -> String {
-        switch instrument.countryCode.uppercased() {
-        case CountryCode.unitedKingdom.rawValue:
+        switch instrument.exchangeCode.uppercased() {
+        case StockExchange.londonStockExchange.rawValue,
+             StockExchange.alternativeInvestmentMarket.rawValue:
             return "uk_stocks"
-        case CountryCode.unitedStates.rawValue:
+        case StockExchange.newYorkStockExchange.rawValue,
+             StockExchange.nasdaq.rawValue,
+             StockExchange.nyseAmerican.rawValue:
             return "us_stocks"
         default:
-            return "uk_stocks"
+            // Fall back to the instrument's quoted currency for supported
+            // listings whose exchange identifier is not canonical.
+            return MarketDataCurrencyCode.normalized(instrument.currencyCode) == "USD"
+                ? "us_stocks"
+                : "uk_stocks"
         }
     }
 
