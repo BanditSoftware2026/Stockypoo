@@ -1419,6 +1419,14 @@ private struct DividendPaymentDetailRow: View {
         return event.paymentDate != record.paymentDate
     }
 
+    private var isManualDividend: Bool {
+        guard let eventID = record.dividendEventID else { return false }
+        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        request.fetchLimit = 1
+        request.predicate = NSPredicate(format: "id == %@", eventID as NSUUID)
+        return (try? context.fetch(request).first?.sourceIdentifier) == ManualDividendService.sourceIdentifier
+    }
+
     private var netAmount: Decimal {
         (record.netAmountGBP ?? .zero).decimalValue
     }
@@ -1430,9 +1438,19 @@ private struct DividendPaymentDetailRow: View {
                 .foregroundColor(.green)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(record.stock?.symbol ?? "Dividend")
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
+                HStack(spacing: 8) {
+                    Text(record.stock?.symbol ?? "Dividend")
+                        .font(.subheadline)
+                        .fontWeight(.semibold)
+                    if isManualDividend {
+                        Text("MANUAL")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundColor(.orange)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.orange.opacity(0.12), in: Capsule())
+                    }
+                }
 
                 Text((record.paymentDate?.formatted(date: .abbreviated, time: .omitted) ?? "—")
                      + (isDateEstimated ? " (estimated)" : ""))
