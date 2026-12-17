@@ -34,17 +34,21 @@ extension Portfolio {
     func refreshTaxPaidTotal(in context: NSManagedObjectContext) throws {
         let taxRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
         taxRequest.predicate = NSPredicate(format: "portfolio == %@", self)
-        let recordedTax = try context.fetch(taxRequest).reduce(Decimal.zero) {
-            $0 + (($1.estimatedTaxGBP ?? .zero).decimalValue)
-        }
+        let capitalGainsTax = try context.fetch(taxRequest)
+            .filter { $0.eventType == .capitalGain }
+            .reduce(Decimal.zero) {
+                $0 + (($1.estimatedTaxGBP ?? .zero).decimalValue)
+            }
 
         let dividendRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
         dividendRequest.predicate = NSPredicate(format: "portfolio == %@", self)
-        let withholdingTax = try context.fetch(dividendRequest).reduce(Decimal.zero) {
-            $0 + (($1.withholdingTaxGBP ?? .zero).decimalValue)
+        let dividendTax = try context.fetch(dividendRequest).reduce(Decimal.zero) {
+            $0
+                + (($1.withholdingTaxGBP ?? .zero).decimalValue)
+                + (($1.estimatedDividendTaxGBP ?? .zero).decimalValue)
         }
 
-        taxPaidGBP = NSDecimalNumber(decimal: recordedTax + withholdingTax)
+        taxPaidGBP = NSDecimalNumber(decimal: capitalGainsTax + dividendTax)
     }
 
     /// Archives this portfolio without deleting any financial records.
