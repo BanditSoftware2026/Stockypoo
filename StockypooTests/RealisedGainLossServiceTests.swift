@@ -553,7 +553,7 @@ final class RealisedGainLossServiceTests: XCTestCase {
         XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, 100)
     }
 
-    func testCashHistoryIncludesNetDividendsAndDatedTaxReserve() throws {
+    func testCashHistoryIncludesNetDividendsWithoutDeductingTaxTwice() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
         let portfolio = makePortfolio(in: context)
@@ -599,7 +599,7 @@ final class RealisedGainLossServiceTests: XCTestCase {
             try service.availableCash(
                 for: portfolio, asOf: utcDate(day: 4), in: context
             ),
-            1_060
+            1_080
         )
     }
 
