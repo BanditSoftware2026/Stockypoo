@@ -20,14 +20,13 @@ extension Portfolio {
         self.startDate = UTCDateBoundary.localCalendarDayAsUTC(for: startDate)
         self.startingCapitalGBP = NSDecimalNumber(decimal: startingCapitalGBP)
         cashBalanceGBP = NSDecimalNumber(decimal: startingCapitalGBP)
-        taxReserveGBP = NSDecimalNumber.zero
+        taxPaidGBP = NSDecimalNumber.zero
         baseCurrencyCode = "GBP"
         isArchived = false
     }
 
     var availableCashGBP: Decimal {
         (cashBalanceGBP ?? .zero).decimalValue
-            - (taxReserveGBP ?? .zero).decimalValue
     }
 
     /// Archives this portfolio without deleting any financial records.
