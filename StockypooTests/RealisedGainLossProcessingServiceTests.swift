@@ -69,6 +69,19 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
             in: context
         )
         XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, Decimal(string: "652.7")!)
+
+        _ = try RealisedGainLossProcessingService().process(
+            calculation,
+            for: portfolio,
+            stock: stock,
+            estimatedCapitalGainsTaxRate: Decimal(string: "0.10")!,
+            annualExemptionGBP: .zero,
+            taxRulesVersion: "simulation-test-v2",
+            in: context
+        )
+        XCTAssertEqual((sale.capitalGainsTaxPaidGBP ?? .zero).decimalValue, Decimal(string: "19.4")!)
+        XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, Decimal(string: "672.1")!)
+        XCTAssertEqual((portfolio.taxPaidGBP ?? .zero).decimalValue, Decimal(string: "19.4")!)
     }
 
     func testUsesCapitalGainsRateAndExemptionForSaleTaxYear() throws {
