@@ -642,12 +642,11 @@ struct ManualStockSplitView: View {
             }
         }
         .navigationTitle("Add Stock Split")
-        .confirmationDialog(
-            "Add a \\(newShares)-for-\\(oldShares) split? You can remove it later from Manage Manual Entries.",
-            isPresented: $isConfirming,
-            titleVisibility: .visible
-        ) {
+        .alert("Confirm stock split", isPresented: $isConfirming) {
             Button("Add") { save() }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("Add a \(newShares)-for-\(oldShares) split? You can remove it later from Manage Manual Entries.")
         }
     }
 
