@@ -452,7 +452,7 @@ struct TaxYearRecalculationService {
             )
             portfolio.cashBalanceGBP = NSDecimalNumber(decimal: cash)
 
-            try snapshotService.rebuildSnapshots(
+            try snapshotService.repairSnapshots(
                 for: portfolio,
                 from: startDate,
                 using: cashHistory,
