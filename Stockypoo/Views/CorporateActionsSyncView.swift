@@ -670,7 +670,7 @@ struct ManualStockSplitView: View {
             holdingRequest.predicate = NSPredicate(format: "stock == %@", stock)
             for holding in try context.fetch(holdingRequest) {
                 guard let portfolio = holding.portfolio else { continue }
-                try PortfolioPerformanceSnapshotService().rebuildSnapshots(
+                try PortfolioPerformanceSnapshotService().repairSnapshots(
                     for: portfolio,
                     from: ManualDividendService.utcDay(effectiveDate),
                     using: PortfolioCashHistoryService(),
