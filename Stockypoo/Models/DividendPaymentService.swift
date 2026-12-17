@@ -526,7 +526,7 @@ struct DividendAutoProcessingService {
                 portfolio.cashBalanceGBP = NSDecimalNumber(decimal: currentCash)
 
                 if let earliestPaymentDate = earliestPaymentByPortfolio[portfolioID] {
-                    try snapshotService.rebuildSnapshots(
+                    try snapshotService.repairSnapshots(
                         for: portfolio,
                         from: earliestPaymentDate,
                         using: cashHistory,
