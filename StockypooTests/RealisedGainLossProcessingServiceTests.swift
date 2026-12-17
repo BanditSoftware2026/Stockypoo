@@ -9,6 +9,7 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
         let portfolio = Portfolio(context: context, name: "Test", startingCapitalGBP: 1_000)
+        portfolio.startDate = utcDate(day: 1).addingTimeInterval(-86_400)
         let stock = makeStock(in: context)
 
         _ = makeTrade(
@@ -46,7 +47,28 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
         XCTAssertEqual(record.taxRulesVersion, "simulation-test-v1")
         XCTAssertEqual(result.totalRealisedGainLossGBP, Decimal(string: "194")!)
         XCTAssertEqual(result.totalEstimatedTaxGBP, Decimal(string: "38.8")!)
-        XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, originalCash)
+        XCTAssertNotEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, originalCash)
+        XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, Decimal(string: "652.7")!)
+        XCTAssertEqual((portfolio.taxPaidGBP ?? .zero).decimalValue, Decimal(string: "38.8")!)
+        XCTAssertEqual(
+            try PortfolioCashHistoryService().availableCash(
+                for: portfolio,
+                asOf: utcDate(day: 3),
+                in: context
+            ),
+            Decimal(string: "652.7")!
+        )
+
+        _ = try RealisedGainLossProcessingService().process(
+            calculation,
+            for: portfolio,
+            stock: stock,
+            estimatedCapitalGainsTaxRate: Decimal(string: "0.20")!,
+            annualExemptionGBP: .zero,
+            taxRulesVersion: "simulation-test-v1",
+            in: context
+        )
+        XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, Decimal(string: "652.7")!)
     }
 
     func testUsesCapitalGainsRateAndExemptionForSaleTaxYear() throws {
@@ -236,11 +258,11 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
             (records.first(where: { $0.portfolio == portfolioB })?.estimatedTaxGBP ?? .zero).decimalValue,
             720
         )
-        XCTAssertEqual((portfolioA.taxReserveGBP ?? .zero).decimalValue, 240)
-        XCTAssertEqual((portfolioB.taxReserveGBP ?? .zero).decimalValue, 720)
+        XCTAssertEqual((portfolioA.taxPaidGBP ?? .zero).decimalValue, 240)
+        XCTAssertEqual((portfolioB.taxPaidGBP ?? .zero).decimalValue, 720)
         XCTAssertEqual(
-            (portfolioA.taxReserveGBP ?? .zero).decimalValue
-                + (portfolioB.taxReserveGBP ?? .zero).decimalValue,
+            (portfolioA.taxPaidGBP ?? .zero).decimalValue
+                + (portfolioB.taxPaidGBP ?? .zero).decimalValue,
             960
         )
     }
@@ -290,8 +312,8 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
             -480
         )
         XCTAssertEqual(
-            (portfolioA.taxReserveGBP ?? .zero).decimalValue
-                + (portfolioB.taxReserveGBP ?? .zero).decimalValue,
+            (portfolioA.taxPaidGBP ?? .zero).decimalValue
+                + (portfolioB.taxPaidGBP ?? .zero).decimalValue,
             480
         )
     }
