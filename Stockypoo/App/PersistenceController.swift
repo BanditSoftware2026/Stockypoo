@@ -42,6 +42,12 @@ final class PersistenceController {
                 } catch {
                     fatalError("Unable to seed Stockypoo simulation rules: \(error)")
                 }
+                if description.type != NSInMemoryStoreType {
+                    Self.backfillCapitalGainsTaxCash(
+                        in: self.container.viewContext,
+                        storeURL: description.url
+                    )
+                }
                 return
             }
             fatalError("Unable to load Stockypoo Core Data store: \(error)")
@@ -221,6 +227,94 @@ final class PersistenceController {
                 Self.logger.error("Opening balance quantity migration failed: \(error.localizedDescription, privacy: .public)")
             }
         }
+    }
+
+    /// Applies CGT to historical sale cash entries once after upgrading to
+    /// the net-of-tax cash model. Per-sale amounts make this safe to retry.
+    private static func backfillCapitalGainsTaxCash(
+        in context: NSManagedObjectContext,
+        storeURL: URL?
+    ) {
+        let storeIdentity = storeURL?.standardizedFileURL.path ?? "default"
+        let migrationKey = "Stockypoo.capitalGainsTaxCashBackfill.v1.\(storeIdentity)"
+        guard !UserDefaults.standard.bool(forKey: migrationKey) else { return }
+
+        context.perform {
+            do {
+                let salesRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+                salesRequest.predicate = NSPredicate(
+                    format: "statusRawValue == %@ AND tradeTypeRawValue == %@",
+                    TransactionStatus.completed.rawValue,
+                    TradeType.sell.rawValue
+                )
+                salesRequest.sortDescriptors = [
+                    NSSortDescriptor(key: "executedAt", ascending: true)
+                ]
+
+                var firstSaleByTaxYear: [String: TradeTransaction] = [:]
+                for sale in try context.fetch(salesRequest) {
+                    guard let date = sale.executedAt else { continue }
+                    let taxYear = Self.ukTaxYearKey(for: date)
+                    if firstSaleByTaxYear[taxYear] == nil {
+                        firstSaleByTaxYear[taxYear] = sale
+                    }
+                }
+
+                for sale in firstSaleByTaxYear.values.sorted(by: {
+                    ($0.executedAt ?? .distantPast) < ($1.executedAt ?? .distantPast)
+                }) {
+                    guard let portfolio = sale.portfolio,
+                          let stock = sale.stock,
+                          let date = sale.executedAt else {
+                        continue
+                    }
+
+                    let history = try RealisedGainLossService().calculate(
+                        for: portfolio,
+                        stock: stock,
+                        in: context
+                    )
+                    _ = try RealisedGainLossProcessingService().process(
+                        history,
+                        for: portfolio,
+                        stock: stock,
+                        taxYearDate: date,
+                        in: context
+                    )
+                    if context.hasChanges {
+                        try context.save()
+                    }
+                }
+
+                let cashHistory = PortfolioCashHistoryService()
+                let portfolioRequest = NSFetchRequest<Portfolio>(entityName: "Portfolio")
+                for portfolio in try context.fetch(portfolioRequest) {
+                    try portfolio.refreshTaxPaidTotal(in: context)
+                    let cash = try cashHistory.cashBalance(
+                        for: portfolio,
+                        asOf: Date(),
+                        in: context
+                    )
+                    portfolio.cashBalanceGBP = NSDecimalNumber(decimal: cash)
+                }
+
+                if context.hasChanges {
+                    try context.save()
+                }
+                UserDefaults.standard.set(true, forKey: migrationKey)
+            } catch {
+                Self.logger.error("CGT cash migration failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    private static func ukTaxYearKey(for date: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/London")!
+        let year = calendar.component(.year, from: date)
+        let start = calendar.date(from: DateComponents(year: year, month: 4, day: 6))!
+        let startYear = date >= start ? year : year - 1
+        return String(format: "%d/%02d", startYear, (startYear + 1) % 100)
     }
 
     /// Cleans up exchange rates created before currency codes and dates
