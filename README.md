@@ -355,7 +355,7 @@ Currency conversion should be visible and traceable. A converted amount should n
 
 ### Tax
 
-Stockypoo includes a simplified tax simulation for educational purposes. It is intended to demonstrate how taxable events and reserves can affect a portfolio.
+Stockypoo includes a simplified tax simulation for educational purposes. Dividend withholding and estimated dividend tax are deducted before net dividend cash is credited. Capital gains tax is deducted from sale proceeds and recalculated when later transactions or tax rules change. The cumulative Tax Paid figure is a reporting total, not a further restriction on available cash.
 
 The tax engine is not a tax-return calculator and must not be relied upon for actual tax decisions. Rules can differ by jurisdiction and change over time. The simulator deliberately favours understandable, configurable behaviour over exact compliance with real tax legislation.
 
