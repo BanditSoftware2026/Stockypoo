@@ -269,7 +269,7 @@ struct LondonStrategicEdgeMCPClient {
                     "The MCP \(method) event-stream response had no data field (HTTP \(http.statusCode), Content-Type: \(contentType)). Response: \(preview)"
                 )
             }
-            let eventText = dataLines.joined(separator: "\\n")
+            let eventText = dataLines.joined(separator: "\n")
             guard let eventData = eventText.data(using: .utf8) else {
                 throw LondonStrategicEdgeError.invalidMCPResponse(
                     "The MCP \(method) event-stream data could not be decoded as UTF-8."
