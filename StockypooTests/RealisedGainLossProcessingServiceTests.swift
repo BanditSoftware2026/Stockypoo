@@ -285,6 +285,9 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
         let context = persistence.container.viewContext
         let portfolioA = Portfolio(context: context, name: "Portfolio A")
         let portfolioB = Portfolio(context: context, name: "Portfolio B")
+        let startDate = utcDate(day: 1).addingTimeInterval(-86_400)
+        portfolioA.startDate = startDate
+        portfolioB.startDate = startDate
         let stock = makeStock(in: context)
 
         _ = makeTrade(in: context, portfolio: portfolioA, stock: stock,
@@ -329,6 +332,8 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
                 + (portfolioB.taxPaidGBP ?? .zero).decimalValue,
             480
         )
+        XCTAssertEqual((portfolioA.cashBalanceGBP ?? .zero).decimalValue, 106_040)
+        XCTAssertEqual((portfolioB.cashBalanceGBP ?? .zero).decimalValue, 98_480)
     }
 
     private func makeStock(in context: NSManagedObjectContext) -> Stock {
