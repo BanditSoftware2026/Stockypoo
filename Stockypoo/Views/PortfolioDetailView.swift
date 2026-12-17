@@ -86,8 +86,8 @@ struct PortfolioDetailView: View {
         }
     }
 
-    private var taxReserveGBP: Decimal {
-        (portfolio.taxReserveGBP ?? .zero).decimalValue
+    private var taxPaidGBP: Decimal {
+        (portfolio.taxPaidGBP ?? .zero).decimalValue
     }
 
     private var startingCapitalGBP: Decimal {
@@ -633,8 +633,8 @@ struct PortfolioDetailView: View {
                 )
 
                 SummaryMetric(
-                    title: "Tax reserve",
-                    value: taxReserveGBP,
+                    title: "Tax paid",
+                    value: taxPaidGBP,
                     currencyCode: currencyCode,
                     symbol: "building.columns"
                 )
