@@ -42,6 +42,7 @@ struct CorporateActionsSyncView: View {
 
             Section {
                 NavigationLink("Add Dividend Manually") { ManualDividendView() }
+                NavigationLink("Add Stock Split Manually") { ManualStockSplitView() }
             }
 
             Section {
@@ -428,3 +429,93 @@ struct ManualDividendView: View {
     }
 }
 
+struct ManualStockSplitView: View {
+    @Environment(\.managedObjectContext) private var context
+    @FetchRequest(sortDescriptors: [NSSortDescriptor(key: "symbol", ascending: true)])
+    private var stocks: FetchedResults<Stock>
+
+    @State private var stockID: NSManagedObjectID?
+    @State private var effectiveDate = Date()
+    @State private var newShares = ""
+    @State private var oldShares = "1"
+    @State private var message: String?
+    @State private var isConfirming = false
+
+    private func number(_ text: String) -> Decimal? {
+        Decimal(string: text.replacingOccurrences(of: ",", with: "."))
+    }
+
+    var body: some View {
+        Form {
+            Picker("Stock", selection: $stockID) {
+                Text("Choose").tag(NSManagedObjectID?.none)
+                ForEach(stocks, id: \.objectID) { stock in
+                    Text(stock.symbol ?? "—").tag(Optional(stock.objectID))
+                }
+            }
+            DatePicker("Effective date", selection: $effectiveDate, displayedComponents: .date)
+            Section("For a 4-for-1 split, enter 4 new and 1 old") {
+                LabeledContent("New shares") {
+                    TextField("New", text: $newShares)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                }
+                LabeledContent("Old shares") {
+                    TextField("Old", text: $oldShares)
+                        .keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                }
+            }
+
+            Button("Add Split") { isConfirming = true }
+                .disabled(stockID == nil || number(newShares) == nil || number(oldShares) == nil)
+
+            if let message {
+                Text(message).font(.footnote)
+            }
+        }
+        .navigationTitle("Add Stock Split")
+        .confirmationDialog(
+            "Add a \\(newShares)-for-\\(oldShares) split? It cannot be edited or removed here.",
+            isPresented: $isConfirming,
+            titleVisibility: .visible
+        ) {
+            Button("Add") { save() }
+        }
+    }
+
+    private func save() {
+        guard let stockID,
+              let new = number(newShares),
+              let old = number(oldShares),
+              let stock = stocks.first(where: { $0.objectID == stockID }) else { return }
+        do {
+            try ManualStockSplitService().add(
+                stock: stock,
+                effectiveDate: effectiveDate,
+                newShares: new,
+                oldShares: old,
+                in: context
+            )
+            try context.save()
+
+            // Share counts changed, so redraw the performance history.
+            let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+            holdingRequest.predicate = NSPredicate(format: "stock == %@", stock)
+            for holding in try context.fetch(holdingRequest) {
+                guard let portfolio = holding.portfolio else { continue }
+                try PortfolioPerformanceSnapshotService().rebuildSnapshots(
+                    for: portfolio,
+                    from: ManualDividendService.utcDay(effectiveDate),
+                    using: PortfolioCashHistoryService(),
+                    in: context
+                )
+            }
+            if context.hasChanges { try context.save() }
+            message = "Split saved."
+            newShares = ""
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+}
