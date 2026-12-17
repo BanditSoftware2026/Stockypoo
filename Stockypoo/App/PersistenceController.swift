@@ -303,6 +303,7 @@ final class PersistenceController {
                 }
                 UserDefaults.standard.set(true, forKey: migrationKey)
             } catch {
+                context.rollback()
                 Self.logger.error("CGT cash migration failed: \(error.localizedDescription, privacy: .public)")
             }
         }
