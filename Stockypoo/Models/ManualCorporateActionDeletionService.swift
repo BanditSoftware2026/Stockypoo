@@ -221,13 +221,7 @@ struct ManualCorporateActionDeletionService {
             )
             portfolio.cashBalanceGBP = NSDecimalNumber(decimal: cash)
 
-            let taxRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
-            taxRequest.predicate = NSPredicate(format: "portfolio == %@", portfolio)
-            let taxRecords = try context.fetch(taxRequest)
-            let taxPaid = taxRecords.reduce(Decimal.zero) {
-                $0 + (($1.estimatedTaxGBP ?? .zero).decimalValue)
-            }
-            portfolio.taxPaidGBP = NSDecimalNumber(decimal: taxPaid)
+            try portfolio.refreshTaxPaidTotal(in: context)
 
             try snapshotService.rebuildSnapshots(
                 for: portfolio,
