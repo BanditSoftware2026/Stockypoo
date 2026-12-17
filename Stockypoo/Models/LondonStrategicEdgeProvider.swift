@@ -84,12 +84,11 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         return "Connected to London Strategic Edge. UK shares are available on the \(plan) plan."
     }
 
-    /// Returns the first date included in this key's dated reference datasets.
-    /// The Free plan exposes the most recent ten years; paid plans may start earlier.
+    /// Corporate actions are retrieved through MCP, whose corporate-action
+    /// catalogue is independent of the REST candle-history boundary.
+    /// Do not clamp dividend and split history to the REST usage start date.
     func referenceHistoryStartDate() async throws -> Date? {
-        let usage: UsageResponse = try await requestJSON(path: "/v3/usage", queryItems: [])
-        guard let first = usage.dataHistory?.first else { return nil }
-        return Self.utcDateFormatter.date(from: first).map { Self.utcStartOfDay(for: $0) }
+        nil
     }
 
     func searchInstruments(matching query: String) async throws -> [LondonStrategicEdgeInstrument] {
@@ -209,9 +208,9 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         // dividend history, including payment and record dates. Keep the
         // existing REST path for non-UK listings.
         if ["LSE", "AIM"].contains(instrument.exchangeCode.uppercased()) {
-            return try await LondonStrategicEdgeMCPClient(apiKey: apiKey, session: session)
+            let actions = try await LondonStrategicEdgeMCPClient(apiKey: apiKey, session: session)
                 .corporateActions(for: instrument, from: startDate, through: endDate)
-                .dividends
+            return actions.dividends
         }
 
         // Non-sterling listings (such as US shares) are not under GB. Ask
@@ -273,9 +272,9 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         guard startDate <= endDate else { return [] }
 
         if ["LSE", "AIM"].contains(instrument.exchangeCode.uppercased()) {
-            return try await LondonStrategicEdgeMCPClient(apiKey: apiKey, session: session)
+            let actions = try await LondonStrategicEdgeMCPClient(apiKey: apiKey, session: session)
                 .corporateActions(for: instrument, from: startDate, through: endDate)
-                .splits
+            return actions.splits
         }
 
         // US and other non-sterling listings are not found under GB. London
