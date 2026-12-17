@@ -7,57 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		F80000000000000000000003 /* MarketIndexCatalogueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000004 /* MarketIndexCatalogueView.swift */; };
-		F80000000000000000000001 /* MarketIndices.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000002 /* MarketIndices.swift */; };
-		941000000000000000000001 /* LondonStrategicEdgeMCPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 941000000000000000000002 /* LondonStrategicEdgeMCPClient.swift */; };
-		E40000000000000000000001 /* LondonStrategicEdgeProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40000000000000000000002 /* LondonStrategicEdgeProvider.swift */; };
-		E40000000000000000000003 /* LondonStrategicEdgeProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40000000000000000000004 /* LondonStrategicEdgeProviderTests.swift */; };
-		9A0000000000000000000001 /* TaxSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0000000000000000000002 /* TaxSettingsView.swift */; };
-		F30000000000000000000001 /* SimulationRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000002 /* SimulationRules.swift */; };
-		F30000000000000000000003 /* HistoricalTaxYearDefaultsSeeder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000004 /* HistoricalTaxYearDefaultsSeeder.swift */; };
-		A70000000000000000000001 /* InvestmentPurchaseService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70000000000000000000002 /* InvestmentPurchaseService.swift */; };
-		A80000000000000000000001 /* BuyInvestmentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A80000000000000000000002 /* BuyInvestmentView.swift */; };
-		C20000000000000000000001 /* SellInvestmentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000002 /* SellInvestmentView.swift */; };
-		F20000000000000000000001 /* TaxSummaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000002 /* TaxSummaryView.swift */; };
-		E30000000000000000000001 /* MarketReferenceData.swift in Sources */ = {isa = PBXBuildFile; fileRef = E30000000000000000000002 /* MarketReferenceData.swift */; };
-		D30000000000000000000001 /* TwelveDataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000002 /* TwelveDataProvider.swift */; };
-		D50000000000000000000001 /* AlphaVantageProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50000000000000000000002 /* AlphaVantageProvider.swift */; };
-		D60000000000000000000001 /* MarketDataStockSplitSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D60000000000000000000002 /* MarketDataStockSplitSyncService.swift */; };
-		D80000000000000000000001 /* MarketDataStockSplitCatalogueSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D80000000000000000000002 /* MarketDataStockSplitCatalogueSyncService.swift */; };
-		D90000000000000000000001 /* CorporateActionsSyncView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D90000000000000000000002 /* CorporateActionsSyncView.swift */; };
 		940000000000000000000001 /* ManualCorporateActionDeletionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 940000000000000000000002 /* ManualCorporateActionDeletionService.swift */; };
-		D70000000000000000000001 /* MarketDataStockSplitSyncServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D70000000000000000000002 /* MarketDataStockSplitSyncServiceTests.swift */; };
-		D20000000000000000000001 /* ProviderSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000002 /* ProviderSettingsView.swift */; };
-		C10000000000000000000001 /* PortfolioPerformanceSnapshotService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000002 /* PortfolioPerformanceSnapshotService.swift */; };
-		C10000000000000000000003 /* PortfolioPerformanceSnapshotServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000004 /* PortfolioPerformanceSnapshotServiceTests.swift */; };
-		F10000000000000000000001 /* PortfolioMarketValuationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* PortfolioMarketValuationService.swift */; };
-		F10000000000000000000003 /* PortfolioMarketValuationServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000004 /* PortfolioMarketValuationServiceTests.swift */; };
-
-		E20000000000000000000001 /* RealisedGainLossProcessingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000002 /* RealisedGainLossProcessingService.swift */; };
-		E10000000000000000000001 /* RealisedGainLossService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000002 /* RealisedGainLossService.swift */; };
-		E20000000000000000000003 /* RealisedGainLossProcessingServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000004 /* RealisedGainLossProcessingServiceTests.swift */; };
-		E10000000000000000000003 /* RealisedGainLossServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000004 /* RealisedGainLossServiceTests.swift */; };
-		D10000000000000000000001 /* DividendPaymentService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000002 /* DividendPaymentService.swift */; };
-		D10000000000000000000003 /* DividendPaymentServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000004 /* DividendPaymentServiceTests.swift */; };
-		BC0000000000000000000001 /* ExchangeRateLookupService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000002 /* ExchangeRateLookupService.swift */; };
-		BC0000000000000000000003 /* ExchangeRateLookupServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000004 /* ExchangeRateLookupServiceTests.swift */; };
-		BB0000000000000000000001 /* DividendCalculationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000002 /* DividendCalculationService.swift */; };
-		BB0000000000000000000003 /* DividendCalculationServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000004 /* DividendCalculationServiceTests.swift */; };
-		B70000000000000000000001 /* MarketDataCatalogueSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70000000000000000000002 /* MarketDataCatalogueSyncService.swift */; };
-		B80000000000000000000001 /* MarketDataDividendSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B80000000000000000000002 /* MarketDataDividendSyncService.swift */; };
-		B90000000000000000000001 /* MarketDataDividendSyncServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B90000000000000000000002 /* MarketDataDividendSyncServiceTests.swift */; };
-		BA0000000000000000000001 /* MarketDataDividendCatalogueSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA0000000000000000000002 /* MarketDataDividendCatalogueSyncService.swift */; };
-		BA0000000000000000000003 /* MarketDataDividendCatalogueSyncServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA0000000000000000000004 /* MarketDataDividendCatalogueSyncServiceTests.swift */; };
-		B70000000000000000000003 /* MarketDataCatalogueSyncServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70000000000000000000004 /* MarketDataCatalogueSyncServiceTests.swift */; };
-		A60000000000000000000001 /* MarketDataSyncState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000002 /* MarketDataSyncState.swift */; };
-		A60000000000000000000003 /* MarketDataSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000004 /* MarketDataSyncService.swift */; };
-		A60000000000000000000005 /* MarketDataSyncServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000006 /* MarketDataSyncServiceTests.swift */; };
-		D40000000000000000000001 /* TwelveDataProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D40000000000000000000002 /* TwelveDataProviderTests.swift */; };
-		A50000000000000000000001 /* MarketDataImportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50000000000000000000002 /* MarketDataImportService.swift */; };
-		A50000000000000000000003 /* MarketDataImportServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50000000000000000000004 /* MarketDataImportServiceTests.swift */; };
-		A40000000000000000000001 /* MarketDataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = A40000000000000000000002 /* MarketDataProvider.swift */; };
-		A30000000000000000000001 /* MarketDataModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000002 /* MarketDataModels.swift */; };
-		A20000000000000000000001 /* StockCatalogueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* StockCatalogueView.swift */; };
+		941000000000000000000001 /* LondonStrategicEdgeMCPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 941000000000000000000002 /* LondonStrategicEdgeMCPClient.swift */; };
+		9587C2AB30D4599300D6C4A8 /*  LondonStrategicEdgeMCPSession .swift in Sources */ = {isa = PBXBuildFile; fileRef = 9587C2AA30D4599300D6C4A8 /*  LondonStrategicEdgeMCPSession .swift */; };
+		9587C2AD30D459B800D6C4A8 /* LondonStrategicEdgeCorporateActionsParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9587C2AC30D459B800D6C4A8 /* LondonStrategicEdgeCorporateActionsParser.swift */; };
 		95BD43F230CAB82600C6662A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 95BD43F130CAB82600C6662A /* Assets.xcassets */; };
 		95BD43F530CAB82600C6662A /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 95BD43F430CAB82600C6662A /* Preview Assets.xcassets */; };
 		95BD43FE30CAB85900C6662A /* StockypooApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD43FC30CAB85900C6662A /* StockypooApp.swift */; };
@@ -71,11 +24,59 @@
 		95BD440F30CAB86700C6662A /* DividendRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD440730CAB86700C6662A /* DividendRecord.swift */; };
 		95BD441030CAB86700C6662A /* TaxTransaction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD440830CAB86700C6662A /* TaxTransaction.swift */; };
 		95BD441330CAB87100C6662A /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD441230CAB87100C6662A /* ContentView.swift */; };
-		A10000000000000000000001 /* PortfolioDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002 /* PortfolioDetailView.swift */; };
-		F60000000000000000000001 /* InvestmentDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F60000000000000000000002 /* InvestmentDetailView.swift */; };
 		95E0FEE630CAE1D400F7251E /* Stockypoo.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = 95BD441430CABE0900C6662A /* Stockypoo.xcdatamodeld */; };
 		95E0FEEE30CAE6CF00F7251E /* StockypooTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95E0FEED30CAE6CF00F7251E /* StockypooTests.swift */; };
 		95E0FEF530CAE74500F7251E /* PersistenceControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95E0FEF430CAE74500F7251E /* PersistenceControllerTests.swift */; };
+		9A0000000000000000000001 /* TaxSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0000000000000000000002 /* TaxSettingsView.swift */; };
+		A10000000000000000000001 /* PortfolioDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002 /* PortfolioDetailView.swift */; };
+		A20000000000000000000001 /* StockCatalogueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* StockCatalogueView.swift */; };
+		A30000000000000000000001 /* MarketDataModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000002 /* MarketDataModels.swift */; };
+		A40000000000000000000001 /* MarketDataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = A40000000000000000000002 /* MarketDataProvider.swift */; };
+		A50000000000000000000001 /* MarketDataImportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50000000000000000000002 /* MarketDataImportService.swift */; };
+		A50000000000000000000003 /* MarketDataImportServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50000000000000000000004 /* MarketDataImportServiceTests.swift */; };
+		A60000000000000000000001 /* MarketDataSyncState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000002 /* MarketDataSyncState.swift */; };
+		A60000000000000000000003 /* MarketDataSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000004 /* MarketDataSyncService.swift */; };
+		A60000000000000000000005 /* MarketDataSyncServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000006 /* MarketDataSyncServiceTests.swift */; };
+		A70000000000000000000001 /* InvestmentPurchaseService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70000000000000000000002 /* InvestmentPurchaseService.swift */; };
+		A80000000000000000000001 /* BuyInvestmentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A80000000000000000000002 /* BuyInvestmentView.swift */; };
+		B70000000000000000000001 /* MarketDataCatalogueSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70000000000000000000002 /* MarketDataCatalogueSyncService.swift */; };
+		B70000000000000000000003 /* MarketDataCatalogueSyncServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70000000000000000000004 /* MarketDataCatalogueSyncServiceTests.swift */; };
+		B80000000000000000000001 /* MarketDataDividendSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B80000000000000000000002 /* MarketDataDividendSyncService.swift */; };
+		B90000000000000000000001 /* MarketDataDividendSyncServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B90000000000000000000002 /* MarketDataDividendSyncServiceTests.swift */; };
+		BA0000000000000000000001 /* MarketDataDividendCatalogueSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA0000000000000000000002 /* MarketDataDividendCatalogueSyncService.swift */; };
+		BA0000000000000000000003 /* MarketDataDividendCatalogueSyncServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA0000000000000000000004 /* MarketDataDividendCatalogueSyncServiceTests.swift */; };
+		BB0000000000000000000001 /* DividendCalculationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000002 /* DividendCalculationService.swift */; };
+		BB0000000000000000000003 /* DividendCalculationServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0000000000000000000004 /* DividendCalculationServiceTests.swift */; };
+		BC0000000000000000000001 /* ExchangeRateLookupService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000002 /* ExchangeRateLookupService.swift */; };
+		BC0000000000000000000003 /* ExchangeRateLookupServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0000000000000000000004 /* ExchangeRateLookupServiceTests.swift */; };
+		C10000000000000000000001 /* PortfolioPerformanceSnapshotService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000002 /* PortfolioPerformanceSnapshotService.swift */; };
+		C10000000000000000000003 /* PortfolioPerformanceSnapshotServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000004 /* PortfolioPerformanceSnapshotServiceTests.swift */; };
+		C20000000000000000000001 /* SellInvestmentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000002 /* SellInvestmentView.swift */; };
+		D10000000000000000000001 /* DividendPaymentService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000002 /* DividendPaymentService.swift */; };
+		D10000000000000000000003 /* DividendPaymentServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000004 /* DividendPaymentServiceTests.swift */; };
+		D20000000000000000000001 /* ProviderSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000002 /* ProviderSettingsView.swift */; };
+		D30000000000000000000001 /* TwelveDataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000002 /* TwelveDataProvider.swift */; };
+		D40000000000000000000001 /* TwelveDataProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D40000000000000000000002 /* TwelveDataProviderTests.swift */; };
+		D50000000000000000000001 /* AlphaVantageProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = D50000000000000000000002 /* AlphaVantageProvider.swift */; };
+		D60000000000000000000001 /* MarketDataStockSplitSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D60000000000000000000002 /* MarketDataStockSplitSyncService.swift */; };
+		D70000000000000000000001 /* MarketDataStockSplitSyncServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D70000000000000000000002 /* MarketDataStockSplitSyncServiceTests.swift */; };
+		D80000000000000000000001 /* MarketDataStockSplitCatalogueSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D80000000000000000000002 /* MarketDataStockSplitCatalogueSyncService.swift */; };
+		D90000000000000000000001 /* CorporateActionsSyncView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D90000000000000000000002 /* CorporateActionsSyncView.swift */; };
+		E10000000000000000000001 /* RealisedGainLossService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000002 /* RealisedGainLossService.swift */; };
+		E10000000000000000000003 /* RealisedGainLossServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000004 /* RealisedGainLossServiceTests.swift */; };
+		E20000000000000000000001 /* RealisedGainLossProcessingService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000002 /* RealisedGainLossProcessingService.swift */; };
+		E20000000000000000000003 /* RealisedGainLossProcessingServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20000000000000000000004 /* RealisedGainLossProcessingServiceTests.swift */; };
+		E30000000000000000000001 /* MarketReferenceData.swift in Sources */ = {isa = PBXBuildFile; fileRef = E30000000000000000000002 /* MarketReferenceData.swift */; };
+		E40000000000000000000001 /* LondonStrategicEdgeProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40000000000000000000002 /* LondonStrategicEdgeProvider.swift */; };
+		E40000000000000000000003 /* LondonStrategicEdgeProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40000000000000000000004 /* LondonStrategicEdgeProviderTests.swift */; };
+		F10000000000000000000001 /* PortfolioMarketValuationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* PortfolioMarketValuationService.swift */; };
+		F10000000000000000000003 /* PortfolioMarketValuationServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000004 /* PortfolioMarketValuationServiceTests.swift */; };
+		F20000000000000000000001 /* TaxSummaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000002 /* TaxSummaryView.swift */; };
+		F30000000000000000000001 /* SimulationRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000002 /* SimulationRules.swift */; };
+		F30000000000000000000003 /* HistoricalTaxYearDefaultsSeeder.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30000000000000000000004 /* HistoricalTaxYearDefaultsSeeder.swift */; };
+		F60000000000000000000001 /* InvestmentDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F60000000000000000000002 /* InvestmentDetailView.swift */; };
+		F80000000000000000000001 /* MarketIndices.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000002 /* MarketIndices.swift */; };
+		F80000000000000000000003 /* MarketIndexCatalogueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000004 /* MarketIndexCatalogueView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -89,64 +90,10 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		F90000000000000000000002 /* StockypooV8.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV8.xcdatamodel; sourceTree = "<group>"; };
-		F91000000000000000000002 /* StockypooV9.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV9.xcdatamodel; sourceTree = "<group>"; };
-		F80000000000000000000004 /* MarketIndexCatalogueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketIndexCatalogueView.swift; sourceTree = "<group>"; };
-		F80000000000000000000002 /* MarketIndices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketIndices.swift; sourceTree = "<group>"; };
-		941000000000000000000002 /* LondonStrategicEdgeMCPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeMCPClient.swift; sourceTree = "<group>"; };
-		E40000000000000000000002 /* LondonStrategicEdgeProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeProvider.swift; sourceTree = "<group>"; };
-		E40000000000000000000004 /* LondonStrategicEdgeProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeProviderTests.swift; sourceTree = "<group>"; };
-		9A0000000000000000000002 /* TaxSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaxSettingsView.swift; sourceTree = "<group>"; };
-		F30000000000000000000002 /* SimulationRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulationRules.swift; sourceTree = "<group>"; };
-		F30000000000000000000004 /* HistoricalTaxYearDefaultsSeeder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoricalTaxYearDefaultsSeeder.swift; sourceTree = "<group>"; };
-		95BD441730CABE0900C6662A /* StockypooV3.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV3.xcdatamodel; sourceTree = "<group>"; };
-		C40000000000000000000002 /* StockypooV4.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV4.xcdatamodel; sourceTree = "<group>"; };
-		C50000000000000000000002 /* StockypooV5.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV5.xcdatamodel; sourceTree = "<group>"; };
-		C60000000000000000000002 /* StockypooV6.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV6.xcdatamodel; sourceTree = "<group>"; };
-		C70000000000000000000002 /* StockypooV7.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV7.xcdatamodel; sourceTree = "<group>"; };
-		A70000000000000000000002 /* InvestmentPurchaseService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InvestmentPurchaseService.swift; sourceTree = "<group>"; };
-		A80000000000000000000002 /* BuyInvestmentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyInvestmentView.swift; sourceTree = "<group>"; };
-		C20000000000000000000002 /* SellInvestmentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SellInvestmentView.swift; sourceTree = "<group>"; };
-		F20000000000000000000002 /* TaxSummaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaxSummaryView.swift; sourceTree = "<group>"; };
-		E30000000000000000000002 /* MarketReferenceData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketReferenceData.swift; sourceTree = "<group>"; };
-		D30000000000000000000002 /* TwelveDataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwelveDataProvider.swift; sourceTree = "<group>"; };
-		D50000000000000000000002 /* AlphaVantageProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlphaVantageProvider.swift; sourceTree = "<group>"; };
-		D60000000000000000000002 /* MarketDataStockSplitSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataStockSplitSyncService.swift; sourceTree = "<group>"; };
-		D80000000000000000000002 /* MarketDataStockSplitCatalogueSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataStockSplitCatalogueSyncService.swift; sourceTree = "<group>"; };
-		D90000000000000000000002 /* CorporateActionsSyncView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CorporateActionsSyncView.swift; sourceTree = "<group>"; };
 		940000000000000000000002 /* ManualCorporateActionDeletionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualCorporateActionDeletionService.swift; sourceTree = "<group>"; };
-		D70000000000000000000002 /* MarketDataStockSplitSyncServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataStockSplitSyncServiceTests.swift; sourceTree = "<group>"; };
-		D20000000000000000000002 /* ProviderSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderSettingsView.swift; sourceTree = "<group>"; };
-		C10000000000000000000002 /* PortfolioPerformanceSnapshotService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioPerformanceSnapshotService.swift; sourceTree = "<group>"; };
-		C10000000000000000000004 /* PortfolioPerformanceSnapshotServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioPerformanceSnapshotServiceTests.swift; sourceTree = "<group>"; };
-		F10000000000000000000002 /* PortfolioMarketValuationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioMarketValuationService.swift; sourceTree = "<group>"; };
-		F10000000000000000000004 /* PortfolioMarketValuationServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioMarketValuationServiceTests.swift; sourceTree = "<group>"; };
-
-		E20000000000000000000002 /* RealisedGainLossProcessingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealisedGainLossProcessingService.swift; sourceTree = "<group>"; };
-		E10000000000000000000002 /* RealisedGainLossService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealisedGainLossService.swift; sourceTree = "<group>"; };
-		E20000000000000000000004 /* RealisedGainLossProcessingServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealisedGainLossProcessingServiceTests.swift; sourceTree = "<group>"; };
-		E10000000000000000000004 /* RealisedGainLossServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealisedGainLossServiceTests.swift; sourceTree = "<group>"; };
-		D10000000000000000000002 /* DividendPaymentService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendPaymentService.swift; sourceTree = "<group>"; };
-		D10000000000000000000004 /* DividendPaymentServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendPaymentServiceTests.swift; sourceTree = "<group>"; };
-		BC0000000000000000000002 /* ExchangeRateLookupService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExchangeRateLookupService.swift; sourceTree = "<group>"; };
-		BC0000000000000000000004 /* ExchangeRateLookupServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExchangeRateLookupServiceTests.swift; sourceTree = "<group>"; };
-		BB0000000000000000000002 /* DividendCalculationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendCalculationService.swift; sourceTree = "<group>"; };
-		BB0000000000000000000004 /* DividendCalculationServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendCalculationServiceTests.swift; sourceTree = "<group>"; };
-		B70000000000000000000002 /* MarketDataCatalogueSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataCatalogueSyncService.swift; sourceTree = "<group>"; };
-		B80000000000000000000002 /* MarketDataDividendSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataDividendSyncService.swift; sourceTree = "<group>"; };
-		B90000000000000000000002 /* MarketDataDividendSyncServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataDividendSyncServiceTests.swift; sourceTree = "<group>"; };
-		BA0000000000000000000002 /* MarketDataDividendCatalogueSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataDividendCatalogueSyncService.swift; sourceTree = "<group>"; };
-		BA0000000000000000000004 /* MarketDataDividendCatalogueSyncServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataDividendCatalogueSyncServiceTests.swift; sourceTree = "<group>"; };
-		B70000000000000000000004 /* MarketDataCatalogueSyncServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataCatalogueSyncServiceTests.swift; sourceTree = "<group>"; };
-		A60000000000000000000002 /* MarketDataSyncState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataSyncState.swift; sourceTree = "<group>"; };
-		A60000000000000000000004 /* MarketDataSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataSyncService.swift; sourceTree = "<group>"; };
-		A60000000000000000000006 /* MarketDataSyncServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataSyncServiceTests.swift; sourceTree = "<group>"; };
-		D40000000000000000000002 /* TwelveDataProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwelveDataProviderTests.swift; sourceTree = "<group>"; };
-		A50000000000000000000002 /* MarketDataImportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataImportService.swift; sourceTree = "<group>"; };
-		A50000000000000000000004 /* MarketDataImportServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataImportServiceTests.swift; sourceTree = "<group>"; };
-		A40000000000000000000002 /* MarketDataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataProvider.swift; sourceTree = "<group>"; };
-		A30000000000000000000002 /* MarketDataModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataModels.swift; sourceTree = "<group>"; };
-		A20000000000000000000002 /* StockCatalogueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockCatalogueView.swift; sourceTree = "<group>"; };
+		941000000000000000000002 /* LondonStrategicEdgeMCPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeMCPClient.swift; sourceTree = "<group>"; };
+		9587C2AA30D4599300D6C4A8 /*  LondonStrategicEdgeMCPSession .swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = " LondonStrategicEdgeMCPSession .swift"; sourceTree = "<group>"; };
+		9587C2AC30D459B800D6C4A8 /* LondonStrategicEdgeCorporateActionsParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeCorporateActionsParser.swift; sourceTree = "<group>"; };
 		95BD43EA30CAB82500C6662A /* Stockypoo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Stockypoo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		95BD43F130CAB82600C6662A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		95BD43F430CAB82600C6662A /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
@@ -161,13 +108,68 @@
 		95BD440730CAB86700C6662A /* DividendRecord.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DividendRecord.swift; sourceTree = "<group>"; };
 		95BD440830CAB86700C6662A /* TaxTransaction.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = TaxTransaction.swift; sourceTree = "<group>"; };
 		95BD441230CAB87100C6662A /* ContentView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
-		A10000000000000000000002 /* PortfolioDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioDetailView.swift; sourceTree = "<group>"; };
-		F60000000000000000000002 /* InvestmentDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InvestmentDetailView.swift; sourceTree = "<group>"; };
 		95BD441530CABE0900C6662A /* Stockypoo.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = Stockypoo.xcdatamodel; sourceTree = "<group>"; };
 		95BD441630CABE0900C6662A /* StockypooV2.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV2.xcdatamodel; sourceTree = "<group>"; };
+		95BD441730CABE0900C6662A /* StockypooV3.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV3.xcdatamodel; sourceTree = "<group>"; };
 		95E0FEEB30CAE6CE00F7251E /* StockypooTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StockypooTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		95E0FEED30CAE6CF00F7251E /* StockypooTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockypooTests.swift; sourceTree = "<group>"; };
 		95E0FEF430CAE74500F7251E /* PersistenceControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceControllerTests.swift; sourceTree = "<group>"; };
+		9A0000000000000000000002 /* TaxSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaxSettingsView.swift; sourceTree = "<group>"; };
+		A10000000000000000000002 /* PortfolioDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioDetailView.swift; sourceTree = "<group>"; };
+		A20000000000000000000002 /* StockCatalogueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockCatalogueView.swift; sourceTree = "<group>"; };
+		A30000000000000000000002 /* MarketDataModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataModels.swift; sourceTree = "<group>"; };
+		A40000000000000000000002 /* MarketDataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataProvider.swift; sourceTree = "<group>"; };
+		A50000000000000000000002 /* MarketDataImportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataImportService.swift; sourceTree = "<group>"; };
+		A50000000000000000000004 /* MarketDataImportServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataImportServiceTests.swift; sourceTree = "<group>"; };
+		A60000000000000000000002 /* MarketDataSyncState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataSyncState.swift; sourceTree = "<group>"; };
+		A60000000000000000000004 /* MarketDataSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataSyncService.swift; sourceTree = "<group>"; };
+		A60000000000000000000006 /* MarketDataSyncServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataSyncServiceTests.swift; sourceTree = "<group>"; };
+		A70000000000000000000002 /* InvestmentPurchaseService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InvestmentPurchaseService.swift; sourceTree = "<group>"; };
+		A80000000000000000000002 /* BuyInvestmentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyInvestmentView.swift; sourceTree = "<group>"; };
+		B70000000000000000000002 /* MarketDataCatalogueSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataCatalogueSyncService.swift; sourceTree = "<group>"; };
+		B70000000000000000000004 /* MarketDataCatalogueSyncServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataCatalogueSyncServiceTests.swift; sourceTree = "<group>"; };
+		B80000000000000000000002 /* MarketDataDividendSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataDividendSyncService.swift; sourceTree = "<group>"; };
+		B90000000000000000000002 /* MarketDataDividendSyncServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataDividendSyncServiceTests.swift; sourceTree = "<group>"; };
+		BA0000000000000000000002 /* MarketDataDividendCatalogueSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataDividendCatalogueSyncService.swift; sourceTree = "<group>"; };
+		BA0000000000000000000004 /* MarketDataDividendCatalogueSyncServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataDividendCatalogueSyncServiceTests.swift; sourceTree = "<group>"; };
+		BB0000000000000000000002 /* DividendCalculationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendCalculationService.swift; sourceTree = "<group>"; };
+		BB0000000000000000000004 /* DividendCalculationServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendCalculationServiceTests.swift; sourceTree = "<group>"; };
+		BC0000000000000000000002 /* ExchangeRateLookupService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExchangeRateLookupService.swift; sourceTree = "<group>"; };
+		BC0000000000000000000004 /* ExchangeRateLookupServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExchangeRateLookupServiceTests.swift; sourceTree = "<group>"; };
+		C10000000000000000000002 /* PortfolioPerformanceSnapshotService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioPerformanceSnapshotService.swift; sourceTree = "<group>"; };
+		C10000000000000000000004 /* PortfolioPerformanceSnapshotServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioPerformanceSnapshotServiceTests.swift; sourceTree = "<group>"; };
+		C20000000000000000000002 /* SellInvestmentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SellInvestmentView.swift; sourceTree = "<group>"; };
+		C40000000000000000000002 /* StockypooV4.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV4.xcdatamodel; sourceTree = "<group>"; };
+		C50000000000000000000002 /* StockypooV5.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV5.xcdatamodel; sourceTree = "<group>"; };
+		C60000000000000000000002 /* StockypooV6.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV6.xcdatamodel; sourceTree = "<group>"; };
+		C70000000000000000000002 /* StockypooV7.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV7.xcdatamodel; sourceTree = "<group>"; };
+		D10000000000000000000002 /* DividendPaymentService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendPaymentService.swift; sourceTree = "<group>"; };
+		D10000000000000000000004 /* DividendPaymentServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendPaymentServiceTests.swift; sourceTree = "<group>"; };
+		D20000000000000000000002 /* ProviderSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderSettingsView.swift; sourceTree = "<group>"; };
+		D30000000000000000000002 /* TwelveDataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwelveDataProvider.swift; sourceTree = "<group>"; };
+		D40000000000000000000002 /* TwelveDataProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwelveDataProviderTests.swift; sourceTree = "<group>"; };
+		D50000000000000000000002 /* AlphaVantageProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlphaVantageProvider.swift; sourceTree = "<group>"; };
+		D60000000000000000000002 /* MarketDataStockSplitSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataStockSplitSyncService.swift; sourceTree = "<group>"; };
+		D70000000000000000000002 /* MarketDataStockSplitSyncServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataStockSplitSyncServiceTests.swift; sourceTree = "<group>"; };
+		D80000000000000000000002 /* MarketDataStockSplitCatalogueSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataStockSplitCatalogueSyncService.swift; sourceTree = "<group>"; };
+		D90000000000000000000002 /* CorporateActionsSyncView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CorporateActionsSyncView.swift; sourceTree = "<group>"; };
+		E10000000000000000000002 /* RealisedGainLossService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealisedGainLossService.swift; sourceTree = "<group>"; };
+		E10000000000000000000004 /* RealisedGainLossServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealisedGainLossServiceTests.swift; sourceTree = "<group>"; };
+		E20000000000000000000002 /* RealisedGainLossProcessingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealisedGainLossProcessingService.swift; sourceTree = "<group>"; };
+		E20000000000000000000004 /* RealisedGainLossProcessingServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealisedGainLossProcessingServiceTests.swift; sourceTree = "<group>"; };
+		E30000000000000000000002 /* MarketReferenceData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketReferenceData.swift; sourceTree = "<group>"; };
+		E40000000000000000000002 /* LondonStrategicEdgeProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeProvider.swift; sourceTree = "<group>"; };
+		E40000000000000000000004 /* LondonStrategicEdgeProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeProviderTests.swift; sourceTree = "<group>"; };
+		F10000000000000000000002 /* PortfolioMarketValuationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioMarketValuationService.swift; sourceTree = "<group>"; };
+		F10000000000000000000004 /* PortfolioMarketValuationServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioMarketValuationServiceTests.swift; sourceTree = "<group>"; };
+		F20000000000000000000002 /* TaxSummaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaxSummaryView.swift; sourceTree = "<group>"; };
+		F30000000000000000000002 /* SimulationRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulationRules.swift; sourceTree = "<group>"; };
+		F30000000000000000000004 /* HistoricalTaxYearDefaultsSeeder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoricalTaxYearDefaultsSeeder.swift; sourceTree = "<group>"; };
+		F60000000000000000000002 /* InvestmentDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InvestmentDetailView.swift; sourceTree = "<group>"; };
+		F80000000000000000000002 /* MarketIndices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketIndices.swift; sourceTree = "<group>"; };
+		F80000000000000000000004 /* MarketIndexCatalogueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketIndexCatalogueView.swift; sourceTree = "<group>"; };
+		F90000000000000000000002 /* StockypooV8.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV8.xcdatamodel; sourceTree = "<group>"; };
+		F91000000000000000000002 /* StockypooV9.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV9.xcdatamodel; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -262,19 +264,20 @@
 				BC0000000000000000000002 /* ExchangeRateLookupService.swift */,
 				D10000000000000000000002 /* DividendPaymentService.swift */,
 				E20000000000000000000002 /* RealisedGainLossProcessingService.swift */,
-						E10000000000000000000002 /* RealisedGainLossService.swift */,
+				E10000000000000000000002 /* RealisedGainLossService.swift */,
 				F10000000000000000000002 /* PortfolioMarketValuationService.swift */,
 				C10000000000000000000002 /* PortfolioPerformanceSnapshotService.swift */,
 				D30000000000000000000002 /* TwelveDataProvider.swift */,
 				941000000000000000000002 /* LondonStrategicEdgeMCPClient.swift */,
-				E40000000000000000000002 /* LondonStrategicEdgeProvider.swift */, 
+				9587C2AA30D4599300D6C4A8 /*  LondonStrategicEdgeMCPSession .swift */,
+				9587C2AC30D459B800D6C4A8 /* LondonStrategicEdgeCorporateActionsParser.swift */,
+				E40000000000000000000002 /* LondonStrategicEdgeProvider.swift */,
 				D50000000000000000000002 /* AlphaVantageProvider.swift */,
 				D60000000000000000000002 /* MarketDataStockSplitSyncService.swift */,
 				D80000000000000000000002 /* MarketDataStockSplitCatalogueSyncService.swift */,
 				E30000000000000000000002 /* MarketReferenceData.swift */,
 				A70000000000000000000002 /* InvestmentPurchaseService.swift */,
 				940000000000000000000002 /* ManualCorporateActionDeletionService.swift */,
-
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -321,11 +324,10 @@
 				BC0000000000000000000004 /* ExchangeRateLookupServiceTests.swift */,
 				D10000000000000000000004 /* DividendPaymentServiceTests.swift */,
 				E20000000000000000000004 /* RealisedGainLossProcessingServiceTests.swift */,
-						E10000000000000000000004 /* RealisedGainLossServiceTests.swift */,
+				E10000000000000000000004 /* RealisedGainLossServiceTests.swift */,
 				F10000000000000000000004 /* PortfolioMarketValuationServiceTests.swift */,
 				C10000000000000000000004 /* PortfolioPerformanceSnapshotServiceTests.swift */,
 				D70000000000000000000002 /* MarketDataStockSplitSyncServiceTests.swift */,
-
 			);
 			path = StockypooTests;
 			sourceTree = "<group>";
@@ -449,6 +451,8 @@
 				A20000000000000000000001 /* StockCatalogueView.swift in Sources */,
 				95BD440D30CAB86700C6662A /* InvestmentTypes.swift in Sources */,
 				95BD440F30CAB86700C6662A /* DividendRecord.swift in Sources */,
+				9587C2AB30D4599300D6C4A8 /*  LondonStrategicEdgeMCPSession .swift in Sources */,
+				9587C2AD30D459B800D6C4A8 /* LondonStrategicEdgeCorporateActionsParser.swift in Sources */,
 				A30000000000000000000001 /* MarketDataModels.swift in Sources */,
 				A40000000000000000000001 /* MarketDataProvider.swift in Sources */,
 				A50000000000000000000001 /* MarketDataImportService.swift in Sources */,
@@ -461,12 +465,12 @@
 				BC0000000000000000000001 /* ExchangeRateLookupService.swift in Sources */,
 				D10000000000000000000001 /* DividendPaymentService.swift in Sources */,
 				E20000000000000000000001 /* RealisedGainLossProcessingService.swift in Sources */,
-						E10000000000000000000001 /* RealisedGainLossService.swift in Sources */,
+				E10000000000000000000001 /* RealisedGainLossService.swift in Sources */,
 				F10000000000000000000001 /* PortfolioMarketValuationService.swift in Sources */,
 				C10000000000000000000001 /* PortfolioPerformanceSnapshotService.swift in Sources */,
 				D30000000000000000000001 /* TwelveDataProvider.swift in Sources */,
 				941000000000000000000001 /* LondonStrategicEdgeMCPClient.swift in Sources */,
-				E40000000000000000000001 /* LondonStrategicEdgeProvider.swift in Sources */, 
+				E40000000000000000000001 /* LondonStrategicEdgeProvider.swift in Sources */,
 				D50000000000000000000001 /* AlphaVantageProvider.swift in Sources */,
 				D60000000000000000000001 /* MarketDataStockSplitSyncService.swift in Sources */,
 				D80000000000000000000001 /* MarketDataStockSplitCatalogueSyncService.swift in Sources */,
@@ -479,7 +483,6 @@
 				C20000000000000000000001 /* SellInvestmentView.swift in Sources */,
 				F20000000000000000000001 /* TaxSummaryView.swift in Sources */,
 				9A0000000000000000000001 /* TaxSettingsView.swift in Sources */,
-
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -499,11 +502,10 @@
 				BC0000000000000000000003 /* ExchangeRateLookupServiceTests.swift in Sources */,
 				D10000000000000000000003 /* DividendPaymentServiceTests.swift in Sources */,
 				E20000000000000000000003 /* RealisedGainLossProcessingServiceTests.swift in Sources */,
-						E10000000000000000000003 /* RealisedGainLossServiceTests.swift in Sources */,
+				E10000000000000000000003 /* RealisedGainLossServiceTests.swift in Sources */,
 				F10000000000000000000003 /* PortfolioMarketValuationServiceTests.swift in Sources */,
 				C10000000000000000000003 /* PortfolioPerformanceSnapshotServiceTests.swift in Sources */,
 				D70000000000000000000001 /* MarketDataStockSplitSyncServiceTests.swift in Sources */,
-
 				95E0FEEE30CAE6CF00F7251E /* StockypooTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
