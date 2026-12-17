@@ -425,11 +425,12 @@ struct InvestmentSaleService {
 
             try context.save()
 
+            let capitalGainsTaxPaidGBP = (transaction.capitalGainsTaxPaidGBP ?? .zero).decimalValue
             return InvestmentSaleResult(
                 transaction: transaction,
                 holding: holding,
                 banditFeeGBP: feeGBP,
-                netProceedsGBP: netProceedsGBP,
+                netProceedsGBP: netProceedsGBP - capitalGainsTaxPaidGBP,
                 realisedSale: realisedSale,
                 remainingQuantity: updatedHistory.endingQuantity,
                 remainingCostBasisGBP: updatedHistory.endingCostBasisGBP
