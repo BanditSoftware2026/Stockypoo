@@ -215,16 +215,16 @@ struct RealisedGainLossProcessingService {
                 transaction.cashChangeGBP = NSDecimalNumber(
                     decimal: existingCashChange - taxAdjustment
                 )
-                if let salePortfolio = transaction.portfolio {
-                    let key = salePortfolio.objectID
-                    if let existing = affectedPortfolios[key] {
-                        affectedPortfolios[key] = (
-                            salePortfolio,
-                            min(existing.1, sale.executedAt)
-                        )
-                    } else {
-                        affectedPortfolios[key] = (salePortfolio, sale.executedAt)
-                    }
+            }
+            if let salePortfolio = transaction.portfolio {
+                let key = salePortfolio.objectID
+                if let existing = affectedPortfolios[key] {
+                    affectedPortfolios[key] = (
+                        salePortfolio,
+                        min(existing.1, sale.executedAt)
+                    )
+                } else {
+                    affectedPortfolios[key] = (salePortfolio, sale.executedAt)
                 }
             }
             transaction.capitalGainsTaxPaidGBP = NSDecimalNumber(decimal: incrementalTax)
@@ -245,13 +245,7 @@ struct RealisedGainLossProcessingService {
         // The persisted total is a reporting aggregate, never a cash restriction.
         let portfolioRequest = NSFetchRequest<Portfolio>(entityName: "Portfolio")
         for item in try context.fetch(portfolioRequest) {
-            let recordRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
-            recordRequest.predicate = NSPredicate(format: "portfolio == %@", item)
-            let records = try context.fetch(recordRequest)
-            let taxPaid = records.reduce(Decimal.zero) {
-                $0 + (($1.estimatedTaxGBP ?? .zero).decimalValue)
-            }
-            item.taxPaidGBP = NSDecimalNumber(decimal: taxPaid)
+            try item.refreshTaxPaidTotal(in: context)
         }
 
         // Cash and historic performance now include any tax adjustment.
