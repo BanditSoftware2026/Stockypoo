@@ -250,7 +250,9 @@ struct LondonStrategicEdgeMCPClient {
                 .filter { $0.hasPrefix("data:") }
                 .map { String($0.dropFirst(5)).trimmingCharacters(in: .whitespaces) }
             guard let jsonLine = lines.last, let eventData = jsonLine.data(using: .utf8) else {
-                throw LondonStrategicEdgeError.invalidResponse
+                throw LondonStrategicEdgeError.invalidMCPResponse(
+                    "The MCP \(method) event-stream response contained no data payload."
+                )
             }
             payload = eventData
         } else {
