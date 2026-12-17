@@ -205,20 +205,42 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
     ) async throws -> [MarketDataDividendEvent] {
         guard startDate <= endDate else { return [] }
 
+        if let events = try await dividendRows(
+            for: instrument, country: "GB", from: startDate, through: endDate
+        ) {
+            return events
+        }
+
+        // Some London rows are not tagged with a country, so the GB query
+        // misses them. Retry without it, keeping only sterling rows so a
+        // same-named listing elsewhere cannot be imported.
+        let untagged = try await dividendRows(
+            for: instrument, country: nil, from: startDate, through: endDate
+        ) ?? []
+        return untagged.filter {
+            ["GBP", "GBX"].contains(MarketDataCurrencyCode.normalized($0.currencyCode))
+        }
+    }
+
+    /// Returns nil when the provider has no stored rows for the selection.
+    private func dividendRows(
+        for instrument: MarketDataInstrument,
+        country: String?,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataDividendEvent]? {
         do {
             let csv = try await requestReferenceCSV(
                 dataset: "dividends",
                 symbol: instrument.symbol,
-                country: "GB",
+                country: country,
                 from: Self.utcDateFormatter.string(from: startDate),
                 to: Self.utcDateFormatter.string(from: endDate)
             )
             return try Self.parseDividendCSV(csv, fallbackCurrencyCode: instrument.currencyCode)
         } catch LondonStrategicEdgeError.httpStatus(404, let message)
                     where message.contains("data-unavailable") {
-            // The reference collection has no matching dividend rows for
-            // this UK instrument and date range. This is a valid empty result.
-            return []
+            return nil
         }
     }
 
@@ -268,18 +290,20 @@ private extension LondonStrategicEdgeProvider {
     func requestReferenceCSV(
         dataset: String,
         symbol: String,
-        country: String,
+        country: String?,
         from startDay: String,
         to endDay: String
     ) async throws -> String {
-        let queryItems = [
+        var queryItems = [
             URLQueryItem(name: "dataset", value: dataset),
             URLQueryItem(name: "symbol", value: symbol),
-            URLQueryItem(name: "country", value: country),
             URLQueryItem(name: "from", value: startDay),
             URLQueryItem(name: "to", value: endDay),
             URLQueryItem(name: "format", value: "csv")
         ]
+        if let country {
+            queryItems.append(URLQueryItem(name: "country", value: country))
+        }
         let data = try await requestData(path: "/v3/reference/export", queryItems: queryItems)
         guard let csv = String(data: data, encoding: .utf8) else {
             throw LondonStrategicEdgeError.invalidResponse
