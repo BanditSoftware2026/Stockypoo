@@ -117,6 +117,7 @@ struct DividendPaymentService {
         portfolio.cashBalanceGBP = NSDecimalNumber(
             decimal: currentCash + calculation.netAmountGBP
         )
+        try portfolio.refreshTaxPaidTotal(in: context)
 
         return DividendPaymentResult(
             dividendRecord: record,
@@ -525,7 +526,7 @@ struct DividendAutoProcessingService {
                 portfolio.cashBalanceGBP = NSDecimalNumber(decimal: currentCash)
 
                 if let earliestPaymentDate = earliestPaymentByPortfolio[portfolioID] {
-                    try snapshotService.rebuildSnapshots(
+                    try snapshotService.repairSnapshots(
                         for: portfolio,
                         from: earliestPaymentDate,
                         using: cashHistory,

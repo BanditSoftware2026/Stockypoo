@@ -62,7 +62,7 @@ The intended experience includes:
 - Simulating investment transactions.
 - Recording simulated dividends and exploring dividend income through monthly, annual and investment-level reporting.
 - Converting market values into a portfolio's base currency.
-- Estimating and recording simplified tax events and reserves.
+- Recording simplified tax deductions directly against dividend and sale proceeds.
 - Tracking the central Bandit Bank's fee income.
 
 The initial focus is on UK and US investments, with the architecture intended to accommodate additional markets and providers over time.
@@ -103,7 +103,7 @@ A portfolio represents a user's simulated investment account. The current model 
 - A creation date and portfolio start date.
 - Starting capital.
 - A cash balance.
-- A tax reserve.
+- A cumulative Tax Paid total for reporting; tax is already deducted from cash.
 - A base currency (initially GBP).
 - Active and archived status.
 
@@ -355,7 +355,7 @@ Currency conversion should be visible and traceable. A converted amount should n
 
 ### Tax
 
-Stockypoo includes a simplified tax simulation for educational purposes. It is intended to demonstrate how taxable events and reserves can affect a portfolio.
+Stockypoo includes a simplified tax simulation for educational purposes. Dividend withholding and estimated dividend tax are deducted before net dividend cash is credited. Capital gains tax is deducted from sale proceeds and recalculated when later transactions or tax rules change. The cumulative Tax Paid figure is a reporting total, not a further restriction on available cash.
 
 The tax engine is not a tax-return calculator and must not be relied upon for actual tax decisions. Rules can differ by jurisdiction and change over time. The simulator deliberately favours understandable, configurable behaviour over exact compliance with real tax legislation.
 

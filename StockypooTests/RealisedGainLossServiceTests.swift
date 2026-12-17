@@ -258,7 +258,9 @@ final class RealisedGainLossServiceTests: XCTestCase {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
         let portfolio = makePortfolio(in: context)
-        portfolio.cashBalanceGBP = .zero
+        portfolio.startDate = utcDate(day: 1)
+        portfolio.startingCapitalGBP = 100
+        portfolio.cashBalanceGBP = 100
         let stock = makeStock(in: context)
 
         _ = makeTrade(
@@ -325,7 +327,7 @@ final class RealisedGainLossServiceTests: XCTestCase {
         XCTAssertEqual((taxRecords[0].estimatedTaxGBP ?? .zero).decimalValue, .zero)
         XCTAssertEqual(taxRecords[0].relatedTransaction, result.transaction)
         XCTAssertEqual(taxRecords[0].taxYear, "2026/27")
-        XCTAssertEqual((portfolio.taxReserveGBP ?? .zero).decimalValue, .zero)
+        XCTAssertEqual((portfolio.taxPaidGBP ?? .zero).decimalValue, .zero)
     }
 
     func testSaleServiceRejectsSellingMoreThanSplitAdjustedHolding() throws {
@@ -551,7 +553,7 @@ final class RealisedGainLossServiceTests: XCTestCase {
         XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, 100)
     }
 
-    func testCashHistoryIncludesNetDividendsAndDatedTaxReserve() throws {
+    func testCashHistoryIncludesNetDividendsWithoutDeductingTaxTwice() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
         let portfolio = makePortfolio(in: context)
@@ -597,7 +599,7 @@ final class RealisedGainLossServiceTests: XCTestCase {
             try service.availableCash(
                 for: portfolio, asOf: utcDate(day: 4), in: context
             ),
-            1_060
+            1_080
         )
     }
 

@@ -20,14 +20,35 @@ extension Portfolio {
         self.startDate = UTCDateBoundary.localCalendarDayAsUTC(for: startDate)
         self.startingCapitalGBP = NSDecimalNumber(decimal: startingCapitalGBP)
         cashBalanceGBP = NSDecimalNumber(decimal: startingCapitalGBP)
-        taxReserveGBP = NSDecimalNumber.zero
+        taxPaidGBP = NSDecimalNumber.zero
         baseCurrencyCode = "GBP"
         isArchived = false
     }
 
     var availableCashGBP: Decimal {
         (cashBalanceGBP ?? .zero).decimalValue
-            - (taxReserveGBP ?? .zero).decimalValue
+    }
+
+    /// Refreshes the reporting total of tax already deducted from portfolio cash.
+    /// Dividend withholding is included because it is deducted before net cash is credited.
+    func refreshTaxPaidTotal(in context: NSManagedObjectContext) throws {
+        let taxRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+        taxRequest.predicate = NSPredicate(format: "portfolio == %@", self)
+        let capitalGainsTax = try context.fetch(taxRequest)
+            .filter { $0.eventType == .capitalGain }
+            .reduce(Decimal.zero) {
+                $0 + (($1.estimatedTaxGBP ?? .zero).decimalValue)
+            }
+
+        let dividendRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        dividendRequest.predicate = NSPredicate(format: "portfolio == %@", self)
+        let dividendTax = try context.fetch(dividendRequest).reduce(Decimal.zero) {
+            $0
+                + (($1.withholdingTaxGBP ?? .zero).decimalValue)
+                + (($1.estimatedDividendTaxGBP ?? .zero).decimalValue)
+        }
+
+        taxPaidGBP = NSDecimalNumber(decimal: capitalGainsTax + dividendTax)
     }
 
     /// Archives this portfolio without deleting any financial records.

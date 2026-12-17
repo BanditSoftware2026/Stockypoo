@@ -183,9 +183,9 @@ struct RealisedGainLossProcessingService {
             return $0.0.transactionID.uuidString < $1.0.transactionID.uuidString
         }
 
-        // Replace this year's previous CGT estimates, allowing earlier sales
-        // and later losses to revise the shared annual liability without
-        // creating duplicate tax records.
+        // Replace this year's CGT records, but preserve the amount already
+        // deducted from each sale. The difference is the only cash adjustment
+        // required, making repeated and backdated recalculations idempotent.
         let existingRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
         existingRequest.predicate = NSPredicate(
             format: "taxYear == %@ AND eventTypeRawValue == %@",
@@ -199,6 +199,7 @@ struct RealisedGainLossProcessingService {
         var cumulativeRealisedGain = Decimal.zero
         var previousLiability = Decimal.zero
         var taxTransactions: [TaxTransaction] = []
+        var affectedPortfolios: [NSManagedObjectID: (Portfolio, Date)] = [:]
 
         for (sale, transaction) in realisedSales {
             cumulativeRealisedGain += sale.realisedGainLossGBP
@@ -206,6 +207,27 @@ struct RealisedGainLossProcessingService {
             let cumulativeLiability = taxableGains * resolvedTaxRate
             let incrementalTax = cumulativeLiability - previousLiability
             previousLiability = cumulativeLiability
+
+            let previouslyDeducted = (transaction.capitalGainsTaxPaidGBP ?? .zero).decimalValue
+            let taxAdjustment = incrementalTax - previouslyDeducted
+            if taxAdjustment != .zero {
+                let existingCashChange = (transaction.cashChangeGBP ?? .zero).decimalValue
+                transaction.cashChangeGBP = NSDecimalNumber(
+                    decimal: existingCashChange - taxAdjustment
+                )
+            }
+            if let salePortfolio = transaction.portfolio {
+                let key = salePortfolio.objectID
+                if let existing = affectedPortfolios[key] {
+                    affectedPortfolios[key] = (
+                        salePortfolio,
+                        min(existing.1, sale.executedAt)
+                    )
+                } else {
+                    affectedPortfolios[key] = (salePortfolio, sale.executedAt)
+                }
+            }
+            transaction.capitalGainsTaxPaidGBP = NSDecimalNumber(decimal: incrementalTax)
 
             let record = TaxTransaction(
                 context: context,
@@ -220,17 +242,28 @@ struct RealisedGainLossProcessingService {
             taxTransactions.append(record)
         }
 
-        // The portfolio reserve is the net total of all its tax records.
-        // This includes dividend estimates already recorded by the simulator.
+        // The persisted total is a reporting aggregate, never a cash restriction.
         let portfolioRequest = NSFetchRequest<Portfolio>(entityName: "Portfolio")
         for item in try context.fetch(portfolioRequest) {
-            let recordRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
-            recordRequest.predicate = NSPredicate(format: "portfolio == %@", item)
-            let records = try context.fetch(recordRequest)
-            let reserve = records.reduce(Decimal.zero) {
-                $0 + (($1.estimatedTaxGBP ?? .zero).decimalValue)
-            }
-            item.taxReserveGBP = NSDecimalNumber(decimal: reserve)
+            try item.refreshTaxPaidTotal(in: context)
+        }
+
+        // Cash and historic performance now include any tax adjustment.
+        let cashHistory = PortfolioCashHistoryService()
+        let snapshotService = PortfolioPerformanceSnapshotService()
+        for (_, affected) in affectedPortfolios {
+            let cash = try cashHistory.cashBalance(
+                for: affected.0,
+                asOf: Date(),
+                in: context
+            )
+            affected.0.cashBalanceGBP = NSDecimalNumber(decimal: cash)
+            try snapshotService.repairSnapshots(
+                for: affected.0,
+                from: affected.1,
+                using: cashHistory,
+                in: context
+            )
         }
 
         return RealisedGainLossProcessingResult(taxTransactions: taxTransactions)

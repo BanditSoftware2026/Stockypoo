@@ -28,6 +28,7 @@ final class DividendPaymentServiceTests: XCTestCase {
         XCTAssertEqual((result.taxTransaction.estimatedTaxGBP ?? .zero).decimalValue, Decimal(string: "3.4125")!)
         XCTAssertEqual(result.taxTransaction.dividendRecordID, result.dividendRecord.id)
         XCTAssertEqual(result.taxTransaction.taxYear, "2026/27")
+        XCTAssertEqual((portfolio.taxPaidGBP ?? .zero).decimalValue, Decimal(string: "10.2375")!)
     }
 
     func testPreventsProcessingSameDividendTwice() throws {

@@ -184,7 +184,7 @@ struct TaxSettingsView: View {
         .alert("Settings saved", isPresented: $showingSaved) {
             Button("OK") { }
         } message: {
-            Text("Settings have been saved. Tax estimates and portfolio reserves are recalculated whenever the selected financial-year tax rules change.")
+            Text("Settings have been saved. Tax deductions, portfolio cash and Tax Paid totals are recalculated whenever the selected financial-year tax rules change.")
         }
     }
 
@@ -336,7 +336,7 @@ enum TaxYearRecalculationError: Error, LocalizedError {
 }
 
 /// Rebuilds the selected year's derived tax records from the transaction and
-/// dividend ledgers, then refreshes every portfolio's tax reserve.
+/// dividend ledgers, then refreshes every portfolio's Tax Paid total and cash history.
 struct TaxYearRecalculationService {
 
     func recalculate(_ rules: TaxYearRules, in context: NSManagedObjectContext) throws {
@@ -439,14 +439,25 @@ struct TaxYearRecalculationService {
         }
 
         let portfolioRequest = NSFetchRequest<Portfolio>(entityName: "Portfolio")
+        let cashHistory = PortfolioCashHistoryService()
+        let snapshotService = PortfolioPerformanceSnapshotService()
+
         for portfolio in try context.fetch(portfolioRequest) {
-            let recordsRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
-            recordsRequest.predicate = NSPredicate(format: "portfolio == %@", portfolio)
-            let records = try context.fetch(recordsRequest)
-            let reserve = records.reduce(Decimal.zero) {
-                $0 + (($1.estimatedTaxGBP ?? .zero).decimalValue)
-            }
-            portfolio.taxReserveGBP = NSDecimalNumber(decimal: reserve)
+            try portfolio.refreshTaxPaidTotal(in: context)
+
+            let cash = try cashHistory.cashBalance(
+                for: portfolio,
+                asOf: Date(),
+                in: context
+            )
+            portfolio.cashBalanceGBP = NSDecimalNumber(decimal: cash)
+
+            try snapshotService.repairSnapshots(
+                for: portfolio,
+                from: startDate,
+                using: cashHistory,
+                in: context
+            )
         }
     }
 }

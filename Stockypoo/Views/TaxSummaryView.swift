@@ -147,10 +147,6 @@ struct TaxSummaryView: View {
         recordsForSelectedYear.filter { $0.eventType == .capitalGain }
     }
 
-    private var dividendRecords: [TaxTransaction] {
-        recordsForSelectedYear.filter { $0.eventType == .dividend }
-    }
-
     private var totalRealisedGainLossGBP: Decimal {
         capitalGainsRecords.reduce(.zero) {
             $0 + (($1.taxableAmountGBP ?? .zero).decimalValue)
@@ -175,13 +171,23 @@ struct TaxSummaryView: View {
     }
 
     private var estimatedDividendTaxGBP: Decimal {
-        dividendRecords.reduce(.zero) {
-            $0 + (($1.estimatedTaxGBP ?? .zero).decimalValue)
+        dividendPaymentsForSelectedYear.reduce(.zero) {
+            $0 + (($1.estimatedDividendTaxGBP ?? .zero).decimalValue)
         }
     }
 
     private var totalEstimatedTaxGBP: Decimal {
         estimatedCapitalGainsTaxGBP + estimatedDividendTaxGBP
+    }
+
+    private var totalWithholdingTaxGBP: Decimal {
+        dividendPaymentsForSelectedYear.reduce(.zero) {
+            $0 + (($1.withholdingTaxGBP ?? .zero).decimalValue)
+        }
+    }
+
+    private var totalTaxPaidGBP: Decimal {
+        totalEstimatedTaxGBP + totalWithholdingTaxGBP
     }
 
     private func records(for portfolio: Portfolio) -> [TaxTransaction] {
@@ -196,10 +202,20 @@ struct TaxSummaryView: View {
             }
     }
 
-    private func estimatedTax(for portfolio: Portfolio) -> Decimal {
-        records(for: portfolio).reduce(.zero) {
-            $0 + (($1.estimatedTaxGBP ?? .zero).decimalValue)
-        }
+    private func taxPaid(for portfolio: Portfolio) -> Decimal {
+        let capitalGainsTax = records(for: portfolio)
+            .filter { $0.eventType == .capitalGain }
+            .reduce(Decimal.zero) {
+                $0 + (($1.estimatedTaxGBP ?? .zero).decimalValue)
+            }
+        let dividendTax = dividendPaymentsForSelectedYear
+            .filter { $0.portfolio?.objectID == portfolio.objectID }
+            .reduce(Decimal.zero) {
+                $0
+                    + (($1.withholdingTaxGBP ?? .zero).decimalValue)
+                    + (($1.estimatedDividendTaxGBP ?? .zero).decimalValue)
+            }
+        return capitalGainsTax + dividendTax
     }
 
     var body: some View {
@@ -217,12 +233,12 @@ struct TaxSummaryView: View {
 
             Section {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("ESTIMATED TAX LIABILITY")
+                    Text("TAX PAID THIS TAX YEAR")
                         .font(.caption)
                         .fontWeight(.semibold)
                         .foregroundColor(.secondary)
 
-                    Text(totalEstimatedTaxGBP, format: .currency(code: "GBP"))
+                    Text(totalTaxPaidGBP, format: .currency(code: "GBP"))
                         .font(.system(size: 34, weight: .bold, design: .rounded))
                         .minimumScaleFactor(0.7)
                         .lineLimit(1)
@@ -240,6 +256,14 @@ struct TaxSummaryView: View {
                         Text("Dividend tax")
                         Spacer()
                         Text(estimatedDividendTaxGBP, format: .currency(code: "GBP"))
+                            .monospacedDigit()
+                    }
+                    .font(.subheadline)
+
+                    HStack {
+                        Text("Withholding tax")
+                        Spacer()
+                        Text(totalWithholdingTaxGBP, format: .currency(code: "GBP"))
                             .monospacedDigit()
                     }
                     .font(.subheadline)
@@ -309,7 +333,7 @@ struct TaxSummaryView: View {
             } header: {
                 Text("Portfolio contributions")
             } footer: {
-                Text("Estimated tax is attributed to the portfolio and sale or dividend record that generated it. A later loss can reduce the shared annual liability, so an individual portfolio's contribution may be negative.")
+                Text("Tax is deducted from portfolio cash when a dividend or sale is recorded. A later loss can reverse some previously deducted capital gains tax, so an individual portfolio's contribution may be negative.")
             }
 
             Section {
@@ -407,8 +431,8 @@ struct TaxSummaryView: View {
 
     private func portfolioTaxRow(_ portfolio: Portfolio) -> some View {
         let gainLoss = realisedGainLoss(for: portfolio)
-        let tax = estimatedTax(for: portfolio)
-        let reserve = (portfolio.taxReserveGBP ?? .zero).decimalValue
+        let tax = taxPaid(for: portfolio)
+        let taxPaid = (portfolio.taxPaidGBP ?? .zero).decimalValue
 
         return VStack(alignment: .leading, spacing: 7) {
             HStack {
@@ -430,9 +454,9 @@ struct TaxSummaryView: View {
             .font(.caption)
 
             HStack {
-                Text("Current tax reserve · all recorded years")
+                Text("Tax Paid · all recorded years")
                 Spacer()
-                Text(reserve, format: .currency(code: "GBP"))
+                Text(taxPaid, format: .currency(code: "GBP"))
                     .monospacedDigit()
             }
             .font(.caption)

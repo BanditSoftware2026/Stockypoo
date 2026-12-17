@@ -305,6 +305,76 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
         XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, 880)
     }
 
+    func testBackdatedPurchaseCreatesMissingDailySnapshotsFromChangeDate() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let (portfolio, stock) = try makeGappedHistoryScenario(in: context)
+
+        // Sparse history: only the first and last days were ever recorded,
+        // so 12 December has a price bar but no snapshot.
+        XCTAssertNil(try snapshotsByDay(for: portfolio, in: context)[utcDate(2026, 12, 12)])
+
+        _ = try InvestmentPurchaseService(banditFeeRate: 0).purchase(
+            stock: stock,
+            for: portfolio,
+            quantity: 2,
+            pricePerShare: 12,
+            exchangeRateToGBP: 1,
+            marketPriceAsOf: utcDate(2026, 12, 12),
+            executedAt: utcDate(2026, 12, 12, hour: 10),
+            in: context
+        )
+
+        let byDay = try snapshotsByDay(for: portfolio, in: context)
+
+        // Before the change date nothing is touched.
+        XCTAssertEqual(byDay[utcDate(2026, 12, 10)]?.totalPortfolioValueGBP?.decimalValue, 1_000)
+        XCTAssertNil(byDay[utcDate(2026, 12, 11)])
+
+        // The purchase day is created rather than left as a gap.
+        let purchaseDay = try XCTUnwrap(byDay[utcDate(2026, 12, 12)])
+        XCTAssertEqual(purchaseDay.cashBalanceGBP?.decimalValue, 876)
+        XCTAssertEqual(purchaseDay.holdingsMarketValueGBP?.decimalValue, 144)
+        XCTAssertEqual(purchaseDay.totalPortfolioValueGBP?.decimalValue, 1_020)
+
+        // The existing later snapshot is refreshed as before.
+        let laterDay = try XCTUnwrap(byDay[utcDate(2026, 12, 13)])
+        XCTAssertEqual(laterDay.cashBalanceGBP?.decimalValue, 876)
+        XCTAssertEqual(laterDay.holdingsMarketValueGBP?.decimalValue, 156)
+        XCTAssertEqual(laterDay.totalPortfolioValueGBP?.decimalValue, 1_032)
+    }
+
+    func testRebuildSnapshotsAloneDoesNotCreateMissingDays() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let (portfolio, stock) = try makeGappedHistoryScenario(in: context)
+
+        _ = TradeTransaction(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            tradeType: .buy,
+            quantity: 2,
+            pricePerShare: 12,
+            tradeCurrencyCode: "GBP",
+            exchangeRateToGBP: 1,
+            banditFeeGBP: 0,
+            executedAt: utcDate(2026, 12, 12, hour: 10)
+        )
+
+        try PortfolioPerformanceSnapshotService().rebuildSnapshots(
+            for: portfolio,
+            from: utcDate(2026, 12, 12),
+            using: PortfolioCashHistoryService(),
+            in: context
+        )
+
+        // Documents why ledger changes use repairSnapshots instead.
+        let byDay = try snapshotsByDay(for: portfolio, in: context)
+        XCTAssertNil(byDay[utcDate(2026, 12, 12)])
+        XCTAssertEqual(byDay[utcDate(2026, 12, 13)]?.cashBalanceGBP?.decimalValue, 876)
+    }
+
     func testBackfillsMissingDailySnapshotsFromRealPriceAndCashHistory() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
@@ -521,6 +591,79 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
         )
         XCTAssertEqual(secondOnly.map(\.date), [firstDate, secondDate])
         XCTAssertEqual(secondOnly.map(\.valueGBP), [1_000, 500])
+    }
+
+    /// 10 shares bought on the start day, daily prices 10...13, but snapshots
+    /// recorded only for 10 and 13 December.
+    private func makeGappedHistoryScenario(
+        in context: NSManagedObjectContext
+    ) throws -> (Portfolio, Stock) {
+        let start = utcDate(2026, 12, 10)
+        let portfolio = makePortfolio(in: context)
+        portfolio.startDate = start
+        let stock = makeStock(in: context, symbol: "ABC", currency: "GBP")
+
+        _ = TradeTransaction(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            tradeType: .buy,
+            quantity: 10,
+            pricePerShare: 10,
+            tradeCurrencyCode: "GBP",
+            exchangeRateToGBP: 1,
+            banditFeeGBP: 0,
+            executedAt: utcDate(2026, 12, 10, hour: 10)
+        )
+        portfolio.cashBalanceGBP = 900
+        makeHolding(
+            in: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: 10,
+            costBasis: 100
+        )
+        let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        holdingRequest.predicate = NSPredicate(format: "portfolio == %@ AND stock == %@", portfolio, stock)
+        let holding = try XCTUnwrap(context.fetch(holdingRequest).first)
+        holding.openingBalanceQuantityDecimal = .zero
+        holding.openingBalanceCostBasisGBPDecimal = .zero
+
+        for (day, close) in [(10, 10), (11, 11), (12, 12), (13, 13)] as [(Int, Decimal)] {
+            makePrice(in: context, stock: stock, date: utcDate(2026, 12, day), close: close)
+        }
+
+        let service = PortfolioPerformanceSnapshotService()
+        _ = try service.recordSnapshot(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10, hour: 23),
+            in: context
+        )
+        _ = try service.recordSnapshot(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 13, hour: 23),
+            in: context
+        )
+        return (portfolio, stock)
+    }
+
+    private func snapshotsByDay(
+        for portfolio: Portfolio,
+        in context: NSManagedObjectContext
+    ) throws -> [Date: PortfolioPerformanceSnapshot] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let request = NSFetchRequest<PortfolioPerformanceSnapshot>(
+            entityName: "PortfolioPerformanceSnapshot"
+        )
+        request.predicate = NSPredicate(format: "portfolio == %@", portfolio)
+        var result: [Date: PortfolioPerformanceSnapshot] = [:]
+        for snapshot in try context.fetch(request) {
+            if let date = snapshot.snapshotDate {
+                result[calendar.startOfDay(for: date)] = snapshot
+            }
+        }
+        return result
     }
 
     private func makeSnapshot(

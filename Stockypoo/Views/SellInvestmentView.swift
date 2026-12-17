@@ -179,7 +179,7 @@ struct SellInvestmentView: View {
             }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("Sell \(quantityText) \(selectedStock?.symbol ?? "units") for \(netProceedsGBP.formatted(.currency(code: "GBP"))) after the \(banditFeeRate.formatted(.percent)) Bandit Bank fee.")
+            Text("Sell \(quantityText) \(selectedStock?.symbol ?? "units") for \(netProceedsGBP.formatted(.currency(code: "GBP"))) after the \(banditFeeRate.formatted(.percent)) Bandit Bank fee and before any capital gains tax.")
         }
         .alert("Sale complete", isPresented: $showingSaleComplete) {
             Button("OK") { dismiss() }
@@ -317,7 +317,7 @@ struct SellInvestmentView: View {
                 value: banditFeeGBP.formatted(.currency(code: "GBP"))
             )
             LabeledContent(
-                "Net proceeds",
+                "Net proceeds before CGT",
                 value: netProceedsGBP.formatted(.currency(code: "GBP"))
             )
             .fontWeight(.semibold)
@@ -483,7 +483,7 @@ struct SellInvestmentView: View {
                 }
             }
 
-            saleSummary = "Sold \(quantityText) \(stock.symbol ?? "units"). Net proceeds \(result.netProceedsGBP.formatted(.currency(code: "GBP"))), including a Bandit Bank fee of \(result.banditFeeGBP.formatted(.currency(code: "GBP"))). Realised gain / loss: \(result.realisedSale.realisedGainLossGBP.formatted(.currency(code: "GBP")))."
+            saleSummary = "Sold \(quantityText) \(stock.symbol ?? "units"). Net cash credited \(result.netProceedsGBP.formatted(.currency(code: "GBP"))), after a Bandit Bank fee of \(result.banditFeeGBP.formatted(.currency(code: "GBP"))) and capital gains tax deducted / refunded of \((result.transaction.capitalGainsTaxPaidGBP ?? .zero).decimalValue.formatted(.currency(code: "GBP"))). Realised gain / loss: \(result.realisedSale.realisedGainLossGBP.formatted(.currency(code: "GBP")))."
             showingSaleComplete = true
         } catch {
             context.rollback()
