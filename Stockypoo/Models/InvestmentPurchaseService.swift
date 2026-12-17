@@ -415,10 +415,6 @@ struct InvestmentSaleService {
             )
             holding.updatedAt = Date()
 
-            portfolio.cashBalanceGBP = NSDecimalNumber(
-                decimal: (portfolio.cashBalanceGBP ?? .zero).decimalValue + netProceedsGBP
-            )
-
             _ = try RealisedGainLossProcessingService().process(
                 updatedHistory,
                 for: portfolio,
@@ -510,36 +506,8 @@ struct PortfolioCashHistoryService {
         asOf date: Date,
         in context: NSManagedObjectContext
     ) throws -> Decimal {
-        let cash = try cashBalance(for: portfolio, asOf: date, in: context)
-        let reserve = try taxReserve(for: portfolio, asOf: date, in: context)
-        return cash - reserve
-    }
-
-    private func taxReserve(
-        for portfolio: Portfolio,
-        asOf date: Date,
-        in context: NSManagedObjectContext
-    ) throws -> Decimal {
-        let dividendRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
-        dividendRequest.predicate = NSPredicate(format: "portfolio == %@", portfolio)
-        let dividends = try context.fetch(dividendRequest)
-        let dividendDates = Dictionary(
-            uniqueKeysWithValues: dividends.compactMap { record -> (UUID, Date)? in
-                guard let id = record.id, let paymentDate = record.paymentDate else {
-                    return nil
-                }
-                return (id, paymentDate)
-            }
-        )
-
-        let request = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
-        request.predicate = NSPredicate(format: "portfolio == %@", portfolio)
-
-        return try context.fetch(request).reduce(Decimal.zero) { total, record in
-            let eventDate = record.relatedTransaction?.executedAt
-                ?? record.dividendRecordID.flatMap { dividendDates[$0] }
-            guard let eventDate, eventDate <= date else { return total }
-            return total + (record.estimatedTaxGBP ?? .zero).decimalValue
-        }
+        // Trade cash changes and dividend net amounts already include tax.
+        // TaxTransaction records are retained for reporting only.
+        return try cashBalance(for: portfolio, asOf: date, in: context)
     }
 }
