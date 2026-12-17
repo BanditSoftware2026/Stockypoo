@@ -43,8 +43,10 @@ final class PersistenceController {
                     fatalError("Unable to seed Stockypoo simulation rules: \(error)")
                 }
                 if description.type != NSInMemoryStoreType {
+                    let taxMigrationContext = self.container.newBackgroundContext()
+                    taxMigrationContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
                     Self.backfillCapitalGainsTaxCash(
-                        in: self.container.viewContext,
+                        in: taxMigrationContext,
                         storeURL: description.url
                     )
                 }
