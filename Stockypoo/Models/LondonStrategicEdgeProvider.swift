@@ -1,5 +1,20 @@
 import Foundation
 
+/// Caches the account's REST history boundary for the lifetime of the process.
+private actor RESTHistoryBoundaryCache {
+    private var cached: Date?
+    private var hasLoaded = false
+
+    func value() -> Date?? {
+        hasLoaded ? .some(cached) : nil
+    }
+
+    func store(_ date: Date?) {
+        cached = date
+        hasLoaded = true
+    }
+}
+
 // MARK: - Errors
 
 enum LondonStrategicEdgeError: LocalizedError {
