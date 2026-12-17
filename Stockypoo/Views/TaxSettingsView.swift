@@ -336,7 +336,7 @@ enum TaxYearRecalculationError: Error, LocalizedError {
 }
 
 /// Rebuilds the selected year's derived tax records from the transaction and
-/// dividend ledgers, then refreshes every portfolio's tax reserve.
+/// dividend ledgers, then refreshes every portfolio's Tax Paid total and cash history.
 struct TaxYearRecalculationService {
 
     func recalculate(_ rules: TaxYearRules, in context: NSManagedObjectContext) throws {
@@ -439,14 +439,31 @@ struct TaxYearRecalculationService {
         }
 
         let portfolioRequest = NSFetchRequest<Portfolio>(entityName: "Portfolio")
+        let cashHistory = PortfolioCashHistoryService()
+        let snapshotService = PortfolioPerformanceSnapshotService()
+
         for portfolio in try context.fetch(portfolioRequest) {
             let recordsRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
             recordsRequest.predicate = NSPredicate(format: "portfolio == %@", portfolio)
             let records = try context.fetch(recordsRequest)
-            let reserve = records.reduce(Decimal.zero) {
+            let taxPaid = records.reduce(Decimal.zero) {
                 $0 + (($1.estimatedTaxGBP ?? .zero).decimalValue)
             }
-            portfolio.taxReserveGBP = NSDecimalNumber(decimal: reserve)
+            portfolio.taxPaidGBP = NSDecimalNumber(decimal: taxPaid)
+
+            let cash = try cashHistory.cashBalance(
+                for: portfolio,
+                asOf: Date(),
+                in: context
+            )
+            portfolio.cashBalanceGBP = NSDecimalNumber(decimal: cash)
+
+            try snapshotService.rebuildSnapshots(
+                for: portfolio,
+                from: startDate,
+                using: cashHistory,
+                in: context
+            )
         }
     }
 }
