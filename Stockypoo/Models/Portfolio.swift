@@ -29,6 +29,24 @@ extension Portfolio {
         (cashBalanceGBP ?? .zero).decimalValue
     }
 
+    /// Refreshes the reporting total of tax already deducted from portfolio cash.
+    /// Dividend withholding is included because it is deducted before net cash is credited.
+    func refreshTaxPaidTotal(in context: NSManagedObjectContext) throws {
+        let taxRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+        taxRequest.predicate = NSPredicate(format: "portfolio == %@", self)
+        let recordedTax = try context.fetch(taxRequest).reduce(Decimal.zero) {
+            $0 + (($1.estimatedTaxGBP ?? .zero).decimalValue)
+        }
+
+        let dividendRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        dividendRequest.predicate = NSPredicate(format: "portfolio == %@", self)
+        let withholdingTax = try context.fetch(dividendRequest).reduce(Decimal.zero) {
+            $0 + (($1.withholdingTaxGBP ?? .zero).decimalValue)
+        }
+
+        taxPaidGBP = NSDecimalNumber(decimal: recordedTax + withholdingTax)
+    }
+
     /// Archives this portfolio without deleting any financial records.
     func archive() {
         isArchived = true
