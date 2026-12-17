@@ -242,26 +242,53 @@ struct LondonStrategicEdgeMCPClient {
             )
         }
 
-        // The initialized notification is one-way and may return an empty 202.
+        // MCP Streamable HTTP may return either application/json or an
+        // event-stream. Notifications are one-way and may return an empty 202.
         guard !data.isEmpty else { return [:] }
+
+        let contentType = http.value(forHTTPHeaderField: "Content-Type") ?? "unknown"
+        let body = String(data: data, encoding: .utf8) ?? ""
+        let isEventStream = contentType.localizedCaseInsensitiveContains("text/event-stream")
+            || body.split(whereSeparator: \\.isNewline).contains {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("data:")
+            }
+
         let payload: Data
-        if let body = String(data: data, encoding: .utf8), body.contains("data:") {
-            let lines = body.components(separatedBy: .newlines)
-                .filter { $0.hasPrefix("data:") }
-                .map { String($0.dropFirst(5)).trimmingCharacters(in: .whitespaces) }
-            guard let jsonLine = lines.last, let eventData = jsonLine.data(using: .utf8) else {
+        if isEventStream {
+            let dataLines = body
+                .components(separatedBy: .newlines)
+                .compactMap { line -> String? in
+                    let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard trimmed.hasPrefix("data:") else { return nil }
+                    return String(trimmed.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+                }
+
+            guard !dataLines.isEmpty else {
+                let preview = String(body.prefix(500))
                 throw LondonStrategicEdgeError.invalidMCPResponse(
-                    "The MCP \(method) event-stream response contained no data payload."
+                    "The MCP \(method) event-stream response had no data field (HTTP \(http.statusCode), Content-Type: \(contentType)). Response: \(preview)"
+                )
+            }
+            let eventText = dataLines.joined(separator: "\\n")
+            guard let eventData = eventText.data(using: .utf8) else {
+                throw LondonStrategicEdgeError.invalidMCPResponse(
+                    "The MCP \(method) event-stream data could not be decoded as UTF-8."
                 )
             }
             payload = eventData
         } else {
             payload = data
         }
-        guard let object = try JSONSerialization.jsonObject(with: payload) as? [String: Any],
-              object["error"] == nil else {
+
+        guard let object = try JSONSerialization.jsonObject(with: payload) as? [String: Any] else {
+            let preview = String(data: payload, encoding: .utf8).map { String($0.prefix(500)) } ?? "<non-UTF8 response>"
             throw LondonStrategicEdgeError.invalidMCPResponse(
-                "The MCP \(method) response was not a valid JSON-RPC object."
+                "The MCP \(method) response was not a JSON-RPC object (HTTP \(http.statusCode), Content-Type: \(contentType)). Response: \(preview)"
+            )
+        }
+        if let error = object["error"] {
+            throw LondonStrategicEdgeError.invalidMCPResponse(
+                "The MCP \(method) JSON-RPC error was: \(error)."
             )
         }
         return object
