@@ -9,7 +9,6 @@ struct LondonStrategicEdgeCorporateActions {
 /// Streamable HTTP client for London Strategic Edge MCP corporate actions.
 /// Prices, FX and instrument catalogue data continue to use the existing REST API.
 struct LondonStrategicEdgeMCPClient {
-    private static let market = "uk_stocks"
     private static let cache = CorporateActionsCache()
 
     private let apiKey: String
@@ -47,7 +46,7 @@ struct LondonStrategicEdgeMCPClient {
     private func cachedCorporateActions(
         for instrument: MarketDataInstrument
     ) async throws -> LondonStrategicEdgeCorporateActions {
-        let cacheKey = "\(apiKey)|\(instrument.symbol.uppercased())"
+        let cacheKey = "\(apiKey)|\(market(for: instrument))|\(instrument.symbol.uppercased())"
 
         if let cached = await Self.cache.value(for: cacheKey) {
             return cached
@@ -69,12 +68,24 @@ struct LondonStrategicEdgeMCPClient {
         let response = try await mcp.callTool(
             "get_corporate_actions",
             arguments: [
-                "market": Self.market,
+                "market": market(for: instrument),
                 "symbol": symbol,
                 "max_dividends": 500
             ]
         )
         return try LondonStrategicEdgeCorporateActionsParser.parse(response)
+    }
+
+    /// Maps Stockypoo country codes to London Strategic Edge MCP markets.
+    private func market(for instrument: MarketDataInstrument) -> String {
+        switch instrument.countryCode.uppercased() {
+        case CountryCode.unitedKingdom.rawValue:
+            return "uk_stocks"
+        case CountryCode.unitedStates.rawValue:
+            return "us_stocks"
+        default:
+            return "uk_stocks"
+        }
     }
 
     /// Returns the symbol exactly as the provider spells it.
@@ -84,7 +95,7 @@ struct LondonStrategicEdgeMCPClient {
     ) async throws -> String {
         let search = try await mcp.callTool(
             "search_instruments",
-            arguments: ["market": Self.market, "query": instrument.symbol, "limit": 20]
+            arguments: ["market": market(for: instrument), "query": instrument.symbol, "limit": 20]
         )
 
         guard let instruments = search["instruments"] as? [[String: Any]] else {
