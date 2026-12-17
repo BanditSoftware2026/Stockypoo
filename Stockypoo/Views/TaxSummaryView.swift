@@ -408,7 +408,7 @@ struct TaxSummaryView: View {
     private func portfolioTaxRow(_ portfolio: Portfolio) -> some View {
         let gainLoss = realisedGainLoss(for: portfolio)
         let tax = estimatedTax(for: portfolio)
-        let reserve = (portfolio.taxReserveGBP ?? .zero).decimalValue
+        let taxPaid = (portfolio.taxPaidGBP ?? .zero).decimalValue
 
         return VStack(alignment: .leading, spacing: 7) {
             HStack {
@@ -430,9 +430,9 @@ struct TaxSummaryView: View {
             .font(.caption)
 
             HStack {
-                Text("Current tax reserve · all recorded years")
+                Text("Tax Paid · all recorded years")
                 Spacer()
-                Text(reserve, format: .currency(code: "GBP"))
+                Text(taxPaid, format: .currency(code: "GBP"))
                     .monospacedDigit()
             }
             .font(.caption)
