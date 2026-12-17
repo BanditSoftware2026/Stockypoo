@@ -325,7 +325,7 @@ final class RealisedGainLossServiceTests: XCTestCase {
         XCTAssertEqual((taxRecords[0].estimatedTaxGBP ?? .zero).decimalValue, .zero)
         XCTAssertEqual(taxRecords[0].relatedTransaction, result.transaction)
         XCTAssertEqual(taxRecords[0].taxYear, "2026/27")
-        XCTAssertEqual((portfolio.taxReserveGBP ?? .zero).decimalValue, .zero)
+        XCTAssertEqual((portfolio.taxPaidGBP ?? .zero).decimalValue, .zero)
     }
 
     func testSaleServiceRejectsSellingMoreThanSplitAdjustedHolding() throws {
