@@ -223,7 +223,7 @@ struct ManualCorporateActionDeletionService {
 
             try portfolio.refreshTaxPaidTotal(in: context)
 
-            try snapshotService.rebuildSnapshots(
+            try snapshotService.repairSnapshots(
                 for: portfolio,
                 from: date,
                 using: cashHistory,
