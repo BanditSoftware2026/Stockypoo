@@ -210,7 +210,7 @@ struct InvestmentPurchaseService {
             )
             portfolio.cashBalanceGBP = NSDecimalNumber(decimal: currentCash)
 
-            try PortfolioPerformanceSnapshotService().rebuildSnapshots(
+            try PortfolioPerformanceSnapshotService().repairSnapshots(
                 for: portfolio,
                 from: transactionDate,
                 using: cashHistory,
