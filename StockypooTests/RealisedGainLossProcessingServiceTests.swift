@@ -50,6 +50,7 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
         XCTAssertNotEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, originalCash)
         XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, Decimal(string: "652.7")!)
         XCTAssertEqual((portfolio.taxPaidGBP ?? .zero).decimalValue, Decimal(string: "38.8")!)
+        XCTAssertEqual(portfolio.availableCashGBP, Decimal(string: "652.7")!)
         XCTAssertEqual(
             try PortfolioCashHistoryService().availableCash(
                 for: portfolio,
