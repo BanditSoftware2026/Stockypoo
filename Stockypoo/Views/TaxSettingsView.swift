@@ -443,13 +443,7 @@ struct TaxYearRecalculationService {
         let snapshotService = PortfolioPerformanceSnapshotService()
 
         for portfolio in try context.fetch(portfolioRequest) {
-            let recordsRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
-            recordsRequest.predicate = NSPredicate(format: "portfolio == %@", portfolio)
-            let records = try context.fetch(recordsRequest)
-            let taxPaid = records.reduce(Decimal.zero) {
-                $0 + (($1.estimatedTaxGBP ?? .zero).decimalValue)
-            }
-            portfolio.taxPaidGBP = NSDecimalNumber(decimal: taxPaid)
+            try portfolio.refreshTaxPaidTotal(in: context)
 
             let cash = try cashHistory.cashBalance(
                 for: portfolio,
