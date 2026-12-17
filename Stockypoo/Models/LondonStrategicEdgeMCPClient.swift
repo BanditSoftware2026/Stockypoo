@@ -100,7 +100,7 @@ struct LondonStrategicEdgeMCPClient {
         }
 
         let currencyCode = MarketDataCurrencyCode.normalized(unit)
-        let dividends = try dividendRows.compactMap { row -> MarketDataDividendEvent? in
+        let dividends = dividendRows.compactMap { row -> MarketDataDividendEvent? in
             guard let exDate = Self.date(row["ex_date"]),
                   let amount = Self.decimal(row["amount"]), amount > .zero else {
                 return nil
@@ -116,7 +116,7 @@ struct LondonStrategicEdgeMCPClient {
             )
         }.sorted { $0.exDate < $1.exDate }
 
-        let splits = try splitRows.compactMap { row -> MarketDataStockSplitEvent? in
+        let splits = splitRows.compactMap { row -> MarketDataStockSplitEvent? in
             guard let effectiveDate = Self.date(row["date"]),
                   let volumeFactor = Self.decimal(row["volume_factor"]),
                   volumeFactor > .zero, volumeFactor != Decimal(1) else {
@@ -277,6 +277,6 @@ private actor CorporateActionsCache {
     }
 
     func store(_ actions: CachedCorporateActions, for key: String, now: Date = Date()) {
-        entries[key] = Entry(actions: actions, expiresAt: now.addingTimeInterval(6 * 60 * 60))
+        entries[key] = Entry(actions: actions, expiresAt: now.addingTimeInterval(15 * 60))
     }
 }
