@@ -383,9 +383,19 @@ private struct StockDetailView: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(stockSplitRatioText(for: event))
                 .font(.body.weight(.medium))
-            Text(stockSplitDateText(for: event))
-                .font(.caption)
-                .foregroundColor(.secondary)
+            HStack(spacing: 8) {
+                Text(stockSplitDateText(for: event))
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                if event.sourceIdentifier == ManualStockSplitService.sourceIdentifier {
+                    Text("MANUAL")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundColor(.orange)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.orange.opacity(0.12), in: Capsule())
+                }
+            }
         }
     }
 
