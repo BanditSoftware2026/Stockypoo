@@ -1823,6 +1823,7 @@ private struct DividendIncomeMonth: Identifiable {
 }
 
 private struct DividendIncomeView: View {
+    @Environment(\.managedObjectContext) private var context
     @FetchRequest(
         sortDescriptors: [NSSortDescriptor(key: "paymentDate", ascending: false)]
     )
@@ -2058,10 +2059,19 @@ private struct DividendIncomeView: View {
     }
 
     private func dividendPaymentRow(_ record: DividendRecord) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack {
+        let isManual = isManualDividend(record)
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
                 Text(record.stock?.symbol ?? "Dividend")
                     .fontWeight(.semibold)
+                if isManual {
+                    Text("MANUAL")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundColor(.orange)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.orange.opacity(0.12), in: Capsule())
+                }
                 Spacer()
                 Text((record.netAmountGBP ?? .zero).decimalValue, format: .currency(code: "GBP"))
                     .fontWeight(.semibold)
@@ -2080,5 +2090,13 @@ private struct DividendIncomeView: View {
                 .foregroundColor(.secondary)
         }
         .padding(.vertical, 5)
+    }
+
+    private func isManualDividend(_ record: DividendRecord) -> Bool {
+        guard let eventID = record.dividendEventID else { return false }
+        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        request.fetchLimit = 1
+        request.predicate = NSPredicate(format: "id == %@", eventID as NSUUID)
+        return (try? context.fetch(request).first?.sourceIdentifier) == ManualDividendService.sourceIdentifier
     }
 }
