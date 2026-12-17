@@ -62,6 +62,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
 
     private let apiKey: String
     private let session: URLSession
+    private static let historyBoundaryCache = RESTHistoryBoundaryCache()
     private let baseURL = "https://download.londonstrategicedge.com"
 
     init(apiKey: String, session: URLSession = .shared) {
@@ -84,11 +85,24 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         return "Connected to London Strategic Edge. UK shares are available on the \(plan) plan."
     }
 
-    /// Corporate actions are retrieved through MCP, whose corporate-action
-    /// catalogue is independent of the REST candle-history boundary.
-    /// Do not clamp dividend and split history to the REST usage start date.
+    /// MCP corporate actions have their own history and must not be clamped
+    /// to the REST candle-history allowance at catalogue level.
     func referenceHistoryStartDate() async throws -> Date? {
         nil
+    }
+
+    /// REST reference datasets still obey the account's dated-history limit.
+    /// Apply that limit per non-UK instrument so UK MCP history can go further back.
+    private func restReferenceHistoryStartDate() async throws -> Date? {
+        if let cached = await Self.historyBoundaryCache.value() {
+            return cached
+        }
+        let usage: UsageResponse = try await requestJSON(path: "/v3/usage", queryItems: [])
+        let first = usage.dataHistory?.first.flatMap {
+            Self.utcDateFormatter.date(from: $0).map { Self.utcStartOfDay(for: $0) }
+        }
+        await Self.historyBoundaryCache.store(first)
+        return first
     }
 
     func searchInstruments(matching query: String) async throws -> [LondonStrategicEdgeInstrument] {
@@ -213,12 +227,18 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
             return actions.dividends
         }
 
+        // REST datasets remain subject to the plan's dated-history boundary.
+        let restStartDate = try await restReferenceHistoryStartDate().map {
+            max(startDate, $0)
+        } ?? startDate
+        guard restStartDate <= endDate else { return [] }
+
         // Non-sterling listings (such as US shares) are not under GB. Ask
         // without a country and keep rows in the listing's own currency.
         let listingCurrency = MarketDataCurrencyCode.normalized(instrument.currencyCode)
         if !["GBP", "GBX"].contains(listingCurrency) {
             let rows = try await dividendRows(
-                for: instrument, country: nil, from: startDate, through: endDate
+                for: instrument, country: nil, from: restStartDate, through: endDate
             ) ?? []
             return rows.filter {
                 MarketDataCurrencyCode.normalized($0.currencyCode) == listingCurrency
@@ -226,7 +246,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         }
 
         if let events = try await dividendRows(
-            for: instrument, country: "GB", from: startDate, through: endDate
+            for: instrument, country: "GB", from: restStartDate, through: endDate
         ) {
             return events
         }
@@ -235,7 +255,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         // misses them. Retry without it, keeping only sterling rows so a
         // same-named listing elsewhere cannot be imported.
         let untagged = try await dividendRows(
-            for: instrument, country: nil, from: startDate, through: endDate
+            for: instrument, country: nil, from: restStartDate, through: endDate
         ) ?? []
         return untagged.filter {
             ["GBP", "GBX"].contains(MarketDataCurrencyCode.normalized($0.currencyCode))
@@ -277,6 +297,11 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
             return actions.splits
         }
 
+        let restStartDate = try await restReferenceHistoryStartDate().map {
+            max(startDate, $0)
+        } ?? startDate
+        guard restStartDate <= endDate else { return [] }
+
         // US and other non-sterling listings are not found under GB. London
         // stocks keep the filter: split rows carry no currency to tell
         // same-named listings apart.
@@ -289,7 +314,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
                 dataset: "stock_splits",
                 symbol: instrument.symbol,
                 country: isSterling ? "GB" : nil,
-                from: Self.utcDateFormatter.string(from: startDate),
+                from: Self.utcDateFormatter.string(from: restStartDate),
                 to: Self.utcDateFormatter.string(from: endDate)
             )
             return try Self.parseStockSplitCSV(csv)
