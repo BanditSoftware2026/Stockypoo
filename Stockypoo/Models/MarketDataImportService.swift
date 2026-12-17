@@ -372,9 +372,18 @@ struct MarketDataImportService {
             }
         }
 
+        // A hand-entered split wins over a synced copy of it. Applying both
+        // would multiply the share count twice.
+        let manualDates = try ManualStockSplitService.dates(for: stock, in: context)
+
         var inserted = 0
         var updated = 0
         for split in events.sorted(by: { $0.effectiveDate < $1.effectiveDate }) {
+            if manualDates.contains(where: {
+                ManualStockSplitService.isSameSplit($0, split.effectiveDate)
+            }) {
+                continue
+            }
             let stored: StockSplitEvent
             if let existing = byDate[split.effectiveDate] {
                 stored = existing
@@ -560,5 +569,65 @@ struct MarketDataImportService {
             && components.minute == 0
             && components.second == 0
             && (components.nanosecond ?? 0) == 0
+    }
+}
+
+enum ManualStockSplitError: LocalizedError, Equatable {
+    case invalidRatio
+    case alreadyExists
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidRatio: return "Enter two different numbers greater than zero."
+        case .alreadyExists: return "This stock already has a split on or near that date."
+        }
+    }
+}
+
+/// Stores a stock split typed in by the user.
+struct ManualStockSplitService {
+    static let sourceIdentifier = "manual"
+
+    /// Sources can disagree by a few days on a split's effective date.
+    static func isSameSplit(_ first: Date, _ second: Date) -> Bool {
+        abs(first.timeIntervalSince(second)) <= 3 * 86_400
+    }
+
+    static func dates(for stock: Stock, in context: NSManagedObjectContext) throws -> [Date] {
+        let request = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
+        request.predicate = NSPredicate(
+            format: "stock == %@ AND sourceIdentifier == %@",
+            stock, sourceIdentifier
+        )
+        return try context.fetch(request).compactMap { $0.effectiveDate }
+    }
+
+    /// The caller is responsible for saving.
+    func add(
+        stock: Stock,
+        effectiveDate: Date,
+        newShares: Decimal,
+        oldShares: Decimal,
+        in context: NSManagedObjectContext
+    ) throws {
+        guard newShares > .zero, oldShares > .zero, newShares != oldShares else {
+            throw ManualStockSplitError.invalidRatio
+        }
+        let day = ManualDividendService.utcDay(effectiveDate)
+
+        let request = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
+        request.predicate = NSPredicate(format: "stock == %@", stock)
+        let existing = try context.fetch(request).compactMap { $0.effectiveDate }
+        guard !existing.contains(where: { Self.isSameSplit($0, day) }) else {
+            throw ManualStockSplitError.alreadyExists
+        }
+
+        let split = StockSplitEvent(context: context)
+        split.id = UUID()
+        split.stock = stock
+        split.effectiveDate = day
+        split.numerator = NSDecimalNumber(decimal: newShares)
+        split.denominator = NSDecimalNumber(decimal: oldShares)
+        split.sourceIdentifier = Self.sourceIdentifier
     }
 }
