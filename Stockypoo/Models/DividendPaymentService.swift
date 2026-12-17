@@ -186,7 +186,6 @@ struct DividendPaymentDatePolicy {
     }
 }
 
-
 enum ManualDividendError: LocalizedError, Equatable {
     case invalidAmount
     case paymentBeforeExDate
@@ -240,6 +239,13 @@ struct ManualDividendService {
         return event
     }
 
+    /// Identifies a stock's dividends on one ex-date.
+    static func dayKey(for event: MarketDividendEvent) -> String? {
+        guard let stockID = event.stock?.id, let exDate = event.exDate else { return nil }
+        let day = UTCDateBoundary.startOfDay(for: exDate).timeIntervalSince1970
+        return "\(stockID.uuidString)|\(day)"
+    }
+
     /// The calendar day the user picked, as midnight UTC like synced events.
     static func utcDay(_ date: Date, pickedIn local: Calendar = .current) -> Date {
         var gregorian = Calendar(identifier: .gregorian)
@@ -279,7 +285,9 @@ struct DividendAutoProcessingService {
         in context: NSManagedObjectContext,
         asOf processingDate: Date = Date()
     ) async throws -> DividendAutoProcessingSummary {
-        let preparation = try await context.perform {
+        // The explicit type keeps Swift on the throwing, value-returning
+        // overload of perform.
+        let preparation: ([PaymentJob], Int, Int, Int, Int, Int, Int, [String]) = try await context.perform {
             let portfolioRequest = NSFetchRequest<Portfolio>(entityName: "Portfolio")
             let portfolios = try context.fetch(portfolioRequest)
 
@@ -306,17 +314,13 @@ struct DividendAutoProcessingService {
             var noEntitlementDetails: [String] = []
 
             // A hand-entered dividend replaces any later synced copy of it.
-            func dayKey(_ event: MarketDividendEvent) -> String? {
-                guard let stockID = event.stock?.id, let exDate = event.exDate else { return nil }
-                return "\\(stockID)|\\(UTCDateBoundary.startOfDay(for: exDate).timeIntervalSince1970)"
-            }
             let manualKeys = Set(events
                 .filter { $0.sourceIdentifier == ManualDividendService.sourceIdentifier }
-                .compactMap { dayKey($0) })
+                .compactMap { ManualDividendService.dayKey(for: $0) })
 
             for event in events {
                 if event.sourceIdentifier != ManualDividendService.sourceIdentifier,
-                   let key = dayKey(event), manualKeys.contains(key) {
+                   let key = ManualDividendService.dayKey(for: event), manualKeys.contains(key) {
                     alreadyProcessedCount += 1
                     continue
                 }
@@ -548,3 +552,4 @@ struct DividendAutoProcessingService {
         }
     }
 }
+

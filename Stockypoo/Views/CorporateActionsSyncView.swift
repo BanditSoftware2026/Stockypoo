@@ -394,37 +394,37 @@ struct ManualDividendView: View {
             isPresented: $isConfirming,
             titleVisibility: .visible
         ) {
-            Button("Add") { save() }
+            Button("Add") { Task { await save() } }
         }
     }
 
-    private func save() {
+    @MainActor
+    private func save() async {
         guard !isSaving, let stockID, let amount,
               let stock = stocks.first(where: { $0.objectID == stockID }) else { return }
         isSaving = true
-        Task { @MainActor in
-            defer { isSaving = false }
-            do {
-                let event = try ManualDividendService().add(
-                    stock: stock,
-                    exDate: exDate,
-                    paymentDate: paymentDate,
-                    pencePerShare: amount,
-                    in: context
-                )
-                try context.save()
-                _ = try await DividendAutoProcessingService().processMaturedDividends(in: context)
+        do {
+            let event = try ManualDividendService().add(
+                stock: stock,
+                exDate: exDate,
+                paymentDate: paymentDate,
+                pencePerShare: amount,
+                in: context
+            )
+            try context.save()
+            _ = try await DividendAutoProcessingService().processMaturedDividends(in: context)
 
-                let request = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
-                request.predicate = NSPredicate(format: "dividendEventID == %@", event.id! as NSUUID)
-                let credited = try context.count(for: request)
-                message = credited > 0
-                    ? "Saved and credited to \\(credited) portfolio(s)."
-                    : "Saved, but not credited. Check the payment date has passed and shares were held before the ex-date."
-                pence = ""
-            } catch {
-                message = error.localizedDescription
-            }
+            let request = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+            request.predicate = NSPredicate(format: "dividendEventID == %@", event.id! as NSUUID)
+            let credited = try context.count(for: request)
+            message = credited > 0
+                ? "Saved and credited to \(credited) portfolio(s)."
+                : "Saved, but not credited. Check the payment date has passed and shares were held before the ex-date."
+            pence = ""
+        } catch {
+            message = error.localizedDescription
         }
+        isSaving = false
     }
 }
+
