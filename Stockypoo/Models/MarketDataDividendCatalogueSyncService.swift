@@ -102,7 +102,7 @@ struct MarketDataDividendCatalogueSyncService {
             through: endDate,
             providerIdentifier: provider.identifier,
             dataType: "dividends",
-            exchangeCodes: provider.identifier == "london-strategic-edge" ? ["LSE", "AIM"] : nil,
+            exchangeCodes: nil,
             in: context,
             progress: progress
         ) { stock, stockContext in
