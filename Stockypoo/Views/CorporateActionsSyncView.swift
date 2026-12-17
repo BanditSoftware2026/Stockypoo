@@ -559,7 +559,7 @@ struct ManualDividendView: View {
         }
         .navigationTitle("Add Dividend")
         .confirmationDialog(
-            "Add \(pence)p per share? It cannot be edited or removed here.",
+            "Add \(pence)p per share? You can remove it later from Manage Manual Entries.",
             isPresented: $isConfirming,
             titleVisibility: .visible
         ) {
