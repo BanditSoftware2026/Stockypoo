@@ -1130,7 +1130,7 @@ private struct PortfolioPerformanceView: View {
         }
         let keysByID = Dictionary(
             uniqueKeysWithValues: portfolioIDs.map {
-                ($0, "performanceHistory.rebuilt.v4.\($0.uuidString)")
+                ($0, "performanceHistory.rebuilt.v5.\($0.uuidString)")
             }
         )
         let idsNeedingRepair = portfolioIDs.filter { id in
