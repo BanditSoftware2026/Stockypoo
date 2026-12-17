@@ -205,6 +205,15 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
     ) async throws -> [MarketDataDividendEvent] {
         guard startDate <= endDate else { return [] }
 
+        // The MCP corporate-actions catalogue provides the complete UK
+        // dividend history, including payment and record dates. Keep the
+        // existing REST path for non-UK listings.
+        if ["LSE", "AIM"].contains(instrument.exchangeCode.uppercased()) {
+            return try await LondonStrategicEdgeMCPClient(apiKey: apiKey, session: session)
+                .corporateActions(for: instrument, from: startDate, through: endDate)
+                .dividends
+        }
+
         // Non-sterling listings (such as US shares) are not under GB. Ask
         // without a country and keep rows in the listing's own currency.
         let listingCurrency = MarketDataCurrencyCode.normalized(instrument.currencyCode)
@@ -262,6 +271,12 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         through endDate: Date
     ) async throws -> [MarketDataStockSplitEvent] {
         guard startDate <= endDate else { return [] }
+
+        if ["LSE", "AIM"].contains(instrument.exchangeCode.uppercased()) {
+            return try await LondonStrategicEdgeMCPClient(apiKey: apiKey, session: session)
+                .corporateActions(for: instrument, from: startDate, through: endDate)
+                .splits
+        }
 
         // US and other non-sterling listings are not found under GB. London
         // stocks keep the filter: split rows carry no currency to tell
