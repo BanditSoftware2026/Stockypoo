@@ -186,6 +186,70 @@ struct DividendPaymentDatePolicy {
     }
 }
 
+
+enum ManualDividendError: LocalizedError, Equatable {
+    case invalidAmount
+    case paymentBeforeExDate
+    case alreadyExists
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidAmount: return "Enter an amount in pence greater than zero."
+        case .paymentBeforeExDate: return "The payment date cannot be before the ex-date."
+        case .alreadyExists: return "This stock already has a dividend on that ex-date."
+        }
+    }
+}
+
+/// Stores a dividend typed in by the user. It is credited by
+/// DividendAutoProcessingService in the same way as a synced one.
+struct ManualDividendService {
+    static let sourceIdentifier = "manual"
+
+    /// The caller is responsible for saving.
+    func add(
+        stock: Stock,
+        exDate: Date,
+        paymentDate: Date,
+        pencePerShare: Decimal,
+        in context: NSManagedObjectContext
+    ) throws -> MarketDividendEvent {
+        guard pencePerShare > .zero else { throw ManualDividendError.invalidAmount }
+        let exDay = Self.utcDay(exDate)
+        let paymentDay = Self.utcDay(paymentDate)
+        guard paymentDay >= exDay else { throw ManualDividendError.paymentBeforeExDate }
+
+        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        request.predicate = NSPredicate(
+            format: "stock == %@ AND exDate >= %@ AND exDate < %@",
+            stock, exDay as NSDate, exDay.addingTimeInterval(86_400) as NSDate
+        )
+        guard try context.count(for: request) == 0 else {
+            throw ManualDividendError.alreadyExists
+        }
+
+        let event = MarketDividendEvent(context: context)
+        event.id = UUID()
+        event.stock = stock
+        event.exDate = exDay
+        event.paymentDate = paymentDay
+        event.amountPerShare = NSDecimalNumber(decimal: pencePerShare)
+        event.currencyCode = "GBX"
+        event.eventTypeRawValue = "cash"
+        event.sourceIdentifier = Self.sourceIdentifier
+        return event
+    }
+
+    /// The calendar day the user picked, as midnight UTC like synced events.
+    static func utcDay(_ date: Date, pickedIn local: Calendar = .current) -> Date {
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = local.timeZone
+        let day = gregorian.dateComponents([.year, .month, .day], from: date)
+        gregorian.timeZone = TimeZone(secondsFromGMT: 0)!
+        return gregorian.date(from: day)!
+    }
+}
+
 struct DividendAutoProcessingSummary {
     let processedCount: Int
     let alreadyProcessedCount: Int
@@ -241,7 +305,21 @@ struct DividendAutoProcessingService {
             var beforePortfolioStartCount = 0
             var noEntitlementDetails: [String] = []
 
+            // A hand-entered dividend replaces any later synced copy of it.
+            func dayKey(_ event: MarketDividendEvent) -> String? {
+                guard let stockID = event.stock?.id, let exDate = event.exDate else { return nil }
+                return "\\(stockID)|\\(UTCDateBoundary.startOfDay(for: exDate).timeIntervalSince1970)"
+            }
+            let manualKeys = Set(events
+                .filter { $0.sourceIdentifier == ManualDividendService.sourceIdentifier }
+                .compactMap { dayKey($0) })
+
             for event in events {
+                if event.sourceIdentifier != ManualDividendService.sourceIdentifier,
+                   let key = dayKey(event), manualKeys.contains(key) {
+                    alreadyProcessedCount += 1
+                    continue
+                }
                 guard event.eventTypeRawValue == "cash" else {
                     nonCashEventCount += 1
                     continue
