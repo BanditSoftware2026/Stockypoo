@@ -147,10 +147,6 @@ struct TaxSummaryView: View {
         recordsForSelectedYear.filter { $0.eventType == .capitalGain }
     }
 
-    private var dividendRecords: [TaxTransaction] {
-        recordsForSelectedYear.filter { $0.eventType == .dividend }
-    }
-
     private var totalRealisedGainLossGBP: Decimal {
         capitalGainsRecords.reduce(.zero) {
             $0 + (($1.taxableAmountGBP ?? .zero).decimalValue)
@@ -175,8 +171,8 @@ struct TaxSummaryView: View {
     }
 
     private var estimatedDividendTaxGBP: Decimal {
-        dividendRecords.reduce(.zero) {
-            $0 + (($1.estimatedTaxGBP ?? .zero).decimalValue)
+        dividendPaymentsForSelectedYear.reduce(.zero) {
+            $0 + (($1.estimatedDividendTaxGBP ?? .zero).decimalValue)
         }
     }
 
@@ -207,15 +203,19 @@ struct TaxSummaryView: View {
     }
 
     private func taxPaid(for portfolio: Portfolio) -> Decimal {
-        let recordedTax = records(for: portfolio).reduce(Decimal.zero) {
-            $0 + (($1.estimatedTaxGBP ?? .zero).decimalValue)
-        }
-        let withholdingTax = dividendPaymentsForSelectedYear
+        let capitalGainsTax = records(for: portfolio)
+            .filter { $0.eventType == .capitalGain }
+            .reduce(Decimal.zero) {
+                $0 + (($1.estimatedTaxGBP ?? .zero).decimalValue)
+            }
+        let dividendTax = dividendPaymentsForSelectedYear
             .filter { $0.portfolio?.objectID == portfolio.objectID }
             .reduce(Decimal.zero) {
-                $0 + (($1.withholdingTaxGBP ?? .zero).decimalValue)
+                $0
+                    + (($1.withholdingTaxGBP ?? .zero).decimalValue)
+                    + (($1.estimatedDividendTaxGBP ?? .zero).decimalValue)
             }
-        return recordedTax + withholdingTax
+        return capitalGainsTax + dividendTax
     }
 
     var body: some View {
