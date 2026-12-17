@@ -249,7 +249,7 @@ struct LondonStrategicEdgeMCPClient {
         let contentType = http.value(forHTTPHeaderField: "Content-Type") ?? "unknown"
         let body = String(data: data, encoding: .utf8) ?? ""
         let isEventStream = contentType.localizedCaseInsensitiveContains("text/event-stream")
-            || body.split(whereSeparator: \\.isNewline).contains {
+            || body.split(whereSeparator: \.isNewline).contains {
                 $0.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("data:")
             }
 
