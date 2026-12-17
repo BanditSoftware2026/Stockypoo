@@ -558,12 +558,11 @@ struct ManualDividendView: View {
             }
         }
         .navigationTitle("Add Dividend")
-        .confirmationDialog(
-            "Add \(pence)p per share? You can remove it later from Manage Manual Entries.",
-            isPresented: $isConfirming,
-            titleVisibility: .visible
-        ) {
+        .alert("Confirm dividend", isPresented: $isConfirming) {
             Button("Add") { Task { await save() } }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("Add \(pence)p per share? You can remove it later from Manage Manual Entries.")
         }
     }
 
