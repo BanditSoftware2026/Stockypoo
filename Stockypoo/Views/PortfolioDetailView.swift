@@ -129,6 +129,13 @@ struct PortfolioDetailView: View {
         }
     }
 
+    private var totalCapitalGainsTaxPaidGBP: Decimal {
+        taxTransactions.reduce(Decimal.zero) { total, transaction in
+            guard transaction.eventType == .capitalGain else { return total }
+            return total + (transaction.estimatedTaxGBP ?? .zero).decimalValue
+        }
+    }
+
     private func calculateRealisedGainLossGBP() throws -> Decimal {
         var stocksByID: [UUID: Stock] = [:]
 
@@ -159,6 +166,7 @@ struct PortfolioDetailView: View {
         }
 
         return realisedGainLoss
+            - totalCapitalGainsTaxPaidGBP
             + marketValuation.totalUnrealisedGainLossGBP
             + totalDividendNetGBP
     }
