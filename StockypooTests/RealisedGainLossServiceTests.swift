@@ -258,7 +258,9 @@ final class RealisedGainLossServiceTests: XCTestCase {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
         let portfolio = makePortfolio(in: context)
-        portfolio.cashBalanceGBP = .zero
+        portfolio.startDate = utcDate(day: 1)
+        portfolio.startingCapitalGBP = 100
+        portfolio.cashBalanceGBP = 100
         let stock = makeStock(in: context)
 
         _ = makeTrade(
