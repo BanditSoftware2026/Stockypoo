@@ -349,8 +349,9 @@ struct PortfolioPerformanceSnapshotService {
         return snapshot
     }
 
-    /// Recalculates existing snapshots from the transaction date onward.
-    /// The snapshot service's existing historical valuation replays holdings and splits.
+    /// Recalculates only the snapshots that already exist from the transaction
+    /// date onward. It never creates missing days; ledger-changing code should
+    /// call `repairSnapshots` instead.
     func rebuildSnapshots(
         for portfolio: Portfolio,
         from transactionDate: Date,
@@ -390,6 +391,29 @@ struct PortfolioPerformanceSnapshotService {
     }
 
 
+    /// Single entry point for repairing performance history after a ledger
+    /// change dated `changeDate` (backdated trade, dividend, split, CGT or tax
+    /// rule change). Unlike `rebuildSnapshots`, which only refreshes snapshots
+    /// that already exist, this also creates any missing daily snapshots from
+    /// `changeDate` onward using stored prices, trades and dividend dates, so
+    /// the performance graph cannot jump across an unrepaired gap.
+    @discardableResult
+    func repairSnapshots(
+        for portfolio: Portfolio,
+        from changeDate: Date,
+        using cashHistory: PortfolioCashHistoryService,
+        in context: NSManagedObjectContext
+    ) throws -> Int {
+        try backfillMissingSnapshots(
+            for: portfolio,
+            asOf: Date(),
+            from: changeDate,
+            using: cashHistory,
+            in: context
+        )
+    }
+
+
     /// Rebuilds genuine daily valuations from the portfolio's stored market-price
     /// history, including existing complete snapshots. This repairs stale or
     /// incorrect stored values using dated trade and dividend ledgers.
@@ -397,6 +421,7 @@ struct PortfolioPerformanceSnapshotService {
     func backfillMissingSnapshots(
         for portfolio: Portfolio,
         asOf date: Date,
+        from repairStart: Date? = nil,
         using cashHistory: PortfolioCashHistoryService,
         in context: NSManagedObjectContext
     ) throws -> Int {
@@ -404,14 +429,17 @@ struct PortfolioPerformanceSnapshotService {
             throw PortfolioPerformanceSnapshotError.missingPortfolioIdentity
         }
 
-        let firstDay: Date
+        let portfolioFirstDay: Date
         if let startDate = portfolio.startDate {
-            firstDay = UTCDateBoundary.localCalendarDayAsUTC(for: startDate)
+            portfolioFirstDay = UTCDateBoundary.localCalendarDayAsUTC(for: startDate)
         } else if let createdAt = portfolio.createdAt {
-            firstDay = UTCDateBoundary.localCalendarDayAsUTC(for: createdAt)
+            portfolioFirstDay = UTCDateBoundary.localCalendarDayAsUTC(for: createdAt)
         } else {
-            firstDay = utcStartOfDay(for: date)
+            portfolioFirstDay = utcStartOfDay(for: date)
         }
+        // A targeted repair only touches dates from the change onward.
+        let firstDay = repairStart.map { max(portfolioFirstDay, utcStartOfDay(for: $0)) }
+            ?? portfolioFirstDay
         let lastDay = utcStartOfDay(for: date)
         guard firstDay <= lastDay else { return 0 }
 
