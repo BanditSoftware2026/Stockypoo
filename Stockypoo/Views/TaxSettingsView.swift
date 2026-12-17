@@ -184,7 +184,7 @@ struct TaxSettingsView: View {
         .alert("Settings saved", isPresented: $showingSaved) {
             Button("OK") { }
         } message: {
-            Text("Settings have been saved. Tax estimates and portfolio reserves are recalculated whenever the selected financial-year tax rules change.")
+            Text("Settings have been saved. Tax deductions, portfolio cash and Tax Paid totals are recalculated whenever the selected financial-year tax rules change.")
         }
     }
 
