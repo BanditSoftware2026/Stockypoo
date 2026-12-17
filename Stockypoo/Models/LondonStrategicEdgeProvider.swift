@@ -205,6 +205,18 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
     ) async throws -> [MarketDataDividendEvent] {
         guard startDate <= endDate else { return [] }
 
+        // Non-sterling listings (such as US shares) are not under GB. Ask
+        // without a country and keep rows in the listing's own currency.
+        let listingCurrency = MarketDataCurrencyCode.normalized(instrument.currencyCode)
+        if !["GBP", "GBX"].contains(listingCurrency) {
+            let rows = try await dividendRows(
+                for: instrument, country: nil, from: startDate, through: endDate
+            ) ?? []
+            return rows.filter {
+                MarketDataCurrencyCode.normalized($0.currencyCode) == listingCurrency
+            }
+        }
+
         if let events = try await dividendRows(
             for: instrument, country: "GB", from: startDate, through: endDate
         ) {
