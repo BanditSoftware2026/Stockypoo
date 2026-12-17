@@ -1,12 +1,12 @@
 import Foundation
 
-/// Small Streamable HTTP client for the London Strategic Edge MCP endpoint.
-/// The MCP server is used only for UK corporate actions; the existing REST
-/// adapter continues to supply prices, FX and instrument catalogue data.
+/// Streamable HTTP client for London Strategic Edge MCP corporate actions.
+/// Prices, FX and instrument catalogue data continue to use the existing REST API.
 struct LondonStrategicEdgeMCPClient {
     private static let endpoint = URL(string: "https://mcp.londonstrategicedge.com/mcp")!
     private static let protocolVersion = "2025-03-26"
     private static let requestGate = ProviderRequestGate(minimumInterval: 1.05)
+    private static let cache = CorporateActionsCache()
 
     private let apiKey: String
     private let session: URLSession
@@ -24,7 +24,28 @@ struct LondonStrategicEdgeMCPClient {
         guard !apiKey.isEmpty else { throw LondonStrategicEdgeError.invalidAPIKey }
         guard startDate <= endDate else { return ([], []) }
 
-        var sessionID: String?
+        let cacheKey = "\(apiKey)|\(instrument.symbol.uppercased())"
+        let allActions: CachedCorporateActions
+
+        if let cached = await Self.cache.value(for: cacheKey) {
+            allActions = cached
+        } else {
+            allActions = try await fetchAllCorporateActions(for: instrument)
+            await Self.cache.store(allActions, for: cacheKey)
+        }
+
+        let lowerBound = UTCDateBoundary.startOfDay(for: startDate)
+        let upperBound = UTCDateBoundary.startOfDay(for: endDate)
+        return (
+            allActions.dividends.filter { $0.exDate >= lowerBound && $0.exDate <= upperBound },
+            allActions.splits.filter { $0.effectiveDate >= lowerBound && $0.effectiveDate <= upperBound }
+        )
+    }
+
+    private func fetchAllCorporateActions(
+        for instrument: MarketDataInstrument
+    ) async throws -> CachedCorporateActions {
+        let state = MCPSessionState()
         _ = try await send(
             method: "initialize",
             id: 1,
@@ -33,25 +54,20 @@ struct LondonStrategicEdgeMCPClient {
                 "capabilities": [String: Any](),
                 "clientInfo": ["name": "Stockypoo", "version": "1.0"]
             ],
-            sessionID: &sessionID
+            state: state
         )
-
         _ = try await send(
             method: "notifications/initialized",
             id: nil,
             params: nil,
-            sessionID: &sessionID
+            state: state
         )
 
         let search = try await callTool(
             "search_instruments",
-            arguments: [
-                "market": "uk_stocks",
-                "query": instrument.symbol,
-                "limit": 20
-            ],
+            arguments: ["market": "uk_stocks", "query": instrument.symbol, "limit": 20],
             id: 2,
-            sessionID: &sessionID
+            state: state
         )
 
         guard let instruments = search["instruments"] as? [[String: Any]],
@@ -72,85 +88,71 @@ struct LondonStrategicEdgeMCPClient {
                 "max_dividends": 500
             ],
             id: 3,
-            sessionID: &sessionID
+            state: state
         )
 
-        let dividendsObject = actions["dividends"] as? [String: Any]
-        guard let dividendStatus = dividendsObject?["status"] as? String,
-              dividendStatus == "ok",
-              let unit = dividendsObject?["unit"] as? String,
-              let dividendRows = dividendsObject?["rows"] as? [[String: Any]],
+        guard let dividendData = actions["dividends"] as? [String: Any],
+              dividendData["status"] as? String == "ok",
+              let unit = dividendData["unit"] as? String,
+              let dividendRows = dividendData["rows"] as? [[String: Any]],
               let splitRows = actions["splits"] as? [[String: Any]] else {
             throw LondonStrategicEdgeError.invalidResponse
         }
 
         let currencyCode = MarketDataCurrencyCode.normalized(unit)
-        let lowerBound = UTCDateBoundary.startOfDay(for: startDate)
-        let upperBound = UTCDateBoundary.startOfDay(for: endDate)
-
         let dividends = try dividendRows.compactMap { row -> MarketDataDividendEvent? in
             guard let exDate = Self.date(row["ex_date"]),
-                  exDate >= lowerBound, exDate <= upperBound else {
+                  let amount = Self.decimal(row["amount"]), amount > .zero else {
                 return nil
             }
-            guard let amount = Self.decimal(row["amount"]), amount > .zero else {
-                return nil
-            }
-
             return MarketDataDividendEvent(
                 exDate: exDate,
                 amountPerShare: amount,
                 currencyCode: currencyCode,
                 paymentDate: Self.date(row["payment_date"]),
                 recordDate: Self.date(row["record_date"]),
-                // Special cash dividends are still payable cash dividends.
+                // Special dividends remain cash events for payment processing.
                 eventTypeRawValue: "cash"
             )
         }.sorted { $0.exDate < $1.exDate }
 
         let splits = try splitRows.compactMap { row -> MarketDataStockSplitEvent? in
             guard let effectiveDate = Self.date(row["date"]),
-                  effectiveDate >= lowerBound, effectiveDate <= upperBound,
                   let volumeFactor = Self.decimal(row["volume_factor"]),
-                  volumeFactor > .zero, volumeFactor != .one else {
+                  volumeFactor > .zero, volumeFactor != Decimal(1) else {
                 return nil
             }
-
-            // MCP reports the share-count multiplier. Stockypoo stores the
-            // same economic ratio as new shares / old shares. This also covers
-            // bonus issues, whose volume_factor represents the additional shares.
+            // The volume factor is the new-share / old-share multiplier.
+            // It also represents the additional shares in a bonus issue.
             return MarketDataStockSplitEvent(
                 effectiveDate: effectiveDate,
                 numerator: volumeFactor,
-                denominator: .one
+                denominator: Decimal(1)
             )
         }.sorted { $0.effectiveDate < $1.effectiveDate }
 
-        return (dividends, splits)
+        return CachedCorporateActions(dividends: dividends, splits: splits)
     }
 
     private func callTool(
         _ name: String,
         arguments: [String: Any],
         id: Int,
-        sessionID: inout String?
+        state: MCPSessionState
     ) async throws -> [String: Any] {
         let response = try await send(
             method: "tools/call",
             id: id,
             params: ["name": name, "arguments": arguments],
-            sessionID: &sessionID
+            state: state
         )
-
         guard let result = response["result"] as? [String: Any],
               (result["isError"] as? Bool) != true else {
             throw LondonStrategicEdgeError.invalidResponse
         }
-
         if let structured = result["structuredContent"] as? [String: Any] {
             return structured
         }
-
         guard let content = result["content"] as? [[String: Any]],
               let text = content.first(where: { $0["type"] as? String == "text" })?["text"] as? String,
               let data = text.data(using: .utf8),
@@ -164,10 +166,10 @@ struct LondonStrategicEdgeMCPClient {
         method: String,
         id: Int?,
         params: [String: Any]?,
-        sessionID: inout String?
+        state: MCPSessionState
     ) async throws -> [String: Any] {
         try Task.checkCancellation()
-        await Self.requestGate.waitTurn(for: "london-strategic-edge-mcp")
+        try await Self.requestGate.waitTurn(for: "london-strategic-edge-mcp")
 
         var request = URLRequest(url: Self.endpoint)
         request.httpMethod = "POST"
@@ -175,7 +177,7 @@ struct LondonStrategicEdgeMCPClient {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
         request.setValue(Self.protocolVersion, forHTTPHeaderField: "MCP-Protocol-Version")
-        if let sessionID {
+        if let sessionID = state.sessionID {
             request.setValue(sessionID, forHTTPHeaderField: "Mcp-Session-Id")
         }
 
@@ -188,15 +190,12 @@ struct LondonStrategicEdgeMCPClient {
         guard let http = response as? HTTPURLResponse else {
             throw LondonStrategicEdgeError.invalidResponse
         }
-
         if let returnedSession = http.value(forHTTPHeaderField: "Mcp-Session-Id") {
-            sessionID = returnedSession
+            state.sessionID = returnedSession
         }
 
         guard (200..<300).contains(http.statusCode) else {
-            if http.statusCode == 401 {
-                throw LondonStrategicEdgeError.invalidAPIKey
-            }
+            if http.statusCode == 401 { throw LondonStrategicEdgeError.invalidAPIKey }
             if http.statusCode == 429 {
                 let error = MarketDataProviderError.rateLimited(
                     message: LondonStrategicEdgeError.rateLimitExceeded.localizedDescription,
@@ -211,29 +210,22 @@ struct LondonStrategicEdgeMCPClient {
             )
         }
 
-        // The initialized notification is a one-way notification and commonly
-        // receives HTTP 202 with an empty body.
+        // The initialized notification is one-way and may return an empty 202.
         guard !data.isEmpty else { return [:] }
-
         let payload: Data
-        if let body = String(data: data, encoding: .utf8),
-           body.contains("data:") {
-            let dataLines = body.components(separatedBy: .newlines)
+        if let body = String(data: data, encoding: .utf8), body.contains("data:") {
+            let lines = body.components(separatedBy: .newlines)
                 .filter { $0.hasPrefix("data:") }
                 .map { String($0.dropFirst(5)).trimmingCharacters(in: .whitespaces) }
-            guard let jsonLine = dataLines.last,
-                  let eventData = jsonLine.data(using: .utf8) else {
+            guard let jsonLine = lines.last, let eventData = jsonLine.data(using: .utf8) else {
                 throw LondonStrategicEdgeError.invalidResponse
             }
             payload = eventData
         } else {
             payload = data
         }
-
-        guard let object = try JSONSerialization.jsonObject(with: payload) as? [String: Any] else {
-            throw LondonStrategicEdgeError.invalidResponse
-        }
-        if object["error"] != nil {
+        guard let object = try JSONSerialization.jsonObject(with: payload) as? [String: Any],
+              object["error"] == nil else {
             throw LondonStrategicEdgeError.invalidResponse
         }
         return object
@@ -257,4 +249,34 @@ struct LondonStrategicEdgeMCPClient {
         formatter.isLenient = false
         return formatter
     }()
+}
+
+private final class MCPSessionState {
+    var sessionID: String?
+}
+
+private struct CachedCorporateActions {
+    let dividends: [MarketDataDividendEvent]
+    let splits: [MarketDataStockSplitEvent]
+}
+
+private actor CorporateActionsCache {
+    private struct Entry {
+        let actions: CachedCorporateActions
+        let expiresAt: Date
+    }
+
+    private var entries: [String: Entry] = [:]
+
+    func value(for key: String, now: Date = Date()) -> CachedCorporateActions? {
+        guard let entry = entries[key], entry.expiresAt > now else {
+            entries.removeValue(forKey: key)
+            return nil
+        }
+        return entry.actions
+    }
+
+    func store(_ actions: CachedCorporateActions, for key: String, now: Date = Date()) {
+        entries[key] = Entry(actions: actions, expiresAt: now.addingTimeInterval(6 * 60 * 60))
+    }
 }
