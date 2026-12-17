@@ -26,7 +26,7 @@ struct ManualCorporateActionDeletionService {
             if let portfolio = record.portfolio {
                 affectedPortfolios[portfolio.objectID] = portfolio
             }
-            deleteDividendTax(for: record, in: context)
+            try deleteDividendTax(for: record, in: context)
             context.delete(record)
         }
 
@@ -108,7 +108,7 @@ struct ManualCorporateActionDeletionService {
                         affectedDate
                     )
                 }
-                deleteDividendTax(for: record, in: context)
+                try deleteDividendTax(for: record, in: context)
                 context.delete(record)
             }
         }
@@ -186,14 +186,14 @@ struct ManualCorporateActionDeletionService {
     private func deleteDividendTax(
         for record: DividendRecord,
         in context: NSManagedObjectContext
-    ) {
+    ) throws {
         guard let recordID = record.id else { return }
         let request = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
         request.predicate = NSPredicate(
             format: "dividendRecordID == %@",
             recordID as NSUUID
         )
-        for taxRecord in (try? context.fetch(request)) ?? [] {
+        for taxRecord in try context.fetch(request) {
             context.delete(taxRecord)
         }
     }
