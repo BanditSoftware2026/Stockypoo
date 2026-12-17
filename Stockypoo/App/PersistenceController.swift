@@ -14,6 +14,17 @@ final class PersistenceController {
 
     let container: NSPersistentContainer
 
+    /// The one-off CGT cash migration. It starts only after the earlier
+    /// view-context migrations have finished, because opening balances feed
+    /// the realised-gain calculation. Anything else that rewrites snapshots
+    /// should await `waitForTaxCashMigration()` first so the two never create
+    /// the same daily snapshot from different contexts.
+    private var taxCashMigrationTask: Task<Void, Never>?
+
+    func waitForTaxCashMigration() async {
+        await taxCashMigrationTask?.value
+    }
+
     init(inMemory: Bool = false) {
         container = NSPersistentContainer(name: "Stockypoo")
 
@@ -43,12 +54,20 @@ final class PersistenceController {
                     fatalError("Unable to seed Stockypoo simulation rules: \(error)")
                 }
                 if description.type != NSInMemoryStoreType {
-                    let taxMigrationContext = self.container.newBackgroundContext()
-                    taxMigrationContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
-                    Self.backfillCapitalGainsTaxCash(
-                        in: taxMigrationContext,
-                        storeURL: description.url
-                    )
+                    let container = self.container
+                    let storeURL = description.url
+                    self.taxCashMigrationTask = Task {
+                        // The earlier migrations are queued on the view
+                        // context; an empty block queued behind them only
+                        // returns once they have all run.
+                        await container.viewContext.perform { }
+                        let taxMigrationContext = container.newBackgroundContext()
+                        taxMigrationContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
+                        await Self.backfillCapitalGainsTaxCash(
+                            in: taxMigrationContext,
+                            storeURL: storeURL
+                        )
+                    }
                 }
                 return
             }
@@ -233,15 +252,21 @@ final class PersistenceController {
 
     /// Applies CGT to historical sale cash entries once after upgrading to
     /// the net-of-tax cash model. Per-sale amounts make this safe to retry.
+    ///
+    /// The done-marker lives in the store's own metadata rather than
+    /// UserDefaults, so restoring either the store or the defaults on their
+    /// own cannot make the migration skip. A repeat run is harmless.
     private static func backfillCapitalGainsTaxCash(
         in context: NSManagedObjectContext,
         storeURL: URL?
-    ) {
-        let storeIdentity = storeURL?.standardizedFileURL.path ?? "default"
-        let migrationKey = "Stockypoo.capitalGainsTaxCashBackfill.v1.\(storeIdentity)"
-        guard !UserDefaults.standard.bool(forKey: migrationKey) else { return }
+    ) async {
+        let migrationKey = "Stockypoo.capitalGainsTaxCashBackfill.v2"
+        guard let coordinator = context.persistentStoreCoordinator,
+              let store = coordinator.persistentStores.first(where: { $0.url == storeURL })
+                ?? coordinator.persistentStores.first else { return }
+        if coordinator.metadata(for: store)[migrationKey] as? Bool == true { return }
 
-        context.perform {
+        await context.perform {
             do {
                 let salesRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
                 salesRequest.predicate = NSPredicate(
@@ -303,7 +328,11 @@ final class PersistenceController {
                 if context.hasChanges {
                     try context.save()
                 }
-                UserDefaults.standard.set(true, forKey: migrationKey)
+                // Written to disk with the store's next save. If that never
+                // comes the migration simply runs again, which is idempotent.
+                var metadata = coordinator.metadata(for: store)
+                metadata[migrationKey] = true
+                coordinator.setMetadata(metadata, for: store)
             } catch {
                 context.rollback()
                 Self.logger.error("CGT cash migration failed: \(error.localizedDescription, privacy: .public)")
