@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		F80000000000000000000003 /* MarketIndexCatalogueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000004 /* MarketIndexCatalogueView.swift */; };
 		F80000000000000000000001 /* MarketIndices.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000002 /* MarketIndices.swift */; };
+		941000000000000000000001 /* LondonStrategicEdgeMCPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 941000000000000000000002 /* LondonStrategicEdgeMCPClient.swift */; };
 		E40000000000000000000001 /* LondonStrategicEdgeProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40000000000000000000002 /* LondonStrategicEdgeProvider.swift */; };
 		E40000000000000000000003 /* LondonStrategicEdgeProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40000000000000000000004 /* LondonStrategicEdgeProviderTests.swift */; };
 		9A0000000000000000000001 /* TaxSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0000000000000000000002 /* TaxSettingsView.swift */; };
@@ -92,6 +93,7 @@
 		F91000000000000000000002 /* StockypooV9.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV9.xcdatamodel; sourceTree = "<group>"; };
 		F80000000000000000000004 /* MarketIndexCatalogueView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketIndexCatalogueView.swift; sourceTree = "<group>"; };
 		F80000000000000000000002 /* MarketIndices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketIndices.swift; sourceTree = "<group>"; };
+		941000000000000000000002 /* LondonStrategicEdgeMCPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeMCPClient.swift; sourceTree = "<group>"; };
 		E40000000000000000000002 /* LondonStrategicEdgeProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeProvider.swift; sourceTree = "<group>"; };
 		E40000000000000000000004 /* LondonStrategicEdgeProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeProviderTests.swift; sourceTree = "<group>"; };
 		9A0000000000000000000002 /* TaxSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaxSettingsView.swift; sourceTree = "<group>"; };
@@ -264,7 +266,8 @@
 				F10000000000000000000002 /* PortfolioMarketValuationService.swift */,
 				C10000000000000000000002 /* PortfolioPerformanceSnapshotService.swift */,
 				D30000000000000000000002 /* TwelveDataProvider.swift */,
-				E40000000000000000000002 /* LondonStrategicEdgeProvider.swift */,
+				941000000000000000000002 /* LondonStrategicEdgeMCPClient.swift */,
+				E40000000000000000000002 /* LondonStrategicEdgeProvider.swift */, 
 				D50000000000000000000002 /* AlphaVantageProvider.swift */,
 				D60000000000000000000002 /* MarketDataStockSplitSyncService.swift */,
 				D80000000000000000000002 /* MarketDataStockSplitCatalogueSyncService.swift */,
@@ -462,7 +465,8 @@
 				F10000000000000000000001 /* PortfolioMarketValuationService.swift in Sources */,
 				C10000000000000000000001 /* PortfolioPerformanceSnapshotService.swift in Sources */,
 				D30000000000000000000001 /* TwelveDataProvider.swift in Sources */,
-				E40000000000000000000001 /* LondonStrategicEdgeProvider.swift in Sources */,
+				941000000000000000000001 /* LondonStrategicEdgeMCPClient.swift in Sources */,
+				E40000000000000000000001 /* LondonStrategicEdgeProvider.swift in Sources */, 
 				D50000000000000000000001 /* AlphaVantageProvider.swift in Sources */,
 				D60000000000000000000001 /* MarketDataStockSplitSyncService.swift in Sources */,
 				D80000000000000000000001 /* MarketDataStockSplitCatalogueSyncService.swift in Sources */,
