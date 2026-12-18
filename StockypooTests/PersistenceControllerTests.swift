@@ -454,4 +454,11 @@ final class PersistenceControllerTests: XCTestCase {
         XCTAssertEqual(settings.buyCommissionRate?.decimalValue, Decimal(string: "0.01"))
     }
 
+    
+    func testWaitForTaxCashMigrationReturnsWhenNoMigrationWasScheduled() async {
+        // In-memory stores skip the one-off migration, so waiting must not hang.
+        let persistence = PersistenceController(inMemory: true)
+        await persistence.waitForTaxCashMigration()
+    }
+
 }
