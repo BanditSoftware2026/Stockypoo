@@ -202,7 +202,7 @@ struct DividendForecastService {
 
                 while nextPaymentDate <= endDate {
                     let overlapsAnnouncement = announcedEvents.contains {
-                        abs($0.paymentDate.timeIntervalSince(nextPaymentDate)) <= 45 * 86_400
+                        abs($0.paymentDate.timeIntervalSince(nextPaymentDate)) <= 45.0 * 86_400.0
                     }
 
                     if !overlapsAnnouncement {
