@@ -225,6 +225,28 @@ struct MarketDataDividendEvent {
     let paymentDate: Date?
     let recordDate: Date?
     let eventTypeRawValue: String
+    let dividendType: String?
+    let frequency: Int?
+
+    init(
+        exDate: Date,
+        amountPerShare: Decimal,
+        currencyCode: String,
+        paymentDate: Date? = nil,
+        recordDate: Date? = nil,
+        eventTypeRawValue: String = "cash",
+        dividendType: String? = nil,
+        frequency: Int? = nil
+    ) {
+        self.exDate = exDate
+        self.amountPerShare = amountPerShare
+        self.currencyCode = currencyCode
+        self.paymentDate = paymentDate
+        self.recordDate = recordDate
+        self.eventTypeRawValue = eventTypeRawValue
+        self.dividendType = dividendType
+        self.frequency = frequency
+    }
 }
 
 /// A normalized stock split. The ratio describes new shares received for

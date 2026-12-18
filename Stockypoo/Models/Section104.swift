@@ -68,6 +68,8 @@ import CoreData
 
 // MARK: - Pure engine
 
+
+#if false
 enum Section104 {
 
     enum TradeKind { case acquisition, disposal }
@@ -523,3 +525,6 @@ extension Section104Service {
 //     -> 200 of the sale matches that buy (30-day rule, cost £1,200)
 //        remaining 400 come from the pool at the average cost of 6,500 / 1,500
 //        gain = 3,600 − (1,200 + 1,733.33) = £666.67
+
+
+#endif

@@ -143,6 +143,36 @@ final class MarketDataImportServiceTests: XCTestCase {
         )
     }
 
+    func testDividendImportPersistsProviderTypeAndFrequency() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let exDate = utcDate(year: 2026, month: 12, day: 8)
+
+        let event = MarketDataDividendEvent(
+            exDate: exDate,
+            amountPerShare: Decimal(string: "0.42")!,
+            currencyCode: "GBP",
+            paymentDate: utcDate(year: 2027, month: 1, day: 8),
+            recordDate: nil,
+            eventTypeRawValue: "cash",
+            dividendType: "Regular",
+            frequency: 4
+        )
+
+        _ = try MarketDataImportService().importDividendEvents(
+            [event],
+            for: stock,
+            sourceIdentifier: "test-provider",
+            in: context
+        )
+
+        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let saved = try XCTUnwrap(context.fetch(request).first)
+        XCTAssertEqual(saved.value(forKey: "dividendType") as? String, "Regular")
+        XCTAssertEqual((saved.value(forKey: "frequency") as? NSNumber)?.intValue, 4)
+    }
+
     func testDividendImportInsertsThenUpdatesExistingEvents() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext

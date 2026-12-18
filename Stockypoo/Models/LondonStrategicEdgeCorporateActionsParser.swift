@@ -62,8 +62,11 @@ enum LondonStrategicEdgeCorporateActionsParser {
             currencyCode: currencyCode,
             paymentDate: date(row["payment_date"]),
             recordDate: date(row["record_date"]),
-            // Special dividends remain cash events for payment processing.
-            eventTypeRawValue: "cash"
+            // Preserve provider classification for forecasting. Special
+            // dividends remain cash events for payment processing.
+            eventTypeRawValue: "cash",
+            dividendType: string(row["dividend_type"]),
+            frequency: integer(row["frequency"])
         )
     }
 
@@ -93,6 +96,20 @@ enum LondonStrategicEdgeCorporateActionsParser {
     private static func decimal(_ value: Any?) -> Decimal? {
         guard let number = value as? NSNumber else { return nil }
         return Decimal(string: number.stringValue, locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    private static func string(_ value: Any?) -> String? {
+        guard let text = value as? String else { return nil }
+        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? nil : cleaned
+    }
+
+    private static func integer(_ value: Any?) -> Int? {
+        if let number = value as? NSNumber {
+            return number.intValue
+        }
+        guard let text = string(value) else { return nil }
+        return Int(text)
     }
 
     private static let dateFormatter: DateFormatter = {
