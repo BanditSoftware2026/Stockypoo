@@ -1619,7 +1619,6 @@ private struct PerformanceHistoryGeneratorView: View {
         .alert(
             "Delete generated performance history?",
             isPresented: $showingClearConfirmation,
-            titleVisibility: .visible
         ) {
             Button("Delete Test History", role: .destructive) {
                 clearHistory()
