@@ -62,6 +62,14 @@ struct DividendForecastService {
             case .halfYearly: return 2
             }
         }
+
+        init?(paymentsPerYear: Int) {
+            switch paymentsPerYear {
+            case 4: self = .quarterly
+            case 2: self = .halfYearly
+            default: return nil
+            }
+        }
     }
 
     private struct HistoricalPayment {
@@ -69,6 +77,7 @@ struct DividendForecastService {
         let exDate: Date
         let amountPerShare: Decimal
         let currencyCode: String
+        let frequency: Int?
     }
 
     private let calendar: Calendar = {
@@ -274,11 +283,23 @@ struct DividendForecastService {
                   !currency.isEmpty else {
                 return nil
             }
+            // Only regular payments should establish the normal dividend
+            // run-rate. Special and other classified payments remain visible
+            // when announced, but are excluded from historical averages.
+            if let type = (event.value(forKey: "dividendType") as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+               !type.isEmpty,
+               type.caseInsensitiveCompare("Regular") != .orderedSame {
+                return nil
+            }
+
+            let frequency = (event.value(forKey: "frequency") as? NSNumber)?.intValue
             return HistoricalPayment(
                 paymentDate: paymentDate,
                 exDate: exDate,
                 amountPerShare: amount,
-                currencyCode: currency
+                currencyCode: currency,
+                frequency: frequency
             )
         }
         .sorted { $0.paymentDate < $1.paymentDate }
@@ -286,6 +307,12 @@ struct DividendForecastService {
 
     private func inferredFrequency(from history: [HistoricalPayment]) -> Frequency? {
         guard history.count >= 2 else { return nil }
+
+        // Prefer the provider's explicit payments-per-year value. If it is
+        // present but unsupported by this forecast model, do not guess.
+        if let paymentsPerYear = history.reversed().compactMap(\.frequency).first {
+            return Frequency(paymentsPerYear: paymentsPerYear)
+        }
 
         let recentDates = history.suffix(4).map(\.paymentDate)
         let gaps = zip(recentDates, recentDates.dropFirst()).map { pair in
