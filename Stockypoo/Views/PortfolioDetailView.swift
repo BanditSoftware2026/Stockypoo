@@ -402,18 +402,14 @@ struct PortfolioDetailView: View {
                     .environment(\.managedObjectContext, context)
             }
         }
-        .confirmationDialog(
-            "Archive this portfolio?",
-            isPresented: $showingArchiveConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Archive Portfolio", role: .destructive) {
-                archivePortfolio()
-            }
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("Its holdings, trades, tax records and Bandit Bank entries will be kept. The portfolio will no longer be available for new activity.")
-        }
+        .alert("Archive this portfolio?", isPresented: $showingArchiveConfirmation) {
+                    Button("Archive Portfolio", role: .destructive) {
+                        archivePortfolio()
+                    }
+                    Button("Cancel", role: .cancel) { }
+                } message: {
+                    Text("Its holdings, trades, tax records and Bandit Bank entries will be kept. The portfolio will no longer be available for new activity.")
+                }
         .alert("Unable to update portfolio", isPresented: $showingError) {
             Button("OK", role: .cancel) { }
         } message: {
