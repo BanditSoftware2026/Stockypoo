@@ -114,6 +114,17 @@ struct SellInvestmentView: View {
         return grossValueGBP - banditFeeGBP - (averageCost * quantity)
     }
 
+    private var section104Preview: Section104SaleExplanation? {
+        guard let stock = selectedStock,
+              let quantity, quantity > .zero else { return nil }
+        return try? Section104GainCalculator().previewSale(
+            for: stock,
+            quantity: quantity,
+            netProceedsGBP: netProceedsGBP,
+            in: context
+        )
+    }
+
     private var canSell: Bool {
         !portfolio.isArchived
             && !isLoadingPrice
@@ -321,16 +332,38 @@ struct SellInvestmentView: View {
             )
             .fontWeight(.semibold)
 
-            if let estimatedGainLossGBP {
+            if let section104Preview {
                 LabeledContent(
-                    "Estimated gain / loss",
-                    value: estimatedGainLossGBP.formatted(.currency(code: "GBP"))
+                    "Estimated taxable gain / loss",
+                    value: section104Preview.gainGBP.formatted(.currency(code: "GBP"))
                 )
+                DisclosureGroup("Section 104 matching breakdown") {
+                    ForEach(section104Preview.lines) { line in
+                        VStack(alignment: .leading, spacing: 3) {
+                            LabeledContent(
+                                line.rule.title,
+                                value: line.quantity.formatted() + " shares"
+                            )
+                            LabeledContent(
+                                "Allowable cost",
+                                value: line.costGBP.formatted(.currency(code: "GBP"))
+                            )
+                            Text(line.rule.explanation)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 3)
+                    }
+                    LabeledContent(
+                        "Total allowable cost",
+                        value: section104Preview.allowableCostGBP.formatted(.currency(code: "GBP"))
+                    )
+                }
             }
         } header: {
             Text("Sale estimate")
         } footer: {
-            Text("The final realised gain or loss is calculated from the transaction history when the sale is recorded.")
+            Text("The estimate applies the UK same-day, 30-day and Section 104 pool rules across all portfolios. The recorded result may change if later purchases fall within the 30-day matching window.")
         }
     }
 
