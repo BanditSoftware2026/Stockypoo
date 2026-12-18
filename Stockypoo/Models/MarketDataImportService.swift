@@ -274,7 +274,7 @@ struct MarketDataImportService {
             event.recordDate = dividend.recordDate
             event.eventTypeRawValue = dividend.eventTypeRawValue
             event.setValue(dividend.dividendType, forKey: "dividendType")
-            event.setValue(dividend.frequency.map(NSNumber.init(value:)), forKey: "frequency")
+            event.setValue(dividend.frequency.map { NSNumber(value: $0) }, forKey: "frequency")
             event.sourceIdentifier = source
         }
 
