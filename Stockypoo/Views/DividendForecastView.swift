@@ -2,6 +2,12 @@ import SwiftUI
 import Charts
 import CoreData
 
+private struct DividendForecastInvestmentGroup: Identifiable {
+    let date: Date
+    let items: [DividendForecastItem]
+    var id: Date { date }
+}
+
 private struct DividendForecastMonth: Identifiable {
     let date: Date
     let status: DividendForecastStatus
@@ -77,15 +83,15 @@ struct DividendForecastView: View {
         }
     }
 
-    private var groupedInvestmentItems: [(date: Date, items: [DividendForecastItem])] {
+    private var groupedInvestmentItems: [DividendForecastInvestmentGroup] {
         let grouped = Dictionary(grouping: selectedItems) { item in
             calendar.dateInterval(of: .month, for: item.paymentDate)?.start
                 ?? calendar.startOfDay(for: item.paymentDate)
         }
         return grouped.keys.sorted().map { date in
-            (
-                date,
-                grouped[date, default: []].sorted {
+            DividendForecastInvestmentGroup(
+                date: date,
+                items: grouped[date, default: []].sorted {
                     if $0.portfolioName != $1.portfolioName {
                         return $0.portfolioName < $1.portfolioName
                     }
@@ -119,13 +125,19 @@ struct DividendForecastView: View {
 
             Section {
                 if monthlyBars.isEmpty {
-                    ContentUnavailableView(
-                        "No forecast dividends",
-                        systemImage: "chart.bar",
-                        description: Text("No announced or sufficiently regular dividend payments were found for this period.")
-                    )
+                    VStack(spacing: 8) {
+                        Image(systemName: "chart.bar")
+                            .font(.title2)
+                            .foregroundStyle(.secondary)
+                        Text("No forecast dividends")
+                            .font(.headline)
+                        Text("No announced or sufficiently regular dividend payments were found for this period.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, 18)
                 } else {
                     Chart(monthlyBars) { item in
                         BarMark(
