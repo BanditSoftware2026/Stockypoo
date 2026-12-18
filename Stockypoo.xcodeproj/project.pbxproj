@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		940000000000000000000001 /* ManualCorporateActionDeletionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 940000000000000000000002 /* ManualCorporateActionDeletionService.swift */; };
 		941000000000000000000001 /* LondonStrategicEdgeMCPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 941000000000000000000002 /* LondonStrategicEdgeMCPClient.swift */; };
+		950B302330D5685F00248CC0 /* Section104.swift in Sources */ = {isa = PBXBuildFile; fileRef = 950B302230D5685F00248CC0 /* Section104.swift */; };
 		9587C2AB30D4599300D6C4A8 /*  LondonStrategicEdgeMCPSession .swift in Sources */ = {isa = PBXBuildFile; fileRef = 9587C2AA30D4599300D6C4A8 /*  LondonStrategicEdgeMCPSession .swift */; };
 		9587C2AD30D459B800D6C4A8 /* LondonStrategicEdgeCorporateActionsParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9587C2AC30D459B800D6C4A8 /* LondonStrategicEdgeCorporateActionsParser.swift */; };
 		95BD43F230CAB82600C6662A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 95BD43F130CAB82600C6662A /* Assets.xcassets */; };
@@ -92,6 +93,7 @@
 /* Begin PBXFileReference section */
 		940000000000000000000002 /* ManualCorporateActionDeletionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualCorporateActionDeletionService.swift; sourceTree = "<group>"; };
 		941000000000000000000002 /* LondonStrategicEdgeMCPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeMCPClient.swift; sourceTree = "<group>"; };
+		950B302230D5685F00248CC0 /* Section104.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Section104.swift; sourceTree = "<group>"; };
 		9587C2AA30D4599300D6C4A8 /*  LondonStrategicEdgeMCPSession .swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = " LondonStrategicEdgeMCPSession .swift"; sourceTree = "<group>"; };
 		9587C2AC30D459B800D6C4A8 /* LondonStrategicEdgeCorporateActionsParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeCorporateActionsParser.swift; sourceTree = "<group>"; };
 		95BD43EA30CAB82500C6662A /* Stockypoo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Stockypoo.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -279,6 +281,7 @@
 				E30000000000000000000002 /* MarketReferenceData.swift */,
 				A70000000000000000000002 /* InvestmentPurchaseService.swift */,
 				940000000000000000000002 /* ManualCorporateActionDeletionService.swift */,
+				950B302230D5685F00248CC0 /* Section104.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -478,6 +481,7 @@
 				E30000000000000000000001 /* MarketReferenceData.swift in Sources */,
 				D20000000000000000000001 /* ProviderSettingsView.swift in Sources */,
 				D90000000000000000000001 /* CorporateActionsSyncView.swift in Sources */,
+				950B302330D5685F00248CC0 /* Section104.swift in Sources */,
 				940000000000000000000001 /* ManualCorporateActionDeletionService.swift in Sources */,
 				A70000000000000000000001 /* InvestmentPurchaseService.swift in Sources */,
 				A80000000000000000000001 /* BuyInvestmentView.swift in Sources */,
