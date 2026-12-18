@@ -162,17 +162,19 @@ struct InvestmentPurchaseService {
                 in: context
             )
 
-            // A backdated buy can change the pooled cost basis of later sales.
-            // Rebuild CGT records for every affected UK tax year.
-            var processedTaxYears = Set<String>()
-            for sale in updatedHistory.sales where sale.executedAt >= transactionDate {
-                let taxYear = Self.ukTaxYear(for: sale.executedAt)
-                guard processedTaxYears.insert(taxYear).inserted else { continue }
+            // A purchase can affect sales made up to 30 days earlier in ANY
+            // portfolio. Rebuild every tax year containing a potentially rematched sale.
+            let affectedSaleDates = try Section104TaxYearResolver().saleDates(
+                for: stock,
+                from: transactionDate,
+                in: context
+            )
+            for saleDate in affectedSaleDates {
                 _ = try RealisedGainLossProcessingService().process(
                     updatedHistory,
                     for: portfolio,
                     stock: stock,
-                    taxYearDate: sale.executedAt,
+                    taxYearDate: saleDate,
                     in: context
                 )
             }
