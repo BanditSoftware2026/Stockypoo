@@ -12,6 +12,22 @@ final class PersistenceController {
 
     static let shared = PersistenceController()
 
+    /// All persistent containers in the process must use the same model
+    /// instance. Loading a fresh model for every in-memory test container
+    /// makes Core Data register multiple NSEntityDescriptions for the same
+    /// NSManagedObject subclasses, which can make relationship assignments
+    /// fail even when both objects have the same Swift class name.
+    private static let managedObjectModel: NSManagedObjectModel = {
+        guard
+            let modelURL = Bundle(for: PersistenceController.self)
+                .url(forResource: "Stockypoo", withExtension: "momd"),
+            let model = NSManagedObjectModel(contentsOf: modelURL)
+        else {
+            fatalError("Unable to load the Stockypoo Core Data model.")
+        }
+        return model
+    }()
+
     let container: NSPersistentContainer
 
     /// The one-off CGT cash migration. It starts only after the earlier
@@ -26,7 +42,10 @@ final class PersistenceController {
     }
 
     init(inMemory: Bool = false) {
-        container = NSPersistentContainer(name: "Stockypoo")
+        container = NSPersistentContainer(
+            name: "Stockypoo",
+            managedObjectModel: Self.managedObjectModel
+        )
 
         if inMemory {
             let description = NSPersistentStoreDescription()
