@@ -8,13 +8,20 @@ private struct DividendForecastInvestmentGroup: Identifiable {
     var id: Date { date }
 }
 
+private struct DividendForecastMonthlyKey: Hashable {
+    let date: Date
+    let portfolioName: String
+    let status: DividendForecastStatus
+}
+
 private struct DividendForecastMonth: Identifiable {
     let date: Date
+    let portfolioName: String
     let status: DividendForecastStatus
     let amountGBP: Decimal
 
     var id: String {
-        "\(date.timeIntervalSince1970)-\(status.rawValue)"
+        "\(date.timeIntervalSince1970)-\(portfolioName)-\(status.rawValue)"
     }
 }
 
@@ -64,22 +71,28 @@ struct DividendForecastView: View {
 
     private var monthlyBars: [DividendForecastMonth] {
         let grouped = Dictionary(grouping: selectedItems) { item in
-            calendar.dateInterval(of: .month, for: item.paymentDate)?.start
-                ?? calendar.startOfDay(for: item.paymentDate)
+            DividendForecastMonthlyKey(
+                date: calendar.dateInterval(of: .month, for: item.paymentDate)?.start
+                    ?? calendar.startOfDay(for: item.paymentDate),
+                portfolioName: item.portfolioName,
+                status: item.status
+            )
         }
 
-        return grouped.keys.sorted().flatMap { month in
-            DividendForecastStatus.allCases.compactMap { status in
-                let amount = grouped[month, default: []]
-                    .filter { $0.status == status }
-                    .reduce(Decimal.zero) { $0 + $1.grossAmountGBP }
-                guard amount > .zero else { return nil }
-                return DividendForecastMonth(
-                    date: month,
-                    status: status,
-                    amountGBP: amount
-                )
+        return grouped.keys.sorted {
+            if $0.date != $1.date { return $0.date < $1.date }
+            if $0.portfolioName != $1.portfolioName {
+                return $0.portfolioName < $1.portfolioName
             }
+            return $0.status.rawValue < $1.status.rawValue
+        }.map { key in
+            DividendForecastMonth(
+                date: key.date,
+                portfolioName: key.portfolioName,
+                status: key.status,
+                amountGBP: grouped[key, default: []]
+                    .reduce(Decimal.zero) { $0 + $1.grossAmountGBP }
+            )
         }
     }
 
@@ -145,6 +158,7 @@ struct DividendForecastView: View {
                             y: .value("Dividend", NSDecimalNumber(decimal: item.amountGBP).doubleValue)
                         )
                         .foregroundStyle(by: .value("Forecast type", item.status.rawValue))
+                        .position(by: .value("Portfolio", item.portfolioName))
                     }
                     .chartForegroundStyleScale([
                         DividendForecastStatus.announced.rawValue: Color.green,
@@ -163,7 +177,7 @@ struct DividendForecastView: View {
                     .frame(height: 250)
                 }
             } header: {
-                Text(selectedPortfolioID == "all" ? "Monthly forecast — all portfolios" : "Monthly forecast")
+                Text(selectedPortfolioID == "all" ? "Monthly forecast by portfolio" : "Monthly forecast")
             }
 
             Section {
