@@ -142,7 +142,7 @@ struct BuyInvestmentView: View {
             errorMessage = nil
             loadMarketPrice(forceRefresh: true)
         }
-        .confirmationDialog(
+        .alert(
             "Confirm simulated purchase?",
             isPresented: $showingConfirmation,
             titleVisibility: .visible
