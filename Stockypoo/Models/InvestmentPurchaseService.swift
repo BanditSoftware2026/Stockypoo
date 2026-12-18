@@ -280,9 +280,11 @@ struct InvestmentSaleResult {
     let banditFeeGBP: Decimal
     let netProceedsGBP: Decimal
     let realisedSale: RealisedSaleResult
-    let taxExplanation: Section104SaleExplanation?
     let remainingQuantity: Decimal
     let remainingCostBasisGBP: Decimal
+    /// How the gain was worked out under UK share matching. `realisedSale` carries the
+    /// same pooled figures, so the sale summary and the recorded tax always agree.
+    var taxExplanation: Section104SaleExplanation? = nil
 }
 
 /// Records a simulated sale using split-adjusted ledger quantities and pooled
@@ -392,19 +394,11 @@ struct InvestmentSaleService {
                 )
             }
 
-            // CGT matching is calculated across all portfolios holding this stock.
-            let section104History = try Section104GainCalculator().calculate(
-                for: stock,
-                in: context
-            )
-            guard let realisedSale = section104History.sales.first(where: {
-                $0.transactionID == transaction.id
-            }) else {
-                throw RealisedGainLossError.invalidTransaction(
-                    transactionID: transaction.id ?? UUID()
-                )
-            }
-            let taxExplanation = section104History.explanations[transaction.id ?? UUID()]
+            // Gains are recorded using UK share matching across every portfolio, so report
+            // those figures rather than the per-portfolio average-cost ones.
+            let taxHistory = try Section104GainCalculator().calculate(for: stock, in: context)
+            let taxSale = taxHistory.sales.first { $0.transactionID == transaction.id }
+                ?? realisedSale
 
             let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
             holdingRequest.fetchLimit = 1
@@ -448,10 +442,10 @@ struct InvestmentSaleService {
                 holding: holding,
                 banditFeeGBP: feeGBP,
                 netProceedsGBP: netProceedsGBP - capitalGainsTaxPaidGBP,
-                realisedSale: realisedSale,
-                taxExplanation: taxExplanation,
+                realisedSale: taxSale,
                 remainingQuantity: updatedHistory.endingQuantity,
-                remainingCostBasisGBP: updatedHistory.endingCostBasisGBP
+                remainingCostBasisGBP: updatedHistory.endingCostBasisGBP,
+                taxExplanation: transaction.id.flatMap { taxHistory.explanations[$0] }
             )
         } catch {
             context.rollback()
