@@ -274,7 +274,7 @@ struct MarketDataImportService {
             event.recordDate = dividend.recordDate
             event.eventTypeRawValue = dividend.eventTypeRawValue
             event.dividendType = dividend.dividendType
-            event.frequency = dividend.frequency.map(NSNumber.init(value:))
+            event.frequency = dividend.frequency.map(Int32.init)
             event.sourceIdentifier = source
         }
 
