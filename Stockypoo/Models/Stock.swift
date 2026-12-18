@@ -5,8 +5,6 @@ import CoreData
 // Stockypoo.xcdatamodeld. This extension contains app-specific behaviour.
 extension Stock {
 
-    @NSManaged var section104Pool: Section104Pool?
-
     convenience init(
         context: NSManagedObjectContext,
         symbol: String,
