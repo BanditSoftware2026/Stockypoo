@@ -334,11 +334,12 @@ struct Section104TaxYearResolver {
 
         let request = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
         request.predicate = NSPredicate(
-            format: "stock == %@ AND statusRawValue == %@ AND tradeTypeRawValue == %@ AND executedAt >= %@",
+            format: "stock == %@ AND statusRawValue == %@ AND tradeTypeRawValue == %@ AND executedAt >= %@ AND executedAt <= %@",
             stock,
             TransactionStatus.completed.rawValue,
             TradeType.sell.rawValue,
-            windowStart as NSDate
+            windowStart as NSDate,
+            date as NSDate
         )
 
         var earliestByTaxYear: [String: Date] = [:]
