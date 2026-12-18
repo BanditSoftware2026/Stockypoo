@@ -288,6 +288,11 @@ struct ContentView: View {
                     .font(.headline)
             }
 
+            NavigationLink(destination: DividendForecastView()) {
+                Label("Dividend forecast", systemImage: "chart.bar.xaxis")
+                    .font(.headline)
+            }
+
             if !activePortfolios.isEmpty {
                 Section("Active portfolios") {
                     ForEach(activePortfolios, id: \.objectID) { portfolio in
