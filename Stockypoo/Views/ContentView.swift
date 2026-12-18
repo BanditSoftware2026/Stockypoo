@@ -327,10 +327,9 @@ struct ContentView: View {
             }
         }
         .listStyle(.insetGrouped)
-        .confirmationDialog(
+        .alert(
             "Delete \(portfolioToDelete?.name ?? "this portfolio")?",
-            isPresented: $showingDeleteConfirmation,
-            titleVisibility: .visible
+            isPresented: $showingDeleteConfirmation
         ) {
             Button("Delete Portfolio", role: .destructive) {
                 deleteArchivedPortfolio()
