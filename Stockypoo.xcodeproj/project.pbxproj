@@ -173,7 +173,6 @@
 		F90000000000000000000002 /* StockypooV8.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV8.xcdatamodel; sourceTree = "<group>"; };
 		F91000000000000000000002 /* StockypooV9.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV9.xcdatamodel; sourceTree = "<group>"; };
 		F92000000000000000000002 /* StockypooV10.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV10.xcdatamodel; sourceTree = "<group>"; };
-		F93000000000000000000002 /* StockypooV11.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV11.xcdatamodel; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -783,9 +782,8 @@
 				F90000000000000000000002 /* StockypooV8.xcdatamodel */,
 				F91000000000000000000002 /* StockypooV9.xcdatamodel */,
 				F92000000000000000000002 /* StockypooV10.xcdatamodel */,
-				F93000000000000000000002 /* StockypooV11.xcdatamodel */,
 			);
-			currentVersion = F93000000000000000000002 /* StockypooV11.xcdatamodel */;
+			currentVersion = F92000000000000000000002 /* StockypooV10.xcdatamodel */;
 			path = Stockypoo.xcdatamodeld;
 			sourceTree = "<group>";
 			versionGroupType = wrapper.xcdatamodel;
