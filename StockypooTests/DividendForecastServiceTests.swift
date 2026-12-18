@@ -5,6 +5,32 @@ import CoreData
 
 final class DividendForecastServiceTests: XCTestCase {
 
+    func testLondonStrategicEdgeParserPreservesDividendTypeAndFrequency() throws {
+        let response: [String: Any] = [
+            "dividends": [
+                "status": "ok",
+                "unit": "GBP",
+                "rows": [
+                    [
+                        "ex_date": "2026-03-10",
+                        "amount": NSNumber(value: 0.42),
+                        "payment_date": "2026-04-10",
+                        "record_date": "2026-03-11",
+                        "dividend_type": "Regular",
+                        "frequency": "4"
+                    ]
+                ]
+            ],
+            "splits": []
+        ]
+
+        let actions = try LondonStrategicEdgeCorporateActionsParser.parse(response)
+        let dividend = try XCTUnwrap(actions.dividends.first)
+
+        XCTAssertEqual(dividend.dividendType, "Regular")
+        XCTAssertEqual(dividend.frequency, 4)
+    }
+
     func testQuarterlyForecastUsesAverageOfFourPaymentsAndAnnouncedPaymentWins() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
