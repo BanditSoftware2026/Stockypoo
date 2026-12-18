@@ -515,7 +515,11 @@ struct SellInvestmentView: View {
                 }
             }
 
-            saleSummary = "Sold \(quantityText) \(stock.symbol ?? "units"). Net cash credited \(result.netProceedsGBP.formatted(.currency(code: "GBP"))), after a Bandit Bank fee of \(result.banditFeeGBP.formatted(.currency(code: "GBP"))) and capital gains tax deducted / refunded of \((result.transaction.capitalGainsTaxPaidGBP ?? .zero).decimalValue.formatted(.currency(code: "GBP"))). Realised gain / loss: \(result.realisedSale.realisedGainLossGBP.formatted(.currency(code: "GBP")))."
+            let matchingSummary = result.taxExplanation?.lines.map { line in
+                "\(line.rule.title): \(line.quantity.formatted()) shares, cost \(line.costGBP.formatted(.currency(code: "GBP")))"
+            }.joined(separator: "\n") ?? "Matching breakdown unavailable."
+
+            saleSummary = "Sold \(quantityText) \(stock.symbol ?? "units"). Net cash credited \(result.netProceedsGBP.formatted(.currency(code: "GBP"))), after a Bandit Bank fee of \(result.banditFeeGBP.formatted(.currency(code: "GBP"))) and capital gains tax deducted / refunded of \((result.transaction.capitalGainsTaxPaidGBP ?? .zero).decimalValue.formatted(.currency(code: "GBP"))). Realised gain / loss: \(result.realisedSale.realisedGainLossGBP.formatted(.currency(code: "GBP"))).\n\nSection 104 matching:\n\(matchingSummary)"
             showingSaleComplete = true
         } catch {
             context.rollback()
