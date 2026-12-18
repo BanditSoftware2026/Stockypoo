@@ -225,6 +225,8 @@ struct MarketDataDividendEvent {
     let paymentDate: Date?
     let recordDate: Date?
     let eventTypeRawValue: String
+    let dividendType: String? = nil
+    let frequency: Int? = nil
 }
 
 /// A normalized stock split. The ratio describes new shares received for
