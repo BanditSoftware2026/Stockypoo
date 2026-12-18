@@ -267,6 +267,138 @@ final class Section104GainCalculatorTests: XCTestCase {
         XCTAssertEqual(dates, [utcDate(day: 5)])
     }
 
+    func testPreviewMatchesTheRecordedSale() throws {
+        let context = PersistenceController(inMemory: true).container.viewContext
+        let a = makePortfolio(in: context, name: "A")
+        let b = makePortfolio(in: context, name: "B")
+        let stock = makeStock(in: context)
+
+        makeTrade(in: context, portfolio: a, stock: stock, type: .buy, quantity: 100, price: 10, day: 1)
+        makeTrade(in: context, portfolio: b, stock: stock, type: .buy, quantity: 100, price: 20, day: 2)
+
+        // 100 shares at £15 less a £7.50 fee is £1,492.50 net.
+        let preview = try XCTUnwrap(try Section104GainCalculator().previewSale(
+            for: stock,
+            quantity: 100,
+            netProceedsGBP: Decimal(string: "1492.5")!,
+            executedAt: utcDate(day: 3),
+            in: context
+        ))
+        XCTAssertNil(preview.transactionID)
+
+        let sale = makeTrade(
+            in: context, portfolio: a, stock: stock,
+            type: .sell, quantity: 100, price: 15, fee: Decimal(string: "7.5")!, day: 3
+        )
+        let recorded = try Section104GainCalculator().calculate(for: stock, in: context)
+        let explanation = try XCTUnwrap(recorded.explanations[try XCTUnwrap(sale.id)])
+
+        XCTAssertEqual(preview.gainGBP, explanation.gainGBP)
+        XCTAssertEqual(preview.allowableCostGBP, explanation.allowableCostGBP)
+        XCTAssertEqual(preview.lines.map(\.rule), explanation.lines.map(\.rule))
+        XCTAssertEqual(preview.gainGBP, Decimal(string: "-7.5")!)
+    }
+
+    func testPreviewIsNilWhenTheLedgerCannotCoverTheSale() throws {
+        let context = PersistenceController(inMemory: true).container.viewContext
+        let a = makePortfolio(in: context, name: "A")
+        let stock = makeStock(in: context)
+        makeTrade(in: context, portfolio: a, stock: stock, type: .buy, quantity: 10, price: 10, day: 1)
+
+        let preview = try Section104GainCalculator().previewSale(
+            for: stock,
+            quantity: 50,
+            netProceedsGBP: 500,
+            executedAt: utcDate(day: 3),
+            in: context
+        )
+        XCTAssertNil(preview)
+    }
+
+    func testExplanationListsEachMatchingRule() throws {
+        let context = PersistenceController(inMemory: true).container.viewContext
+        let a = makePortfolio(in: context, name: "A")
+        let b = makePortfolio(in: context, name: "B")
+        let stock = makeStock(in: context)
+
+        makeTrade(in: context, portfolio: a, stock: stock, type: .buy, quantity: 100, price: 10, day: 1)
+        let sale = makeTrade(in: context, portfolio: a, stock: stock, type: .sell, quantity: 100, price: 15, day: 3)
+        makeTrade(in: context, portfolio: b, stock: stock, type: .buy, quantity: 50, price: 12, day: 10)
+
+        let history = try Section104GainCalculator().calculate(for: stock, in: context)
+        let explanation = try XCTUnwrap(history.explanations[try XCTUnwrap(sale.id)])
+
+        XCTAssertEqual(explanation.lines.map(\.rule), [.thirtyDay, .pool])
+        XCTAssertEqual(explanation.lines.map(\.quantity), [50, 50])
+        XCTAssertEqual(explanation.lines.map(\.costGBP), [600, 500])
+        XCTAssertEqual(explanation.gainGBP, 400)
+    }
+
+    func testExplanationQuantitiesUseUnitsFromTheDayOfTheSale() throws {
+        let context = PersistenceController(inMemory: true).container.viewContext
+        let a = makePortfolio(in: context, name: "A")
+        let stock = makeStock(in: context)
+
+        makeTrade(in: context, portfolio: a, stock: stock, type: .buy, quantity: 10, price: 10, day: 1)
+        let sale = makeTrade(in: context, portfolio: a, stock: stock, type: .sell, quantity: 5, price: 12, day: 2)
+        _ = StockSplitEvent(
+            context: context,
+            stock: stock,
+            effectiveDate: utcDate(day: 3),
+            numerator: 4,
+            denominator: 1,
+            sourceIdentifier: "test-provider"
+        )
+
+        let history = try Section104GainCalculator().calculate(for: stock, in: context)
+        let explanation = try XCTUnwrap(history.explanations[try XCTUnwrap(sale.id)])
+
+        // The 4-for-1 split came after the sale, but the user sold 5 shares, not 20.
+        XCTAssertEqual(explanation.lines.map(\.quantity), [5])
+        XCTAssertEqual(explanation.lines.map(\.costGBP), [50])
+        XCTAssertEqual(explanation.lines[0].costPerShareGBP, 10)
+    }
+
+    func testSaleServiceReportsThePooledGainAndExplanation() throws {
+        let context = PersistenceController(inMemory: true).container.viewContext
+        let a = makePortfolio(in: context, name: "A")
+        let b = makePortfolio(in: context, name: "B")
+        let stock = makeStock(in: context)
+
+        makeTrade(in: context, portfolio: a, stock: stock, type: .buy, quantity: 100, price: 10, day: 1)
+        makeTrade(in: context, portfolio: b, stock: stock, type: .buy, quantity: 100, price: 20, day: 2)
+        let holding = Holding(
+            context: context,
+            portfolio: a,
+            stock: stock,
+            quantity: 100,
+            averageCostPerShareGBP: 10
+        )
+        holding.openingBalanceQuantityDecimal = .zero
+        holding.openingBalanceCostBasisGBPDecimal = .zero
+
+        let result = try InvestmentSaleService().sell(
+            stock: stock,
+            from: a,
+            quantity: 100,
+            pricePerShare: 15,
+            exchangeRateToGBP: 1,
+            marketPriceAsOf: utcDate(day: 3),
+            executedAt: utcDate(day: 3),
+            in: context
+        )
+
+        // Pooled average cost across both portfolios is £15 a share, not portfolio A's £10.
+        XCTAssertEqual(result.realisedSale.costBasisDisposedGBP, 1500)
+        XCTAssertEqual(
+            result.realisedSale.realisedGainLossGBP,
+            result.realisedSale.netProceedsGBP - 1500
+        )
+        let explanation = try XCTUnwrap(result.taxExplanation)
+        XCTAssertEqual(explanation.lines.map(\.rule), [.pool])
+        XCTAssertEqual(explanation.gainGBP, result.realisedSale.realisedGainLossGBP)
+    }
+
     // MARK: Helpers
 
     private func makePortfolio(in context: NSManagedObjectContext, name: String) -> Portfolio {
