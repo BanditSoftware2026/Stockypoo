@@ -282,6 +282,7 @@
 				A70000000000000000000002 /* InvestmentPurchaseService.swift */,
 				940000000000000000000002 /* ManualCorporateActionDeletionService.swift */,
 				950B302230D5685F00248CC0 /* Section104.swift */,
+				FA0000000000000000000002 /* DividendForecastService.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -300,6 +301,7 @@
 				C20000000000000000000002 /* SellInvestmentView.swift */,
 				F20000000000000000000002 /* TaxSummaryView.swift */,
 				9A0000000000000000000002 /* TaxSettingsView.swift */,
+				FA0000000000000000000004 /* DividendForecastView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -488,6 +490,8 @@
 				C20000000000000000000001 /* SellInvestmentView.swift in Sources */,
 				F20000000000000000000001 /* TaxSummaryView.swift in Sources */,
 				9A0000000000000000000001 /* TaxSettingsView.swift in Sources */,
+				FA0000000000000000000001 /* DividendForecastService.swift in Sources */,
+				FA0000000000000000000003 /* DividendForecastView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
