@@ -68,7 +68,7 @@ private enum MarketDataBackgroundSync {
         do {
             try BGTaskScheduler.shared.submit(request)
         } catch {
-            backgroundSyncLogger.error("Market data background scheduling failed: \\(error.localizedDescription, privacy: .public)")
+            backgroundSyncLogger.error("Market data background scheduling failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -82,7 +82,7 @@ private enum MarketDataBackgroundSync {
             } catch is CancellationError {
                 task.setTaskCompleted(success: false)
             } catch {
-                backgroundSyncLogger.error("Market data background sync failed: \\(error.localizedDescription, privacy: .public)")
+                backgroundSyncLogger.error("Market data background sync failed: \(error.localizedDescription, privacy: .public)")
                 task.setTaskCompleted(success: false)
             }
         }
