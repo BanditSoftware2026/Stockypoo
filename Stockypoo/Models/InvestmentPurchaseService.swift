@@ -384,7 +384,7 @@ struct InvestmentSaleService {
                 stock: stock,
                 in: context
             )
-            guard let portfolioSale = updatedHistory.sales.first(where: {
+            guard updatedHistory.sales.contains(where: {
                 $0.transactionID == transaction.id
             }) else {
                 throw RealisedGainLossError.invalidTransaction(
