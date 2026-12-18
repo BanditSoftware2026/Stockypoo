@@ -278,6 +278,7 @@ struct InvestmentSaleResult {
     let banditFeeGBP: Decimal
     let netProceedsGBP: Decimal
     let realisedSale: RealisedSaleResult
+    let taxExplanation: Section104SaleExplanation?
     let remainingQuantity: Decimal
     let remainingCostBasisGBP: Decimal
 }
@@ -381,13 +382,27 @@ struct InvestmentSaleService {
                 stock: stock,
                 in: context
             )
-            guard let realisedSale = updatedHistory.sales.first(where: {
+            guard let portfolioSale = updatedHistory.sales.first(where: {
                 $0.transactionID == transaction.id
             }) else {
                 throw RealisedGainLossError.invalidTransaction(
                     transactionID: transaction.id ?? UUID()
                 )
             }
+
+            // CGT matching is calculated across all portfolios holding this stock.
+            let section104History = try Section104GainCalculator().calculate(
+                for: stock,
+                in: context
+            )
+            guard let realisedSale = section104History.sales.first(where: {
+                $0.transactionID == transaction.id
+            }) else {
+                throw RealisedGainLossError.invalidTransaction(
+                    transactionID: transaction.id ?? UUID()
+                )
+            }
+            let taxExplanation = section104History.explanations[transaction.id ?? UUID()]
 
             let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
             holdingRequest.fetchLimit = 1
@@ -432,6 +447,7 @@ struct InvestmentSaleService {
                 banditFeeGBP: feeGBP,
                 netProceedsGBP: netProceedsGBP - capitalGainsTaxPaidGBP,
                 realisedSale: realisedSale,
+                taxExplanation: taxExplanation,
                 remainingQuantity: updatedHistory.endingQuantity,
                 remainingCostBasisGBP: updatedHistory.endingCostBasisGBP
             )
