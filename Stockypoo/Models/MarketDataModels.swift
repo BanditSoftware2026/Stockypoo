@@ -73,6 +73,8 @@ extension MarketDividendEvent {
         paymentDate: Date? = nil,
         recordDate: Date? = nil,
         eventTypeRawValue: String = "cash",
+        dividendType: String? = nil,
+        frequency: Int? = nil,
         sourceIdentifier: String
     ) {
         self.init(context: context)
@@ -84,6 +86,8 @@ extension MarketDividendEvent {
         self.paymentDate = paymentDate
         self.recordDate = recordDate
         self.eventTypeRawValue = eventTypeRawValue
+        self.dividendType = dividendType
+        self.frequency = frequency.map(NSNumber.init(value:))
         self.sourceIdentifier = sourceIdentifier
     }
 }
