@@ -87,7 +87,7 @@ extension MarketDividendEvent {
         self.recordDate = recordDate
         self.eventTypeRawValue = eventTypeRawValue
         setValue(dividendType, forKey: "dividendType")
-        setValue(frequency.map(NSNumber.init(value:)), forKey: "frequency")
+        setValue(frequency.map { NSNumber(value: $0) }, forKey: "frequency")
         self.sourceIdentifier = sourceIdentifier
     }
 }
