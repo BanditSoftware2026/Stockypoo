@@ -370,24 +370,28 @@ struct ManualCorporateActionsView: View {
 
         var title: String {
             switch self {
-            case .dividend: "Delete this manual dividend?"
-            case .split: "Delete this manual stock split?"
+            case .dividend:
+                return "Delete this manual dividend?"
+            case .split:
+                return "Delete this manual stock split?"
             }
         }
 
         var buttonTitle: String {
             switch self {
-            case .dividend: "Delete Dividend"
-            case .split: "Delete Stock Split"
+            case .dividend:
+                return "Delete Dividend"
+            case .split:
+                return "Delete Stock Split"
             }
         }
 
         var message: String {
             switch self {
             case .dividend:
-                "Any credited cash and its dividend tax entry will be reversed. A matching provider dividend may then be processed instead."
+                return "Any credited cash and its dividend tax entry will be reversed. A matching provider dividend may then be processed instead."
             case .split:
-                "Holdings, later dividend entitlements, capital gains tax and performance history will be recalculated."
+                return "Holdings, later dividend entitlements, capital gains tax and performance history will be recalculated."
             }
         }
     }
