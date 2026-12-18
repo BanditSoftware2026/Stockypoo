@@ -161,11 +161,19 @@ struct DividendForecastService {
                 let samples = Array(history.suffix(frequency.sampleCount))
                 guard samples.count == frequency.sampleCount else { continue }
 
+                // Never average dividend amounts expressed in different units.
+                let sampleCurrencies = Set(
+                    samples.map { MarketDataCurrencyCode.normalized($0.currencyCode) }
+                )
+                guard sampleCurrencies.count == 1,
+                      let averageCurrency = samples.last?.currencyCode else {
+                    continue
+                }
+
                 let averageAmount = samples.reduce(Decimal.zero) {
                     $0 + $1.amountPerShare
                 } / Decimal(samples.count)
 
-                let averageCurrency = samples.last?.currencyCode ?? stock.currencyCode ?? "GBP"
                 guard let fx = exchangeRateToGBP(
                     for: averageCurrency,
                     on: startDate,
