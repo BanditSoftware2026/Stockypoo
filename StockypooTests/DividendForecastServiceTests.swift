@@ -47,8 +47,8 @@ final class DividendForecastServiceTests: XCTestCase {
         )
 
         let history: [(Int, String)] = [
-            (3, "0.10"),
-            (6, "0.20"),
+            (1, "0.10"),
+            (5, "0.20"),
             (9, "0.30"),
             (12, "0.40")
         ]
