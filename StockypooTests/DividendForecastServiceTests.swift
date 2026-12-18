@@ -33,16 +33,30 @@ final class DividendForecastServiceTests: XCTestCase {
                 stock: stock,
                 exDate: date(2025, month, 1),
                 paymentDate: date(2025, month, 15),
-                amount: Decimal(string: amount)!
+                amount: Decimal(string: amount)!,
+                dividendType: "Regular",
+                frequency: 4
             )
         }
 
         _ = makeEvent(
             in: context,
             stock: stock,
+            exDate: date(2025, 10, 5),
+            paymentDate: date(2025, 10, 15),
+            amount: Decimal(string: "9.00")!,
+            dividendType: "Special",
+            frequency: 4
+        )
+
+        _ = makeEvent(
+            in: context,
+            stock: stock,
             exDate: date(2026, 2, 20),
             paymentDate: date(2026, 3, 15),
-            amount: Decimal(string: "0.50")!
+            amount: Decimal(string: "0.50")!,
+            dividendType: "Regular",
+            frequency: 4
         )
 
         let items = try DividendForecastService().forecast(
@@ -61,6 +75,7 @@ final class DividendForecastServiceTests: XCTestCase {
             $0.amountPerShare == Decimal(string: "0.25")!
                 && $0.grossAmountGBP == Decimal(string: "2.50")!
                 && $0.historicalPaymentsUsed == 4
+                && $0.frequencyDescription == "Quarterly"
         })
         XCTAssertFalse(estimates.contains {
             Calendar(identifier: .gregorian).component(.month, from: $0.paymentDate) == 3
@@ -87,14 +102,18 @@ final class DividendForecastServiceTests: XCTestCase {
             stock: stock,
             exDate: date(2025, 5, 25),
             paymentDate: date(2025, 6, 15),
-            amount: Decimal(string: "0.20")!
+            amount: Decimal(string: "0.20")!,
+            dividendType: "Regular",
+            frequency: 2
         )
         _ = makeEvent(
             in: context,
             stock: stock,
             exDate: date(2025, 11, 25),
             paymentDate: date(2025, 12, 15),
-            amount: Decimal(string: "0.40")!
+            amount: Decimal(string: "0.40")!,
+            dividendType: "Regular",
+            frequency: 2
         )
 
         let items = try DividendForecastService().forecast(
@@ -130,7 +149,9 @@ final class DividendForecastServiceTests: XCTestCase {
         stock: Stock,
         exDate: Date,
         paymentDate: Date,
-        amount: Decimal
+        amount: Decimal,
+        dividendType: String? = nil,
+        frequency: Int? = nil
     ) -> MarketDividendEvent {
         MarketDividendEvent(
             context: context,
@@ -139,6 +160,8 @@ final class DividendForecastServiceTests: XCTestCase {
             amountPerShare: amount,
             currencyCode: "GBP",
             paymentDate: paymentDate,
+            dividendType: dividendType,
+            frequency: frequency,
             sourceIdentifier: "forecast-test"
         )
     }
