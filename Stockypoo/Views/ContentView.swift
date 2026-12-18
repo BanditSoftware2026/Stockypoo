@@ -1616,7 +1616,7 @@ private struct PerformanceHistoryGeneratorView: View {
                 Button("Done") { dismiss() }
             }
         }
-        .confirmationDialog(
+        .alert(
             "Delete generated performance history?",
             isPresented: $showingClearConfirmation,
             titleVisibility: .visible
