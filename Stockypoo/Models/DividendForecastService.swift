@@ -288,8 +288,8 @@ struct DividendForecastService {
         guard history.count >= 2 else { return nil }
 
         let recentDates = history.suffix(4).map(\.paymentDate)
-        let gaps = zip(recentDates, recentDates.dropFirst()).map {
-            $1.timeIntervalSince($0) / 86_400
+        let gaps = zip(recentDates, recentDates.dropFirst()).map { pair in
+            pair.1.timeIntervalSince(pair.0) / 86_400
         }
         guard !gaps.isEmpty else { return nil }
         let averageGap = gaps.reduce(0, +) / Double(gaps.count)
