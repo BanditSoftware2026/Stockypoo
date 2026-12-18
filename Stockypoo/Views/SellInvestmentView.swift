@@ -169,7 +169,7 @@ struct SellInvestmentView: View {
             errorMessage = nil
             loadMarketPrice()
         }
-        .confirmationDialog(
+        .alert(
             "Confirm simulated sale?",
             isPresented: $showingConfirmation,
             titleVisibility: .visible
