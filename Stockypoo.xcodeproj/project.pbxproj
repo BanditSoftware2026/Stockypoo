@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		FA0000000000000000000001 /* DividendForecastService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000002 /* DividendForecastService.swift */; };
+		FA0000000000000000000003 /* DividendForecastView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000004 /* DividendForecastView.swift */; };
 		940000000000000000000001 /* ManualCorporateActionDeletionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 940000000000000000000002 /* ManualCorporateActionDeletionService.swift */; };
 		941000000000000000000001 /* LondonStrategicEdgeMCPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 941000000000000000000002 /* LondonStrategicEdgeMCPClient.swift */; };
 		950B302330D5685F00248CC0 /* Section104.swift in Sources */ = {isa = PBXBuildFile; fileRef = 950B302230D5685F00248CC0 /* Section104.swift */; };
@@ -91,6 +93,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		FA0000000000000000000002 /* DividendForecastService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendForecastService.swift; sourceTree = "<group>"; };
+		FA0000000000000000000004 /* DividendForecastView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendForecastView.swift; sourceTree = "<group>"; };
 		940000000000000000000002 /* ManualCorporateActionDeletionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualCorporateActionDeletionService.swift; sourceTree = "<group>"; };
 		941000000000000000000002 /* LondonStrategicEdgeMCPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeMCPClient.swift; sourceTree = "<group>"; };
 		950B302230D5685F00248CC0 /* Section104.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Section104.swift; sourceTree = "<group>"; };
