@@ -171,7 +171,7 @@ struct SellInvestmentView: View {
         }
         .alert(
             "Confirm simulated sale?",
-            isPresented: $showingConfirmation,
+            isPresented: $showingConfirmation
         ) {
             Button("Sell Investment", role: .destructive) {
                 completeSale()
