@@ -364,10 +364,35 @@ struct ManualCorporateActionsView: View {
     )
     private var manualSplits: FetchedResults<StockSplitEvent>
 
-    @State private var dividendToDelete: MarketDividendEvent?
-    @State private var splitToDelete: StockSplitEvent?
-    @State private var showingDividendConfirmation = false
-    @State private var showingSplitConfirmation = false
+    private enum DeletionConfirmation {
+        case dividend(MarketDividendEvent)
+        case split(StockSplitEvent)
+
+        var title: String {
+            switch self {
+            case .dividend: "Delete this manual dividend?"
+            case .split: "Delete this manual stock split?"
+            }
+        }
+
+        var buttonTitle: String {
+            switch self {
+            case .dividend: "Delete Dividend"
+            case .split: "Delete Stock Split"
+            }
+        }
+
+        var message: String {
+            switch self {
+            case .dividend:
+                "Any credited cash and its dividend tax entry will be reversed. A matching provider dividend may then be processed instead."
+            case .split:
+                "Holdings, later dividend entitlements, capital gains tax and performance history will be recalculated."
+            }
+        }
+    }
+
+    @State private var deletionConfirmation: DeletionConfirmation?
     @State private var isDeleting = false
     @State private var message: String?
     @State private var errorMessage: String?
@@ -391,8 +416,7 @@ struct ManualCorporateActionsView: View {
                             }
                             Spacer()
                             Button(role: .destructive) {
-                                dividendToDelete = event
-                                showingDividendConfirmation = true
+                                deletionConfirmation = .dividend(event)
                             } label: {
                                 Image(systemName: "trash")
                             }
@@ -421,8 +445,7 @@ struct ManualCorporateActionsView: View {
                             }
                             Spacer()
                             Button(role: .destructive) {
-                                splitToDelete = split
-                                showingSplitConfirmation = true
+                                deletionConfirmation = .split(split)
                             } label: {
                                 Image(systemName: "trash")
                             }
@@ -444,29 +467,29 @@ struct ManualCorporateActionsView: View {
         }
         .navigationTitle("Manage Manual Entries")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog(
-            "Delete this manual dividend?",
-            isPresented: $showingDividendConfirmation,
-            titleVisibility: .visible
+        .alert(
+            deletionConfirmation?.title ?? "Confirm deletion",
+            isPresented: Binding(
+                get: { deletionConfirmation != nil },
+                set: { isPresented in
+                    if !isPresented { deletionConfirmation = nil }
+                }
+            )
         ) {
-            Button("Delete Dividend", role: .destructive) {
-                guard let event = dividendToDelete else { return }
-                Task { await deleteDividend(event) }
+            Button(deletionConfirmation?.buttonTitle ?? "Delete", role: .destructive) {
+                guard let confirmation = deletionConfirmation else { return }
+                switch confirmation {
+                case .dividend(let event):
+                    Task { await deleteDividend(event) }
+                case .split(let split):
+                    Task { await deleteSplit(split) }
+                }
+            }
+            Button("Cancel", role: .cancel) {
+                deletionConfirmation = nil
             }
         } message: {
-            Text("Any credited cash and its dividend tax entry will be reversed. A matching provider dividend may then be processed instead.")
-        }
-        .confirmationDialog(
-            "Delete this manual stock split?",
-            isPresented: $showingSplitConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Delete Stock Split", role: .destructive) {
-                guard let split = splitToDelete else { return }
-                Task { await deleteSplit(split) }
-            }
-        } message: {
-            Text("Holdings, later dividend entitlements, capital gains tax and performance history will be recalculated.")
+            Text(deletionConfirmation?.message ?? "")
         }
         .alert("Unable to remove entry", isPresented: $showingError) {
             Button("OK", role: .cancel) { }
@@ -481,7 +504,6 @@ struct ManualCorporateActionsView: View {
         isDeleting = true
         defer {
             isDeleting = false
-            dividendToDelete = nil
         }
         do {
             let issue = try await ManualCorporateActionDeletionService()
@@ -501,7 +523,6 @@ struct ManualCorporateActionsView: View {
         isDeleting = true
         defer {
             isDeleting = false
-            splitToDelete = nil
         }
         do {
             let issue = try await ManualCorporateActionDeletionService()
