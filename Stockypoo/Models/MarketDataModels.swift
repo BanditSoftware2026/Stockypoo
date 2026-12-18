@@ -86,8 +86,8 @@ extension MarketDividendEvent {
         self.paymentDate = paymentDate
         self.recordDate = recordDate
         self.eventTypeRawValue = eventTypeRawValue
-        self.dividendType = dividendType
-        self.frequency = frequency.map(Int32.init)
+        setValue(dividendType, forKey: "dividendType")
+        setValue(frequency.map(NSNumber.init(value:)), forKey: "frequency")
         self.sourceIdentifier = sourceIdentifier
     }
 }
