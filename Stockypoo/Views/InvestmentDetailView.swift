@@ -368,22 +368,18 @@ struct InvestmentDetailView: View {
             } else {
                 Chart {
                     ForEach(history) { point in
-                        AreaMark(
-                            x: .value("Date", point.date),
-                            y: .value("Market value", NSDecimalNumber(decimal: point.marketValueGBP).doubleValue)
-                        )
-                        .foregroundStyle(Color.accentColor.opacity(0.12))
-
                         LineMark(
                             x: .value("Date", point.date),
-                            y: .value("Market value", NSDecimalNumber(decimal: point.marketValueGBP).doubleValue)
+                            y: .value("Market value", NSDecimalNumber(decimal: point.marketValueGBP).doubleValue),
+                            series: .value("Series", "Market value")
                         )
                         .foregroundStyle(Color.accentColor)
-                        .lineStyle(StrokeStyle(lineWidth: 2))
+                        .lineStyle(StrokeStyle(lineWidth: 2.5))
 
                         LineMark(
                             x: .value("Date", point.date),
-                            y: .value("Invested capital", NSDecimalNumber(decimal: point.investedCapitalGBP).doubleValue)
+                            y: .value("Invested capital", NSDecimalNumber(decimal: point.investedCapitalGBP).doubleValue),
+                            series: .value("Series", "Invested capital")
                         )
                         .foregroundStyle(.secondary)
                         .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
