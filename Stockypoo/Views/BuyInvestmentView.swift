@@ -144,7 +144,7 @@ struct BuyInvestmentView: View {
         }
         .alert(
             "Confirm simulated purchase?",
-            isPresented: $showingConfirmation,
+            isPresented: $showingConfirmation
         ) {
             Button("Buy Investment") {
                 completePurchase()
