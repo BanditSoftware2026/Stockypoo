@@ -37,6 +37,7 @@ struct DividendForecastView: View {
     @State private var forecastItems: [DividendForecastItem] = []
     @State private var forecastError: String?
     @State private var lastUpdated: Date?
+    @State private var isRefreshing = false
 
     private var calendar: Calendar {
         var value = Calendar(identifier: .gregorian)
@@ -243,8 +244,13 @@ struct DividendForecastView: View {
                 Button {
                     refreshForecast()
                 } label: {
-                    Image(systemName: "arrow.clockwise")
+                    if isRefreshing {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "arrow.clockwise")
+                    }
                 }
+                .disabled(isRefreshing)
                 .accessibilityLabel("Refresh dividend forecast")
             }
         }
@@ -323,18 +329,33 @@ struct DividendForecastView: View {
     }
 
     private func refreshForecast() {
-        do {
-            forecastItems = try DividendForecastService().forecast(
-                for: activePortfolios,
-                from: Date(),
-                months: 12,
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        let currentPortfolios = activePortfolios
+        let forecastDate = Date()
+
+        Task { @MainActor in
+            await ExchangeRatePreparationService().prepareRates(
+                for: currentPortfolios,
+                asOf: forecastDate,
                 in: context
             )
-            forecastError = nil
-            lastUpdated = Date()
-        } catch {
-            forecastItems = []
-            forecastError = error.localizedDescription
+
+            do {
+                forecastItems = try DividendForecastService().forecast(
+                    for: currentPortfolios,
+                    from: forecastDate,
+                    months: 12,
+                    in: context
+                )
+                forecastError = nil
+                lastUpdated = Date()
+            } catch {
+                forecastItems = []
+                forecastError = error.localizedDescription
+            }
+
+            isRefreshing = false
         }
     }
 }
