@@ -130,41 +130,35 @@ struct RealisedGainLossProcessingService {
             throw RealisedGainLossProcessingError.invalidAnnualExemption
         }
 
-        // Get all completed trades in this installation, then select the sales
-        // in the relevant UK tax year. Group by portfolio and investment so
-        // each ledger is replayed with its own split history and cost basis.
+        // Section 104 matching is stock-wide, not portfolio-specific. The 30-day
+        // rule and the pool both span every portfolio in this installation.
         let tradeRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
         tradeRequest.predicate = NSPredicate(
-            format: "statusRawValue == %@",
-            TransactionStatus.completed.rawValue
+            format: "statusRawValue == %@ AND tradeTypeRawValue == %@",
+            TransactionStatus.completed.rawValue,
+            TradeType.sell.rawValue
         )
-        let allTrades = try context.fetch(tradeRequest)
-        let relevantSales = allTrades.filter { transaction in
-            guard transaction.tradeType == .sell,
-                  let date = transaction.executedAt else { return false }
+        let allSales = try context.fetch(tradeRequest)
+        let relevantSales = allSales.filter { transaction in
+            guard let date = transaction.executedAt else { return false }
             return date >= yearStart && date < yearEnd
         }
 
-        var groups: [String: (Portfolio, Stock)] = [:]
+        var stocks: [NSManagedObjectID: Stock] = [:]
         for transaction in relevantSales {
-            guard let salePortfolio = transaction.portfolio,
-                  let saleStock = transaction.stock else { continue }
-            let key = salePortfolio.objectID.uriRepresentation().absoluteString
-                + "|" + saleStock.objectID.uriRepresentation().absoluteString
-            groups[key] = (salePortfolio, saleStock)
+            guard let saleStock = transaction.stock else { continue }
+            stocks[saleStock.objectID] = saleStock
         }
 
         var realisedSales: [(RealisedSaleResult, TradeTransaction)] = []
-        for (_, pair) in groups {
-            let history = try RealisedGainLossService().calculate(
-                for: pair.0,
-                stock: pair.1,
+        for stock in stocks.values {
+            let history = try Section104GainCalculator().calculate(
+                for: stock,
                 in: context
             )
             let transactionsByID = Dictionary(
                 uniqueKeysWithValues: relevantSales.compactMap { transaction -> (UUID, TradeTransaction)? in
-                    guard transaction.portfolio == pair.0,
-                          transaction.stock == pair.1,
+                    guard transaction.stock == stock,
                           let id = transaction.id else { return nil }
                     return (id, transaction)
                 }
