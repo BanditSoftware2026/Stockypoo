@@ -62,9 +62,17 @@ struct PortfolioExposureItem: Identifiable {
     var id: String { name }
 }
 
+struct PortfolioBenchmarkCorrelation: Identifiable {
+    let marketIndexID: UUID
+    let name: String
+    let cells: [PortfolioCorrelationCell]
+    var id: UUID { marketIndexID }
+}
+
 struct PortfolioDiversificationReport {
     let holdings: [PortfolioCorrelationHolding]
     let correlations: [PortfolioCorrelationCell]
+    let benchmarkCorrelations: [PortfolioBenchmarkCorrelation]
     let countryExposure: [PortfolioExposureItem]
     let sectorExposure: [PortfolioExposureItem]
     let totalMarketValueGBP: Decimal
@@ -139,6 +147,35 @@ enum PortfolioCorrelationCalculator {
         return (min(1, max(-1, value)), pairs.count)
     }
 
+    static func coefficientFromPrices(
+        first: [Date: Decimal],
+        second: [Date: Decimal],
+        minimumObservations: Int = minimumObservations
+    ) -> (value: Double?, count: Int) {
+        let commonDates = Set(first.keys).intersection(second.keys).sorted()
+        guard commonDates.count > 1 else { return (nil, 0) }
+        var firstReturns: [Date: Double] = [:]
+        var secondReturns: [Date: Double] = [:]
+        for index in 1..<commonDates.count {
+            let previousDate = commonDates[index - 1]
+            let currentDate = commonDates[index]
+            guard let firstPrevious = first[previousDate],
+                  let firstCurrent = first[currentDate],
+                  let secondPrevious = second[previousDate],
+                  let secondCurrent = second[currentDate] else { continue }
+            let firstBase = NSDecimalNumber(decimal: firstPrevious).doubleValue
+            let secondBase = NSDecimalNumber(decimal: secondPrevious).doubleValue
+            guard firstBase > 0, secondBase > 0 else { continue }
+            firstReturns[currentDate] = NSDecimalNumber(decimal: firstCurrent).doubleValue / firstBase - 1
+            secondReturns[currentDate] = NSDecimalNumber(decimal: secondCurrent).doubleValue / secondBase - 1
+        }
+        return coefficient(
+            first: firstReturns,
+            second: secondReturns,
+            minimumObservations: minimumObservations
+        )
+    }
+
     static func matrix(
         holdings: [PortfolioCorrelationHolding],
         minimumObservations: Int = minimumObservations
@@ -149,34 +186,11 @@ enum PortfolioCorrelationCalculator {
             for secondIndex in firstIndex..<holdings.count {
                 let first = holdings[firstIndex]
                 let second = holdings[secondIndex]
-                // Calculate both return series over the same shared price dates.
-                // This prevents a missing quote for one security from turning
-                // its next available multi-day move into a one-day comparison.
-                let commonPriceDates = Set(first.prices.keys)
-                    .intersection(second.prices.keys)
-                    .sorted()
-                var firstReturns: [Date: Double] = [:]
-                var secondReturns: [Date: Double] = [:]
-
-                if commonPriceDates.count > 1 {
-                    for index in 1..<commonPriceDates.count {
-                        let previousDate = commonPriceDates[index - 1]
-                        let currentDate = commonPriceDates[index]
-                        guard let firstPrevious = first.prices[previousDate],
-                              let firstCurrent = first.prices[currentDate],
-                              let secondPrevious = second.prices[previousDate],
-                              let secondCurrent = second.prices[currentDate] else { continue }
-                        let firstBase = NSDecimalNumber(decimal: firstPrevious).doubleValue
-                        let secondBase = NSDecimalNumber(decimal: secondPrevious).doubleValue
-                        guard firstBase > 0, secondBase > 0 else { continue }
-                        firstReturns[currentDate] = NSDecimalNumber(decimal: firstCurrent).doubleValue / firstBase - 1
-                        secondReturns[currentDate] = NSDecimalNumber(decimal: secondCurrent).doubleValue / secondBase - 1
-                    }
-                }
-
-                let result = coefficient(
-                    first: firstReturns,
-                    second: secondReturns,
+                // Both assets use the same shared price dates, so a missing
+                // quote cannot disguise a multi-day move as a daily return.
+                let result = coefficientFromPrices(
+                    first: first.prices,
+                    second: second.prices,
                     minimumObservations: minimumObservations
                 )
                 cells.append(
@@ -221,6 +235,28 @@ struct PortfolioDiversificationService {
         }
     }
 
+    private static func convertToGBP(
+        _ price: Decimal,
+        currencyCode: String,
+        on date: Date,
+        context: NSManagedObjectContext,
+        lookup: ExchangeRateLookupService
+    ) -> Decimal? {
+        guard price > .zero else { return nil }
+        if MarketDataCurrencyCode.isPence(currencyCode) {
+            return price / 100
+        }
+        let currency = MarketDataCurrencyCode.normalized(currencyCode)
+        guard currency != "GBP" else { return price }
+        guard let rate = try? lookup.rate(
+            from: currency,
+            to: "GBP",
+            on: date,
+            in: context
+        ), rate > .zero else { return nil }
+        return price * rate
+    }
+
     func analyse(
         portfolios: [Portfolio],
         period: PortfolioCorrelationPeriod,
@@ -249,12 +285,65 @@ struct PortfolioDiversificationService {
         let bars = try context.fetch(priceRequest)
 
         var pricesByStock: [UUID: [Date: Decimal]] = [:]
+        let exchangeLookup = ExchangeRateLookupService()
         for bar in bars {
-            guard let stockID = bar.stock?.id,
+            guard let stock = bar.stock,
+                  let stockID = stock.id,
                   let date = bar.tradingDate else { continue }
-            let price = (bar.adjustedClosePrice ?? bar.closePrice)?.decimalValue ?? .zero
-            guard price > .zero else { continue }
-            pricesByStock[stockID, default: [:]][UTCDateBoundary.startOfDay(for: date)] = price
+            let rawPrice = (bar.adjustedClosePrice ?? bar.closePrice)?.decimalValue ?? .zero
+            guard rawPrice > .zero else { continue }
+            let currency = bar.currencyCode ?? stock.currencyCode ?? "GBP"
+            let day = UTCDateBoundary.startOfDay(for: date)
+            guard let gbpPrice = Self.convertToGBP(
+                rawPrice,
+                currencyCode: currency,
+                on: day,
+                context: context,
+                lookup: exchangeLookup
+            ) else { continue }
+            pricesByStock[stockID, default: [:]][day] = gbpPrice
+        }
+
+        let benchmarkLinks = active.flatMap {
+            ($0.benchmarks?.allObjects as? [PortfolioBenchmark]) ?? []
+        }
+        let benchmarkIndices = Array(Dictionary(
+            benchmarkLinks.compactMap { link in
+                guard let index = link.marketIndex, let id = index.id else { return nil }
+                return (id, index)
+            },
+            uniquingKeysWith: { first, _ in first }
+        ).values)
+
+        var benchmarkPrices: [UUID: [Date: Decimal]] = [:]
+        if !benchmarkIndices.isEmpty {
+            let indexRequest = NSFetchRequest<IndexPriceBar>(entityName: "IndexPriceBar")
+            indexRequest.predicate = NSPredicate(
+                format: "marketIndex IN %@ AND tradingDate >= %@ AND tradingDate < %@",
+                benchmarkIndices,
+                UTCDateBoundary.startOfDay(for: startDate) as NSDate,
+                UTCDateBoundary.endExclusive(for: date) as NSDate
+            )
+            indexRequest.sortDescriptors = [
+                NSSortDescriptor(key: "tradingDate", ascending: true),
+                NSSortDescriptor(key: "fetchedAt", ascending: true)
+            ]
+            for bar in try context.fetch(indexRequest) {
+                guard let index = bar.marketIndex,
+                      let indexID = index.id,
+                      bar.returnType == index.providerReturnType,
+                      let tradingDate = bar.tradingDate,
+                      let storedValue = bar.indexValue else { continue }
+                let day = UTCDateBoundary.startOfDay(for: tradingDate)
+                guard let gbpValue = Self.convertToGBP(
+                    storedValue.decimalValue,
+                    currencyCode: index.currencyCode ?? "GBP",
+                    on: day,
+                    context: context,
+                    lookup: exchangeLookup
+                ) else { continue }
+                benchmarkPrices[indexID, default: [:]][day] = gbpValue
+            }
         }
 
         let valuationService = PortfolioMarketValuationService()
@@ -307,9 +396,33 @@ struct PortfolioDiversificationService {
             }.sorted { $0.valueGBP > $1.valueGBP }
         }
 
+        let benchmarkComparisons = benchmarkIndices.compactMap { index -> PortfolioBenchmarkCorrelation? in
+            guard let indexID = index.id else { return nil }
+            let cells = pricedHoldings.map { holding in
+                let result = PortfolioCorrelationCalculator.coefficientFromPrices(
+                    first: holding.prices,
+                    second: benchmarkPrices[indexID] ?? [:]
+                )
+                return PortfolioCorrelationCell(
+                    firstStockID: holding.stockID,
+                    secondStockID: indexID,
+                    firstSymbol: holding.symbol,
+                    secondSymbol: index.name ?? index.symbol ?? "Benchmark",
+                    coefficient: result.value,
+                    observationCount: result.count
+                )
+            }
+            return PortfolioBenchmarkCorrelation(
+                marketIndexID: indexID,
+                name: index.name ?? index.symbol ?? "Benchmark",
+                cells: cells
+            )
+        }
+
         return PortfolioDiversificationReport(
             holdings: pricedHoldings,
             correlations: PortfolioCorrelationCalculator.matrix(holdings: pricedHoldings),
+            benchmarkCorrelations: benchmarkComparisons,
             countryExposure: exposure(\.countryCode),
             sectorExposure: exposure { $0.sector ?? "Unknown" },
             totalMarketValueGBP: totalValue,
@@ -356,6 +469,7 @@ struct PortfolioDiversificationView: View {
                 } else if let report {
                     coverageSection(report)
                     correlationSection(report)
+                    benchmarkSection(report)
                     exposureSection(title: "Sector exposure", items: report.sectorExposure)
                     exposureSection(title: "Geographical exposure", items: report.countryExposure)
                 } else if !isLoading {
@@ -490,6 +604,42 @@ struct PortfolioDiversificationView: View {
             .font(.caption2)
             .foregroundStyle(.secondary)
         }
+    }
+
+    private func benchmarkSection(_ report: PortfolioDiversificationReport) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Benchmark correlations").font(.headline)
+            if report.benchmarkCorrelations.isEmpty {
+                Text("No benchmarks are assigned to the active portfolios. Add an index in the Indices catalogue to enable benchmark comparisons.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(report.benchmarkCorrelations) { benchmark in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(benchmark.name).font(.subheadline.weight(.semibold))
+                        ForEach(benchmark.cells.sorted {
+                            ($0.coefficient ?? -2) > ($1.coefficient ?? -2)
+                        }) { cell in
+                            HStack {
+                                Text(cell.firstSymbol)
+                                Spacer()
+                                Text(cell.coefficient.map { String(format: "%.2f", $0) } ?? "—")
+                                    .monospacedDigit()
+                                Text("\(cell.observationCount) obs")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            Text("Benchmark correlations use the selected index return series and GBP-converted prices where exchange-rate history is available. Missing FX or index observations reduce coverage.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding()
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
     }
 
     private func correlationColour(_ value: Double?) -> Color {
