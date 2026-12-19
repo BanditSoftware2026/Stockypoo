@@ -513,7 +513,7 @@ struct PortfolioDiversificationView: View {
         .onAppear(perform: refresh)
         .onChange(of: period) { _ in refresh() }
         .onChange(of: selectedPortfolioID) { _ in refresh() }
-        .onChange(of: activePortfolios.compactMap(\\.id)) { _ in
+        .onChange(of: activePortfolios.compactMap(\.id)) { _ in
             if let selectedPortfolioID,
                !activePortfolios.contains(where: { $0.id == selectedPortfolioID }) {
                 self.selectedPortfolioID = nil
@@ -523,7 +523,7 @@ struct PortfolioDiversificationView: View {
     }
 
     private func refresh() {
-        let objectIDs = activePortfolios.map(\.objectID)
+        let objectIDs = selectedPortfolios.map(\.objectID)
         let coordinator = context.persistentStoreCoordinator
         guard !objectIDs.isEmpty, let coordinator else {
             report = nil
