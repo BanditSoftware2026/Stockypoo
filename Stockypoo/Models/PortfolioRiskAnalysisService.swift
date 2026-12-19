@@ -33,6 +33,41 @@ enum PortfolioRiskPeriod: String, CaseIterable, Identifiable {
 struct PortfolioRiskValuePoint {
     let date: Date
     let valueGBP: Decimal
+
+    static func latestPerUTCDay(
+        from points: [PortfolioRiskValuePoint]
+    ) -> [PortfolioRiskValuePoint] {
+        var latestByDay: [Date: PortfolioRiskValuePoint] = [:]
+        for point in points {
+            let day = UTCDateBoundary.startOfDay(for: point.date)
+            if let existing = latestByDay[day], existing.date > point.date {
+                continue
+            }
+            latestByDay[day] = point
+        }
+        return latestByDay.values.sorted { $0.date < $1.date }
+    }
+}
+
+enum PortfolioRiskInceptionDay {
+    static func date(
+        for portfolio: Portfolio,
+        localCalendar: Calendar = .current
+    ) -> Date {
+        if let startDate = portfolio.startDate {
+            let components = localCalendar.dateComponents(
+                [.year, .month, .day],
+                from: startDate
+            )
+            var utcCalendar = Calendar(identifier: .gregorian)
+            utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
+            return utcCalendar.date(from: components)!
+        }
+        if let createdAt = portfolio.createdAt {
+            return UTCDateBoundary.startOfDay(for: createdAt)
+        }
+        return .distantPast
+    }
 }
 
 struct PortfolioRiskReturnObservation {
@@ -73,15 +108,9 @@ struct PortfolioRiskCalculator {
         // calendar conversion for every snapshot.
         let tradingDays = Set(tradingDates.map { calendar.startOfDay(for: $0) })
 
-        // Keep the original timestamp so duplicate-day selection compares the
-        // actual snapshot times rather than two normalised midnight values.
-        let latestByDay = points.reduce(into: [Date: PortfolioRiskValuePoint]()) { result, point in
-            let day = calendar.startOfDay(for: point.date)
-            guard tradingDays.contains(day) else { return }
-            if let existing = result[day], existing.date > point.date { return }
-            result[day] = point
-        }
-        let ordered = latestByDay.values.sorted { $0.date < $1.date }
+        // Share duplicate-day selection with the service's valuation series.
+        let ordered = PortfolioRiskValuePoint.latestPerUTCDay(from: points)
+            .filter { tradingDays.contains(calendar.startOfDay(for: $0.date)) }
         guard ordered.count > 1 else { return [] }
 
         let tradingDayIndexes = tradingDays
@@ -317,21 +346,7 @@ struct PortfolioRiskAnalysisService {
         UTCDateBoundary.startOfDay(for: date)
     }
 
-    private func latestValuationPointPerUTCDay(
-        from points: [PortfolioRiskValuePoint]
-    ) -> [PortfolioRiskValuePoint] {
-        var latestByDay: [Date: PortfolioRiskValuePoint] = [:]
-        for point in points {
-            let day = UTCDateBoundary.startOfDay(for: point.date)
-            if let existing = latestByDay[day], existing.date > point.date {
-                continue
-            }
-            latestByDay[day] = point
-        }
-        return latestByDay.values.sorted { $0.date < $1.date }
-    }
-
-    /// Runs Core Data fetches and risk calculations on a private context so
+remove service duplicate helper    /// Runs Core Data fetches and risk calculations on a private context so
     /// refreshing the dashboard does not block SwiftUI's main thread.
     func analyseAsync(
         portfolioObjectIDs: [NSManagedObjectID],
@@ -404,10 +419,8 @@ struct PortfolioRiskAnalysisService {
             )
         ]
         if let periodStart {
-            let historyStart = utcCalendar.date(byAdding: .day, value: -7, to: periodStart)
-                ?? periodStart
             tradePredicates.append(
-                NSPredicate(format: "executedAt >= %@", historyStart as NSDate)
+                NSPredicate(format: "executedAt >= %@", periodStart as NSDate)
             )
         }
         tradeRequest.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: tradePredicates)
@@ -420,9 +433,7 @@ struct PortfolioRiskAnalysisService {
         let snapshotRequest = NSFetchRequest<PortfolioPerformanceSnapshot>(
             entityName: "PortfolioPerformanceSnapshot"
         )
-        let snapshotStart = periodStart.map {
-            utcCalendar.date(byAdding: .day, value: -7, to: $0) ?? $0
-        } ?? .distantPast
+        let snapshotStart = periodStart ?? .distantPast
         snapshotRequest.predicate = NSPredicate(
             format: "portfolio IN %@ AND snapshotDate >= %@ AND snapshotDate < %@",
             selectedPortfolios,
@@ -438,22 +449,16 @@ struct PortfolioRiskAnalysisService {
         let earliestSnapshotDate = snapshots
             .compactMap(\.snapshotDate)
             .min()
-        let earliestRelevantDate = periodStart
+        let priceHistoryStart = periodStart
             ?? earliestSnapshotDate
-            ?? selectedPortfolios.compactMap { $0.startDate ?? $0.createdAt }.min()
+            ?? selectedPortfolios.map {
+                PortfolioRiskInceptionDay.date(for: $0)
+            }.min()
             ?? date
-        let priceHistoryStart = utcCalendar.date(
-            byAdding: .day,
-            value: -7,
-            to: earliestRelevantDate
-        ) ?? earliestRelevantDate
 
         var tradingDates = Set<Date>()
         if !heldStocks.isEmpty {
-            // Fetch the managed objects rather than a dictionary projection.
-            // Core Data dictionary projections can omit expression-backed
-            // properties for this relationship/date query, leaving the
-            // trading calendar empty and suppressing every daily return.
+            // Fetch only the trading-date range needed by this analysis.
             let priceRequest = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
             priceRequest.predicate = NSPredicate(
                 format: "stock IN %@ AND tradingDate >= %@ AND tradingDate < %@",
@@ -461,7 +466,8 @@ struct PortfolioRiskAnalysisService {
                 priceHistoryStart as NSDate,
                 UTCDateBoundary.endExclusive(for: date) as NSDate
             )
-            priceRequest.propertiesToFetch = ["tradingDate"]
+            priceRequest.returnsObjectsAsFaults = false
+            priceRequest.fetchBatchSize = 500
             let priceBars = try context.fetch(priceRequest)
             tradingDates = Set(
                 priceBars.compactMap(\.tradingDate)
@@ -483,7 +489,7 @@ struct PortfolioRiskAnalysisService {
                 }
                 return PortfolioRiskValuePoint(date: snapshotDate, valueGBP: value)
             }
-            let latestPoints = latestValuationPointPerUTCDay(from: points)
+            let latestPoints = PortfolioRiskValuePoint.latestPerUTCDay(from: points)
             let inPeriodPoints = latestPoints.filter {
                 guard let periodStart else { return true }
                 return $0.date >= periodStart
@@ -525,15 +531,8 @@ struct PortfolioRiskAnalysisService {
             }
             selectedReturns = returnsByDate.compactMap { date, aggregate in
                 let expectedPortfolioCount = selectedPortfolios.filter { portfolio in
-                    let inceptionDate: Date
-                    if let startDate = portfolio.startDate {
-                        inceptionDate = UTCDateBoundary.localCalendarDayAsUTC(for: startDate)
-                    } else if let createdAt = portfolio.createdAt {
-                        inceptionDate = UTCDateBoundary.startOfDay(for: createdAt)
-                    } else {
-                        return true
-                    }
-                    return inceptionDate < UTCDateBoundary.startOfDay(for: date)
+                    return PortfolioRiskInceptionDay.date(for: portfolio)
+                        < UTCDateBoundary.startOfDay(for: date)
                 }.count
 
                 // Do not publish a combined return for a date when an existing
@@ -563,10 +562,7 @@ struct PortfolioRiskAnalysisService {
             }
             selectedValuationPoints = valuesByDate.compactMap { day, values in
                 let expectedPortfolioCount = selectedPortfolios.filter { portfolio in
-                    let inceptionDate = portfolio.startDate
-                        ?? portfolio.createdAt
-                        ?? .distantPast
-                    return UTCDateBoundary.startOfDay(for: inceptionDate) < day
+                    return PortfolioRiskInceptionDay.date(for: portfolio) < day
                 }.count
                 guard expectedPortfolioCount > 0,
                       values.count == expectedPortfolioCount else { return nil }
