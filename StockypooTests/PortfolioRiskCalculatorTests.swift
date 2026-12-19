@@ -975,3 +975,33 @@ final class PortfolioCorrelationCalculatorTests: XCTestCase {
         XCTAssertNil(returns[Date(timeIntervalSince1970: 4 * 86_400)])
     }
 }
+
+
+extension PortfolioCorrelationCalculatorTests {
+
+    func testPriceCorrelationUsesSharedDatesBeforeCalculatingReturns() {
+        let dates = (0..<5).map { Date(timeIntervalSince1970: Double($0) * 86_400) }
+        let first: [Date: Decimal] = [
+            dates[0]: 100,
+            dates[1]: 110,
+            dates[2]: 121,
+            dates[3]: 133.1,
+            dates[4]: 146.41
+        ]
+        let second: [Date: Decimal] = [
+            dates[0]: 200,
+            dates[1]: 220,
+            dates[3]: 266.2,
+            dates[4]: 292.82
+        ]
+
+        let result = PortfolioCorrelationCalculator.coefficientFromPrices(
+            first: first,
+            second: second,
+            minimumObservations: 3
+        )
+
+        XCTAssertEqual(result.count, 3)
+        XCTAssertEqual(result.value ?? 0, 1, accuracy: 0.000_001)
+    }
+}
