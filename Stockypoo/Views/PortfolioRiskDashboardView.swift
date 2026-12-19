@@ -51,7 +51,7 @@ struct PortfolioRiskDashboardView: View {
         .navigationTitle("Portfolio risk")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
                     refreshAnalysis()
                 } label: {
@@ -63,7 +63,7 @@ struct PortfolioRiskDashboardView: View {
         .onAppear(perform: refreshAnalysis)
         .onChange(of: selectedPortfolioID) { refreshAnalysis() }
         .onChange(of: selectedPeriod) { refreshAnalysis() }
-        .onChange(of: activePortfolios.compactMap(\.id)) { _, _ in
+        .onChange(of: activePortfolios.compactMap(\.id)) { _ in
             if let selectedPortfolioID,
                !activePortfolios.contains(where: { $0.id == selectedPortfolioID }) {
                 self.selectedPortfolioID = nil
