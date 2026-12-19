@@ -309,12 +309,33 @@ struct PortfolioRiskAnalysisService {
             holdingsByPortfolio.append(try context.fetch(request))
         }
         let heldStocks = holdingsByPortfolio.flatMap { $0.compactMap(\.stock) }
+        let selectedPortfolioIDs = Set(selectedPortfolios.map(\.objectID))
+        let earliestSnapshotDate = snapshots
+            .filter { snapshot in
+                guard let portfolioID = snapshot.portfolio?.objectID else { return false }
+                return selectedPortfolioIDs.contains(portfolioID)
+            }
+            .compactMap { $0.snapshotDate ?? $0.createdAt }
+            .min()
+        let earliestRelevantDate = periodStart
+            ?? earliestSnapshotDate
+            ?? selectedPortfolios.compactMap { $0.startDate ?? $0.createdAt }.min()
+            ?? date
+        var utcCalendar = Calendar(identifier: .gregorian)
+        utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let priceHistoryStart = utcCalendar.date(
+            byAdding: .day,
+            value: -7,
+            to: earliestRelevantDate
+        ) ?? earliestRelevantDate
+
         var tradingDates = Set<Date>()
         if !heldStocks.isEmpty {
             let priceRequest = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
             priceRequest.predicate = NSPredicate(
-                format: "stock IN %@ AND tradingDate < %@",
+                format: "stock IN %@ AND tradingDate >= %@ AND tradingDate < %@",
                 heldStocks,
+                priceHistoryStart as NSDate,
                 UTCDateBoundary.endExclusive(for: date) as NSDate
             )
             priceRequest.propertiesToFetch = ["tradingDate"]

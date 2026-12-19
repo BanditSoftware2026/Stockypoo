@@ -185,11 +185,11 @@
 		FA0000000000000000000002 /* DividendForecastService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendForecastService.swift; sourceTree = "<group>"; };
 		FA0000000000000000000004 /* DividendForecastView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendForecastView.swift; sourceTree = "<group>"; };
 		FB0000000000000000000002 /* DividendForecastServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendForecastServiceTests.swift; sourceTree = "<group>"; };
-/* End PBXFileReference section */
-
 		FC0000000000000000000002 /* PortfolioRiskAnalysisService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskAnalysisService.swift; sourceTree = "<group>"; };
 		FC0000000000000000000004 /* PortfolioRiskDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskDashboardView.swift; sourceTree = "<group>"; };
 		FC0000000000000000000006 /* PortfolioRiskCalculatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskCalculatorTests.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
 /* Begin PBXFrameworksBuildPhase section */
 		95BD43E730CAB82500C6662A /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
