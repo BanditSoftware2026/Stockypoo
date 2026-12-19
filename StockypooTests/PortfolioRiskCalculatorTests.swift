@@ -502,10 +502,37 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
             londonCalendar.component(.hour, from: localMidnight),
             0
         )
-        XCTAssertEqual(
-            TimeZone(secondsFromGMT: 0)!.secondsFromGMT(for: localMidnight),
-            0
+        var utcCalendar = Calendar(identifier: .gregorian)
+        utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        XCTAssertEqual(utcCalendar.component(.day, from: localMidnight), 30)
+        XCTAssertEqual(utcCalendar.component(.hour, from: localMidnight), 23)
+    }
+
+    func testOneMonthCanRemainBelowTwentyReturnsWithWeekdayOnlyHistory() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let asOf = utcDate(2027, 1, 18)
+        let dates = weekdayDates(starting: utcDate(2026, 12, 18), count: 19)
+        let portfolio = makePortfolio(in: context)
+        portfolio.startDate = dates[0]
+        let stock = makeStock(in: context, symbol: "SHORT")
+        makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 1)
+
+        for date in dates {
+            makePrice(in: context, stock: stock, date: date, close: 10)
+            makeSnapshot(in: context, portfolio: portfolio, date: date, value: 100)
+        }
+
+        let report = try PortfolioRiskAnalysisService().analyse(
+            portfolios: [portfolio],
+            selectedPortfolioID: portfolio.id,
+            period: .oneMonth,
+            asOf: asOf,
+            in: context
         )
+
+        XCTAssertEqual(report.returnObservationCount, 18)
+        XCTAssertNil(report.metrics)
     }
 
     func testPeriodLimitedTradeFetchExcludesStockSoldBeforePeriod() throws {
