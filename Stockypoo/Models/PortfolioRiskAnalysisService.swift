@@ -315,6 +315,43 @@ struct PortfolioRiskAnalysisService {
         UTCDateBoundary.startOfDay(for: date)
     }
 
+    /// Runs Core Data fetches and risk calculations on a private context so
+    /// refreshing the dashboard does not block SwiftUI's main thread.
+    func analyseAsync(
+        portfolioObjectIDs: [NSManagedObjectID],
+        selectedPortfolioID: UUID?,
+        period: PortfolioRiskPeriod,
+        asOf date: Date = Date(),
+        persistentStoreCoordinator: NSPersistentStoreCoordinator
+    ) async throws -> PortfolioRiskAnalysisReport {
+        try await withCheckedThrowingContinuation {
+            (continuation: CheckedContinuation<PortfolioRiskAnalysisReport, Error>) in
+            let backgroundContext = NSManagedObjectContext(
+                concurrencyType: .privateQueueConcurrencyType
+            )
+            backgroundContext.persistentStoreCoordinator = persistentStoreCoordinator
+            backgroundContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
+
+            backgroundContext.perform {
+                do {
+                    let portfolios = try portfolioObjectIDs.map {
+                        try backgroundContext.existingObject(with: $0) as! Portfolio
+                    }
+                    let report = try self.analyse(
+                        portfolios: portfolios,
+                        selectedPortfolioID: selectedPortfolioID,
+                        period: period,
+                        asOf: date,
+                        in: backgroundContext
+                    )
+                    continuation.resume(returning: report)
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
     func analyse(
         portfolios: [Portfolio],
         selectedPortfolioID: UUID?,
