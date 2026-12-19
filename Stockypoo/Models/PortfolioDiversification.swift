@@ -310,16 +310,15 @@ struct PortfolioDiversificationService {
             pricesByStock[stockID, default: [:]][day] = gbpPrice
         }
 
-        let benchmarkLinks = active.flatMap {
-            ($0.benchmarks?.allObjects as? [PortfolioBenchmark]) ?? []
+        var benchmarkIndexByID: [UUID: MarketIndex] = [:]
+        for portfolio in active {
+            let links = portfolio.benchmarks?.allObjects as? [PortfolioBenchmark] ?? []
+            for link in links {
+                guard let index = link.marketIndex, let id = index.id else { continue }
+                benchmarkIndexByID[id] = index
+            }
         }
-        let benchmarkIndices = Array(Dictionary(
-            benchmarkLinks.compactMap { link in
-                guard let index = link.marketIndex, let id = index.id else { return nil }
-                return (id, index)
-            },
-            uniquingKeysWith: { first, _ in first }
-        ).values)
+        let benchmarkIndices = Array(benchmarkIndexByID.values)
 
         var benchmarkPrices: [UUID: [Date: Decimal]] = [:]
         if !benchmarkIndices.isEmpty {
