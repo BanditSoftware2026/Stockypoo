@@ -459,18 +459,12 @@ struct PortfolioRiskAnalysisService {
             )
             priceRequest.resultType = .dictionaryResultType
             priceRequest.returnsDistinctResults = true
-            if let tradingDateProperty = NSEntityDescription.entity(
-                forEntityName: "DailyPriceBar",
-                in: context
-            )?.propertiesByName["tradingDate"] {
-                priceRequest.propertiesToFetch = [tradingDateProperty]
-            } else {
-                throw NSError(
-                    domain: "PortfolioRiskAnalysisService",
-                    code: 1,
-                    userInfo: [NSLocalizedDescriptionKey: "Daily price trading-date attribute is unavailable."]
-                )
-            }
+            let tradingDateExpression = NSExpressionDescription()
+            tradingDateExpression.name = "tradingDate"
+            tradingDateExpression.expression = NSExpression(forKeyPath: "tradingDate")
+            tradingDateExpression.expressionResultType = .dateAttributeType
+            priceRequest.propertiesToFetch = [tradingDateExpression]
+
             let rows = try context.fetch(priceRequest)
             tradingDates = Set(
                 rows.compactMap { $0["tradingDate"] as? Date }
