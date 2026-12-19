@@ -79,6 +79,23 @@ final class PortfolioRiskCalculatorTests: XCTestCase {
         XCTAssertEqual(metrics.annualisedVolatilityPercent, expectedVolatility, accuracy: 0.000001)
     }
 
+    func testDrawdownResetsWhenPortfolioRecoversToANewPeak() throws {
+        let returns = ([0.10, -0.20, 0.30] + Array(repeating: 0.0, count: 17))
+            .enumerated()
+            .map { index, value in
+                PortfolioRiskReturnObservation(
+                    date: Date(timeIntervalSince1970: 1_700_000_000 + Double(index * 86_400)),
+                    dailyReturn: value,
+                    startingValueGBP: 100
+                )
+            }
+
+        let metrics = try XCTUnwrap(calculator.calculate(returns: returns))
+        XCTAssertEqual(metrics.maximumDrawdownPercent, -20, accuracy: 0.000001)
+        XCTAssertEqual(metrics.currentDrawdownPercent, 0, accuracy: 0.000001)
+        XCTAssertEqual(metrics.drawdownSeries.last?.percentage ?? -1, 0, accuracy: 0.000001)
+    }
+
     func testMetricsRequireTwentyReturnObservations() {
         let returns = (0..<19).map { index in
             PortfolioRiskReturnObservation(
