@@ -54,6 +54,7 @@ struct ContentView: View {
                         showingStockCatalogue = true
                     } label: {
                         Label("Stocks", systemImage: "chart.line.uptrend.xyaxis")
+                    .help("Browse and manage investments in the stock catalogue")
                     }
                 }
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -63,6 +64,7 @@ struct ContentView: View {
                         Label("Indices", systemImage: "chart.xyaxis.line")
                     }
                     .accessibilityHint("Manage portfolio market benchmarks")
+                    .help("Browse and manage market indices")
                 }
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button {
@@ -71,6 +73,7 @@ struct ContentView: View {
                         Label("Data", systemImage: "key.horizontal")
                     }
                     .accessibilityHint("Manage market-data provider settings")
+                    .help("Configure market-data providers and API keys")
                 }
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button {
@@ -79,11 +82,13 @@ struct ContentView: View {
                         Label("Tax", systemImage: "percent")
                     }
                     .accessibilityHint("View the combined tax position across all portfolios")
+                    .help("View the combined tax summary")
                 }
                 if activePortfolios.count > 1 || archivedPortfolios.count > 1 {
                     ToolbarItem(placement: .navigationBarTrailing) {
                         EditButton()
                             .accessibilityLabel("Reorder portfolios")
+                            .help("Reorder portfolios")
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -93,6 +98,7 @@ struct ContentView: View {
                         Label("Settings", systemImage: "gearshape")
                     }
                     .accessibilityHint("Edit tax rates, thresholds and Bandit Bank charges")
+                    .help("Configure tax rates, allowances and Bandit Bank charges")
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
@@ -101,6 +107,7 @@ struct ContentView: View {
                         Label("New Portfolio", systemImage: "plus")
                     }
                     .accessibilityHint("Create a new investment portfolio")
+                    .help("Create a new portfolio")
                 }
             }
             .sheet(isPresented: $showingStockCatalogue) {
@@ -1097,6 +1104,7 @@ private struct PortfolioPerformanceView: View {
                     Image(systemName: "wrench.and.screwdriver")
                 }
                 .accessibilityLabel("Generate test performance history")
+                .help("Generate synthetic performance history for testing")
             }
             #endif
         }

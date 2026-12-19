@@ -104,6 +104,7 @@ struct MarketIndexCatalogueView: View {
                             .labelStyle(.iconOnly)
                     }
                     .accessibilityLabel("Remove \(index.name ?? "index") benchmark")
+                    .help("Remove this index from the portfolio benchmarks")
                 } else {
                     Button {
                         _ = PortfolioBenchmark(
@@ -117,6 +118,7 @@ struct MarketIndexCatalogueView: View {
                             .labelStyle(.iconOnly)
                     }
                     .accessibilityLabel("Add \(index.name ?? "index") benchmark")
+                    .help("Add this index as a portfolio benchmark")
                 }
             }
         }

@@ -252,6 +252,7 @@ struct DividendForecastView: View {
                 }
                 .disabled(isRefreshing)
                 .accessibilityLabel("Refresh dividend forecast")
+                .help("Refresh announced and estimated dividend forecasts")
             }
         }
         .onAppear(perform: refreshForecast)

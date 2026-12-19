@@ -335,6 +335,7 @@ struct PortfolioDetailView: View {
                     Label("Buy", systemImage: "plus.circle")
                 }
                 .disabled(portfolio.isArchived)
+                .help("Record a purchase in this portfolio")
             }
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
@@ -343,12 +344,14 @@ struct PortfolioDetailView: View {
                     Label("Sell", systemImage: "minus.circle")
                 }
                 .disabled(portfolio.isArchived || holdings.isEmpty)
+                .help("Record a sale from this portfolio")
             }
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
                     showingEditPortfolio = true
                 } label: {
                     Label("Edit", systemImage: "pencil")
+                    .help("Edit portfolio name, notes and details")
                 }
             }
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -370,6 +373,7 @@ struct PortfolioDetailView: View {
                     Image(systemName: "ellipsis.circle")
                 }
                 .accessibilityLabel("Portfolio actions")
+                .help("More portfolio actions, including archive and restore")
             }
         }
         .sheet(

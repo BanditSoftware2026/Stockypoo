@@ -426,6 +426,7 @@ struct ManualCorporateActionsView: View {
                             }
                             .disabled(isDeleting)
                             .accessibilityLabel("Delete manual dividend")
+                            .help("Delete this manually entered dividend")
                         }
                     }
                 }
@@ -455,6 +456,7 @@ struct ManualCorporateActionsView: View {
                             }
                             .disabled(isDeleting)
                             .accessibilityLabel("Delete manual stock split")
+                            .help("Delete this manually entered stock split")
                         }
                     }
                 }
