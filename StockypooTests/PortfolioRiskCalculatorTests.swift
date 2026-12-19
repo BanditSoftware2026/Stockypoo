@@ -538,6 +538,95 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
         XCTAssertEqual(report.metrics?.maximumDrawdownPercent ?? 0, 0, accuracy: 0.000001)
     }
 
+    func testSoldStockPriceHistoryStillProvidesTradingDatesForAllCashPortfolio() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let dates = (0..<21).map { index in
+            utcDate(2026, 11, 28).addingTimeInterval(Double(index * 86_400))
+        }
+        let portfolio = makePortfolio(in: context, name: "All cash")
+        portfolio.startDate = dates[0]
+        portfolio.cashBalanceGBP = 1_000
+        let soldStock = makeStock(in: context, symbol: "SOLD")
+
+        _ = TradeTransaction(
+            context: context,
+            portfolio: portfolio,
+            stock: soldStock,
+            tradeType: .buy,
+            quantity: 10,
+            pricePerShare: 10,
+            tradeCurrencyCode: "GBP",
+            exchangeRateToGBP: 1,
+            executedAt: dates[0],
+            marketPriceAsOf: dates[0]
+        )
+        _ = TradeTransaction(
+            context: context,
+            portfolio: portfolio,
+            stock: soldStock,
+            tradeType: .sell,
+            quantity: 10,
+            pricePerShare: 10,
+            tradeCurrencyCode: "GBP",
+            exchangeRateToGBP: 1,
+            executedAt: dates[1],
+            marketPriceAsOf: dates[1]
+        )
+
+        for (index, date) in dates.enumerated() {
+            makePrice(in: context, stock: soldStock, date: date, close: 10)
+            makeSnapshot(
+                in: context,
+                portfolio: portfolio,
+                date: date,
+                value: index == 0 ? 1_000 : 1_000
+            )
+        }
+
+        let report = try PortfolioRiskAnalysisService().analyse(
+            portfolios: [portfolio],
+            selectedPortfolioID: portfolio.id,
+            period: .all,
+            asOf: dates[20],
+            in: context
+        )
+
+        XCTAssertEqual(report.returnObservationCount, 20)
+        XCTAssertEqual(report.metrics?.observationCount, 20)
+    }
+
+    func testAnalyseAsyncMatchesSynchronousAnalysis() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let date = utcDate(2026, 12, 18)
+        let portfolio = makePortfolio(in: context, name: "Async parity")
+        portfolio.cashBalanceGBP = 250
+        try context.save()
+
+        let service = PortfolioRiskAnalysisService()
+        let synchronousReport = try service.analyse(
+            portfolios: [portfolio],
+            selectedPortfolioID: portfolio.id,
+            period: .sixMonths,
+            asOf: date,
+            in: context
+        )
+        let asynchronousReport = try await service.analyseAsync(
+            portfolioObjectIDs: [portfolio.objectID],
+            selectedPortfolioID: portfolio.id,
+            period: .sixMonths,
+            asOf: date,
+            persistentStoreCoordinator: persistence.container.persistentStoreCoordinator!
+        )
+
+        XCTAssertEqual(asynchronousReport.includedPortfolioCount, synchronousReport.includedPortfolioCount)
+        XCTAssertEqual(asynchronousReport.returnObservationCount, synchronousReport.returnObservationCount)
+        XCTAssertEqual(asynchronousReport.concentration.totalValueGBP, synchronousReport.concentration.totalValueGBP)
+        XCTAssertEqual(asynchronousReport.selectedPortfolioID, synchronousReport.selectedPortfolioID)
+        XCTAssertEqual(asynchronousReport.period, synchronousReport.period)
+    }
+
     func testMissingMarketPriceIsReportedAsIncompleteValuation() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
