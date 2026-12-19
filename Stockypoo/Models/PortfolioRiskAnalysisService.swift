@@ -237,7 +237,7 @@ struct PortfolioRiskHoldingExposure: Identifiable {
     let companyName: String
     let countryCode: String
     let assetType: String
-    let valueGBP: Decimal
+    var valueGBP: Decimal
     var weightPercent: Double = 0
 
     var id: UUID { stockID }
@@ -342,10 +342,6 @@ struct PortfolioRiskAnalysisService {
     private let concentrationCalculator = PortfolioRiskConcentrationCalculator()
     private let valuationService = PortfolioMarketValuationService()
 
-    private func utcCalendarStartOfDay(_ date: Date) -> Date {
-        UTCDateBoundary.startOfDay(for: date)
-    }
-
     /// Runs Core Data fetches and risk calculations on a private context so
     /// refreshing the dashboard does not block SwiftUI's main thread.
     func analyseAsync(
@@ -397,7 +393,7 @@ struct PortfolioRiskAnalysisService {
             return portfolio.id == selectedPortfolioID
         }
         let periodStart = period.startDate(asOf: date).map {
-            utcCalendarStartOfDay($0)
+            UTCDateBoundary.startOfDay(for: $0)
         }
 
         let loader = PortfolioRiskDataLoader(context: context)
@@ -503,64 +499,11 @@ struct PortfolioRiskAnalysisService {
             }.sorted { $0.date < $1.date }
         }
 
-        var exposuresByStock: [UUID: PortfolioRiskHoldingExposure] = [:]
-        var cashTotal: Decimal = .zero
-        var unpricedCount = 0
-        var staleCount = 0
-
-        for (index, portfolio) in selectedPortfolios.enumerated() {
-            cashTotal += (portfolio.cashBalanceGBP ?? .zero).decimalValue
-            let valuation = try valuationService.calculate(
-                for: portfolio,
-                asOf: date,
-                in: context
-            )
-            unpricedCount += valuation.missingPriceCount
-                + valuation.missingExchangeRateCount
-                + valuation.skippedHoldingCount
-            staleCount += valuation.staleHoldingCount
-
-            var metadataByStockID: [UUID: (country: String, assetType: String)] = [:]
-            for holding in holdingsByPortfolio[index] {
-                guard let stock = holding.stock, let stockID = stock.id else { continue }
-                metadataByStockID[stockID] = (
-                    stock.countryCode ?? "",
-                    stock.assetType.rawValue
-                )
-            }
-
-            for holding in valuation.holdings {
-                guard let value = holding.marketValueGBP, value > .zero else {
-                    continue
-                }
-                let metadata = metadataByStockID[holding.stockID]
-                if let existing = exposuresByStock[holding.stockID] {
-                    exposuresByStock[holding.stockID] = PortfolioRiskHoldingExposure(
-                        stockID: holding.stockID,
-                        symbol: existing.symbol,
-                        companyName: existing.companyName,
-                        countryCode: existing.countryCode,
-                        assetType: existing.assetType,
-                        valueGBP: existing.valueGBP + value
-                    )
-                } else {
-                    exposuresByStock[holding.stockID] = PortfolioRiskHoldingExposure(
-                        stockID: holding.stockID,
-                        symbol: holding.symbol,
-                        companyName: holding.companyName,
-                        countryCode: metadata?.country ?? "",
-                        assetType: metadata?.assetType ?? "stock",
-                        valueGBP: value
-                    )
-                }
-            }
-        }
-
-        let concentration = concentrationCalculator.calculate(
-            holdings: Array(exposuresByStock.values),
-            cashGBP: cashTotal,
-            unpricedHoldingCount: unpricedCount,
-            stalePriceCount: staleCount
+        let concentration = try buildConcentration(
+            portfolios: selectedPortfolios,
+            holdingsByPortfolio: holdingsByPortfolio,
+            asOf: date,
+            in: context
         )
 
         return PortfolioRiskAnalysisReport(
@@ -575,6 +518,80 @@ struct PortfolioRiskAnalysisService {
             periodStartDate: periodStart,
             returnObservationCount: selectedReturns.count
         )
+    }
+
+    /// Current-value concentration across the portfolios: priced, positive
+    /// holdings merged by stock, plus cash and valuation-quality counts.
+    private func buildConcentration(
+        portfolios: [Portfolio],
+        holdingsByPortfolio: [[Holding]],
+        asOf date: Date,
+        in context: NSManagedObjectContext
+    ) throws -> PortfolioRiskConcentration {
+        var exposuresByStock: [UUID: PortfolioRiskHoldingExposure] = [:]
+        var cashTotal: Decimal = .zero
+        var unpricedCount = 0
+        var staleCount = 0
+
+        for (index, portfolio) in portfolios.enumerated() {
+            cashTotal += (portfolio.cashBalanceGBP ?? .zero).decimalValue
+            let valuation = try valuationService.calculate(
+                for: portfolio,
+                asOf: date,
+                in: context
+            )
+            unpricedCount += valuation.missingPriceCount
+                + valuation.missingExchangeRateCount
+                + valuation.skippedHoldingCount
+            staleCount += valuation.staleHoldingCount
+
+            let metadataByStockID = stockMetadata(for: holdingsByPortfolio[index])
+
+            for holding in valuation.holdings {
+                guard let value = holding.marketValueGBP, value > .zero else {
+                    continue
+                }
+                if var existing = exposuresByStock[holding.stockID] {
+                    // Same stock held in another portfolio: add to the total and
+                    // keep the descriptive fields from the first portfolio seen.
+                    existing.valueGBP += value
+                    exposuresByStock[holding.stockID] = existing
+                } else {
+                    let metadata = metadataByStockID[holding.stockID]
+                    exposuresByStock[holding.stockID] = PortfolioRiskHoldingExposure(
+                        stockID: holding.stockID,
+                        symbol: holding.symbol,
+                        companyName: holding.companyName,
+                        countryCode: metadata?.country ?? "",
+                        assetType: metadata?.assetType ?? "stock",
+                        valueGBP: value
+                    )
+                }
+            }
+        }
+
+        return concentrationCalculator.calculate(
+            holdings: Array(exposuresByStock.values),
+            cashGBP: cashTotal,
+            unpricedHoldingCount: unpricedCount,
+            stalePriceCount: staleCount
+        )
+    }
+
+    /// Country and asset type for each stock in a portfolio's holdings.
+    private func stockMetadata(
+        for holdings: [Holding]
+    ) -> [UUID: (country: String, assetType: String)] {
+        var metadataByStockID: [UUID: (country: String, assetType: String)] = [:]
+        for holding in holdings {
+            guard let stock = holding.stock, let stockID = stock.id else { continue }
+            metadataByStockID[stockID] = (
+                stock.countryCode ?? "",
+                stock.assetType.rawValue
+            )
+        }
+        return metadataByStockID
+    }
     }
 
     /// Earliest date from which price bars are needed to build the trading
