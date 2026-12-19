@@ -73,6 +73,7 @@ struct StockCatalogueView: View {
                     dismiss()
                 }
                 .accessibilityHint("Return to portfolios")
+                .help("Close the stock catalogue")
             }
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
@@ -80,6 +81,7 @@ struct StockCatalogueView: View {
                 } label: {
                     Label(showingWatchlistOnly ? "All Stocks" : "Watchlist",
                           systemImage: showingWatchlistOnly ? "list.bullet" : "star")
+                .help(showingWatchlistOnly ? "Show all catalogue investments" : "Show watchlist investments")
                 }
             }
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -87,6 +89,7 @@ struct StockCatalogueView: View {
                     showingAddStock = true
                 } label: {
                     Label("Add Investment", systemImage: "plus")
+                    .help("Add an investment to the stock catalogue")
                 }
             }
         }
