@@ -20,6 +20,7 @@ final class PortfolioRiskCalculatorTests: XCTestCase {
         let returns = calculator.dailyReturns(
             from: points,
             tradingDates: [
+                UTCDateBoundary.startOfDay(for: start),
                 UTCDateBoundary.startOfDay(for: dayOne),
                 UTCDateBoundary.startOfDay(for: dayTwo)
             ]
@@ -54,8 +55,9 @@ final class PortfolioRiskCalculatorTests: XCTestCase {
 
     func testMetricsCalculateAnnualisedVolatilityAndDrawdown() throws {
         let start = Date(timeIntervalSince1970: 1_700_000_000)
-        let calendar = Calendar(identifier: .gregorian)
-        let returns = [0.10, -0.20, 0.05].enumerated().map { index, value in
+        let calendar = utcCalendar
+        let values = [0.10, -0.20, 0.05] + Array(repeating: 0.0, count: 17)
+        let returns = values.enumerated().map { index, value in
             PortfolioRiskReturnObservation(
                 date: calendar.date(byAdding: .day, value: index + 1, to: start)!,
                 dailyReturn: value,
@@ -64,21 +66,67 @@ final class PortfolioRiskCalculatorTests: XCTestCase {
         }
 
         let metrics = try XCTUnwrap(calculator.calculate(returns: returns))
+        let mean = values.reduce(0, +) / Double(values.count)
+        let variance = values.reduce(0.0) { $0 + pow($1 - mean, 2) }
+            / Double(values.count - 1)
+        let expectedVolatility = sqrt(variance) * sqrt(252) * 100
 
         XCTAssertEqual(metrics.maximumDrawdownPercent, -20, accuracy: 0.000001)
         XCTAssertEqual(metrics.currentDrawdownPercent, -16, accuracy: 0.000001)
-        XCTAssertEqual(metrics.observationCount, 3)
-        XCTAssertGreaterThan(metrics.annualisedVolatilityPercent, 0)
+        XCTAssertEqual(metrics.observationCount, 20)
+        XCTAssertEqual(metrics.annualisedVolatilityPercent, expectedVolatility, accuracy: 0.000001)
     }
 
-    func testMetricsRequireAtLeastTwoReturnObservations() {
-        let observation = PortfolioRiskReturnObservation(
-            date: Date(),
-            dailyReturn: 0.01,
-            startingValueGBP: 100
+    func testMetricsRequireTwentyReturnObservations() {
+        let returns = (0..<19).map { index in
+            PortfolioRiskReturnObservation(
+                date: Date(timeIntervalSince1970: 1_700_000_000 + Double(index * 86_400)),
+                dailyReturn: 0.01,
+                startingValueGBP: 100
+            )
+        }
+
+        XCTAssertNil(calculator.calculate(returns: returns))
+    }
+
+    func testFlatReturnsHaveZeroVolatilityAndDrawdown() throws {
+        let returns = (0..<20).map { index in
+            PortfolioRiskReturnObservation(
+                date: Date(timeIntervalSince1970: 1_700_000_000 + Double(index * 86_400)),
+                dailyReturn: 0,
+                startingValueGBP: 100
+            )
+        }
+
+        let metrics = try XCTUnwrap(calculator.calculate(returns: returns))
+        XCTAssertEqual(metrics.annualisedVolatilityPercent, 0, accuracy: 0.000001)
+        XCTAssertEqual(metrics.maximumDrawdownPercent, 0, accuracy: 0.000001)
+        XCTAssertEqual(metrics.currentDrawdownPercent, 0, accuracy: 0.000001)
+    }
+
+    func testDailyReturnsCollapseDuplicateUTCDateToLatestSnapshot() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        let day = UTCDateBoundary.startOfDay(for: start)
+        let nextDay = day.addingTimeInterval(86_400)
+        let points = [
+            PortfolioRiskValuePoint(date: day.addingTimeInterval(3_600), valueGBP: 100),
+            PortfolioRiskValuePoint(date: day.addingTimeInterval(7_200), valueGBP: 110),
+            PortfolioRiskValuePoint(date: nextDay, valueGBP: 121)
+        ]
+
+        let returns = calculator.dailyReturns(
+            from: points,
+            tradingDates: [day, nextDay]
         )
 
-        XCTAssertNil(calculator.calculate(returns: [observation]))
+        XCTAssertEqual(returns.count, 1)
+        XCTAssertEqual(returns[0].dailyReturn, 0.1, accuracy: 0.000001)
+    }
+
+    private var utcCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar
     }
 
     func testConcentrationIncludesCashInDenominatorAndGroupsCountries() {
