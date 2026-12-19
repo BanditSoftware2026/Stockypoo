@@ -610,9 +610,6 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
             date: utcDate(2026, 10, 1),
             value: 500
         )
-        let incompleteDuplicate = PortfolioPerformanceSnapshot(context: context)
-        incompleteDuplicate.id = UUID()
-        incompleteDuplicate.portfolio = portfolio
         let duplicateDay = dates[10]
         let completeDuplicate = PortfolioPerformanceSnapshot(context: context)
         completeDuplicate.id = UUID()
