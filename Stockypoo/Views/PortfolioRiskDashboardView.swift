@@ -1,0 +1,444 @@
+import SwiftUI
+import Charts
+import CoreData
+
+struct PortfolioRiskDashboardView: View {
+
+    @Environment(\.managedObjectContext) private var context
+
+    @FetchRequest(
+        sortDescriptors: [NSSortDescriptor(key: "name", ascending: true)]
+    )
+    private var portfolios: FetchedResults<Portfolio>
+
+    @FetchRequest(
+        sortDescriptors: [NSSortDescriptor(key: "snapshotDate", ascending: true)]
+    )
+    private var snapshots: FetchedResults<PortfolioPerformanceSnapshot>
+
+    @State private var selectedPortfolioID: UUID?
+    @State private var selectedPeriod: PortfolioRiskPeriod = .oneYear
+    @State private var report: PortfolioRiskAnalysisReport?
+    @State private var errorMessage: String?
+    @State private var isRefreshing = false
+
+    private var activePortfolios: [Portfolio] {
+        portfolios.filter { !$0.isArchived }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                selectionControls
+
+                if isRefreshing {
+                    ProgressView("Analysing portfolio risk…")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 24)
+                } else if let errorMessage {
+                    unavailableState(
+                        title: "Risk analysis unavailable",
+                        message: errorMessage,
+                        systemImage: "exclamationmark.triangle"
+                    )
+                } else if let report {
+                    riskOverview(report)
+                    drawdownSection(report)
+                    concentrationSection(report)
+                    geographicSection(report)
+                    dataQualitySection(report)
+                } else {
+                    unavailableState(
+                        title: "No risk data yet",
+                        message: "Stockypoo needs complete portfolio valuations and price history before it can calculate risk.",
+                        systemImage: "chart.xyaxis.line"
+                    )
+                }
+            }
+            .padding()
+        }
+        .navigationTitle("Portfolio risk")
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button {
+                    refreshAnalysis()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .disabled(isRefreshing)
+                .accessibilityLabel("Refresh risk analysis")
+            }
+        }
+        .onAppear(perform: refreshAnalysis)
+        .onChange(of: selectedPortfolioID) { _ in refreshAnalysis() }
+        .onChange(of: selectedPeriod) { _ in refreshAnalysis() }
+    }
+
+    private var selectionControls: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Picker("Portfolio", selection: $selectedPortfolioID) {
+                Text("All portfolios").tag(nil as UUID?)
+                ForEach(activePortfolios, id: \.objectID) { portfolio in
+                    Text(portfolio.name ?? "Untitled portfolio")
+                        .tag(portfolio.id as UUID?)
+                }
+            }
+            .pickerStyle(.menu)
+
+            Picker("Period", selection: $selectedPeriod) {
+                ForEach(PortfolioRiskPeriod.allCases) { period in
+                    Text(period.rawValue).tag(period)
+                }
+            }
+            .pickerStyle(.menu)
+        }
+        .padding(14)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    @ViewBuilder
+    private func riskOverview(_ report: PortfolioRiskAnalysisReport) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionHeading("Risk overview", subtitle: overviewSubtitle(report))
+
+            if let metrics = report.metrics {
+                LazyVGrid(
+                    columns: [GridItem(.flexible()), GridItem(.flexible())],
+                    spacing: 12
+                ) {
+                    RiskMetricCard(
+                        title: "Annualised volatility",
+                        value: metrics.annualisedVolatilityPercent,
+                        suffix: "%",
+                        caption: "Based on trading-day returns",
+                        systemImage: "waveform.path"
+                    )
+                    RiskMetricCard(
+                        title: "Maximum drawdown",
+                        value: metrics.maximumDrawdownPercent,
+                        suffix: "%",
+                        caption: metrics.maximumDrawdownDate.formatted(date: .abbreviated, time: .omitted),
+                        systemImage: "arrow.down.right"
+                    )
+                    RiskMetricCard(
+                        title: "Current drawdown",
+                        value: metrics.currentDrawdownPercent,
+                        suffix: "%",
+                        caption: "From the latest running peak",
+                        systemImage: "chart.line.downtrend.xyaxis"
+                    )
+                    RiskMetricCard(
+                        title: "Largest holding",
+                        value: report.concentration.largestHoldingPercent,
+                        suffix: "%",
+                        caption: "Of total portfolio value",
+                        systemImage: "chart.pie"
+                    )
+                }
+
+                Text("\(metrics.observationCount) daily return observations")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                unavailableState(
+                    title: "Insufficient performance history",
+                    message: "At least three complete valuations on trading dates are needed to calculate volatility and drawdown for this period.",
+                    systemImage: "calendar.badge.exclamationmark"
+                )
+            }
+        }
+    }
+
+    private func drawdownSection(_ report: PortfolioRiskAnalysisReport) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionHeading(
+                "Historical drawdown",
+                subtitle: "Percentage decline from the previous portfolio peak"
+            )
+
+            if let metrics = report.metrics, metrics.drawdownSeries.count > 1 {
+                Chart(metrics.drawdownSeries) { point in
+                    AreaMark(
+                        x: .value("Date", point.date),
+                        yStart: .value("Zero", 0),
+                        yEnd: .value("Drawdown", point.percentage)
+                    )
+                    .foregroundStyle(.red.opacity(0.12))
+
+                    LineMark(
+                        x: .value("Date", point.date),
+                        y: .value("Drawdown", point.percentage)
+                    )
+                    .foregroundStyle(.red)
+                    .lineStyle(StrokeStyle(lineWidth: 2))
+                }
+                .chartYScale(domain: .automatic(includesZero: true))
+                .chartYAxisLabel("Drawdown (%)")
+                .frame(height: 210)
+                .padding(.top, 4)
+            } else {
+                Text("More complete daily valuations are needed to display drawdown history.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(16)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func concentrationSection(_ report: PortfolioRiskAnalysisReport) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionHeading(
+                "Holding concentration",
+                subtitle: "Exposure as a percentage of total portfolio value, including cash"
+            )
+
+            HStack {
+                concentrationSummary(
+                    title: "Largest holding",
+                    value: report.concentration.largestHoldingPercent
+                )
+                Spacer()
+                concentrationSummary(
+                    title: "Top five",
+                    value: report.concentration.topFiveHoldingsPercent
+                )
+            }
+
+            if report.concentration.totalValueGBP <= .zero {
+                Text("No priced holdings or cash balances are available.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(report.concentration.holdings.prefix(10)) { holding in
+                    VStack(spacing: 5) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(holding.symbol)
+                                    .font(.subheadline.weight(.semibold))
+                                Text(holding.companyName)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text(holding.valueGBP, format: .currency(code: "GBP"))
+                                    .font(.subheadline.monospacedDigit())
+                                HStack(spacing: 1) {
+                                    Text(holding.weightPercent, format: .number.precision(.fractionLength(1)))
+                                    Text("%")
+                                }
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                            }
+                        }
+                        GeometryReader { geometry in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Color(.tertiarySystemFill))
+                                Capsule()
+                                    .fill(Color.accentColor)
+                                    .frame(width: geometry.size.width * min(1, max(0, holding.weightPercent / 100)))
+                            }
+                        }
+                        .frame(height: 6)
+                    }
+                    .padding(.vertical, 4)
+                }
+
+                if report.concentration.cashGBP > .zero {
+                    HStack {
+                        Label("Cash", systemImage: "banknote")
+                        Spacer()
+                        Text(report.concentration.cashGBP, format: .currency(code: "GBP"))
+                            .monospacedDigit()
+                        Text(
+                            report.concentration.totalValueGBP > .zero
+                                ? "\(NSDecimalNumber(decimal: report.concentration.cashGBP / report.concentration.totalValueGBP * 100).doubleValue, specifier: "%.1f")%"
+                                : "—"
+                        )
+                        .foregroundStyle(.secondary)
+                        .frame(minWidth: 52, alignment: .trailing)
+                    }
+                    .font(.subheadline)
+                }
+            }
+        }
+        .padding(16)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func geographicSection(_ report: PortfolioRiskAnalysisReport) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionHeading(
+                "Geographic exposure",
+                subtitle: "Based on each investment's recorded country code"
+            )
+
+            if report.concentration.countryAllocations.isEmpty {
+                Text("Country exposure is not available for the current holdings.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(report.concentration.countryAllocations) { allocation in
+                    HStack {
+                        Text(allocation.label)
+                            .font(.subheadline.weight(.medium))
+                        Spacer()
+                        Text(allocation.valueGBP, format: .currency(code: "GBP"))
+                            .font(.subheadline.monospacedDigit())
+                        Text("\(allocation.weightPercent, specifier: "%.1f")%")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(minWidth: 54, alignment: .trailing)
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func dataQualitySection(_ report: PortfolioRiskAnalysisReport) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionHeading("Data quality", subtitle: "Coverage affects how much confidence to place in the results")
+
+            LabeledContent("Portfolios included", value: "\(report.includedPortfolioCount)")
+            LabeledContent("Stale-priced holdings", value: "\(report.concentration.stalePriceCount)")
+            LabeledContent("Unpriced or incomplete holdings", value: "\(report.concentration.unpricedHoldingCount)")
+
+            if report.concentration.hasIncompleteValuation {
+                Label(
+                    "Some holdings could not be valued. Concentration figures exclude those holdings and may understate exposure.",
+                    systemImage: "exclamationmark.triangle.fill"
+                )
+                .font(.caption)
+                .foregroundStyle(.orange)
+            } else if report.concentration.stalePriceCount > 0 {
+                Label(
+                    "Some holdings use older closing prices.",
+                    systemImage: "clock"
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            } else {
+                Label(
+                    "All current holdings have a usable valuation.",
+                    systemImage: "checkmark.circle"
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .padding(16)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func sectionHeading(_ title: String, subtitle: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.headline)
+            Text(subtitle)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func concentrationSummary(title: String, value: Double) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+                Text(value, format: .number.precision(.fractionLength(1)))
+                    .font(.title2.weight(.semibold).monospacedDigit())
+                Text("%")
+                    .font(.title3)
+            }
+        }
+    }
+
+    private func overviewSubtitle(_ report: PortfolioRiskAnalysisReport) -> String {
+        let scope = selectedPortfolioID == nil ? "All active portfolios" : "Selected portfolio"
+        return "\(scope) · \(selectedPeriod.rawValue)"
+    }
+
+    private func unavailableState(
+        title: String,
+        message: String,
+        systemImage: String
+    ) -> some View {
+        VStack(spacing: 10) {
+            Image(systemName: systemImage)
+                .font(.largeTitle)
+                .foregroundStyle(.secondary)
+            Text(title)
+                .font(.headline)
+            Text(message)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
+    }
+
+    private func refreshAnalysis() {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        errorMessage = nil
+
+        do {
+            report = try PortfolioRiskAnalysisService().analyse(
+                portfolios: Array(portfolios),
+                snapshots: Array(snapshots),
+                selectedPortfolioID: selectedPortfolioID,
+                period: selectedPeriod,
+                in: context
+            )
+        } catch {
+            report = nil
+            errorMessage = error.localizedDescription
+        }
+
+        isRefreshing = false
+    }
+}
+
+private struct RiskMetricCard: View {
+    let title: String
+    let value: Double
+    let suffix: String
+    let caption: String
+    let systemImage: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Label(title, systemImage: systemImage)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text(value, format: .number.precision(.fractionLength(1)))
+                    .font(.title2.weight(.semibold).monospacedDigit())
+                Text(suffix)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Text(caption)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+        }
+        .frame(maxWidth: .infinity, minHeight: 100, alignment: .leading)
+        .padding(12)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+}
