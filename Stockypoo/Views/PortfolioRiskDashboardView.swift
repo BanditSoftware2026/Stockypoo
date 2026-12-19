@@ -15,6 +15,8 @@ struct PortfolioRiskDashboardView: View {
     @State private var selectedPeriod: PortfolioRiskPeriod = .oneYear
     @State private var report: PortfolioRiskAnalysisReport?
     @State private var errorMessage: String?
+    @State private var isRefreshing = false
+    @State private var refreshTask: Task<Void, Never>?
     @State private var refreshRequestID = UUID()
 
     private var activePortfolios: [Portfolio] {
@@ -25,6 +27,11 @@ struct PortfolioRiskDashboardView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 selectionControls
+
+                if isRefreshing {
+                    ProgressView("Refreshing risk analysis…")
+                        .frame(maxWidth: .infinity)
+                }
 
                 if let errorMessage {
                     unavailableState(
@@ -98,7 +105,7 @@ struct PortfolioRiskDashboardView: View {
     @ViewBuilder
     private func riskOverview(_ report: PortfolioRiskAnalysisReport) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionHeading("Risk overview", subtitle: overviewSubtitle)
+            sectionHeading("Risk overview", subtitle: overviewSubtitle(for: report))
 
             Label(
                 "Returns are not adjusted for external deposits or withdrawals. Cash-flow-adjusted risk requires a dated external cash-flow ledger.",
@@ -142,7 +149,7 @@ struct PortfolioRiskDashboardView: View {
                     )
                 }
 
-                Text("\(metrics.observationCount) of 20 minimum daily return observations")
+                Text("\(metrics.observationCount) daily return observations (minimum 20)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -378,9 +385,9 @@ struct PortfolioRiskDashboardView: View {
         value.formatted(.number.precision(.fractionLength(1))) + "%"
     }
 
-    private var overviewSubtitle: String {
-        let scope = selectedPortfolioID == nil ? "All active portfolios" : "Selected portfolio"
-        return "\(scope) · \(selectedPeriod.rawValue)"
+    private func overviewSubtitle(for report: PortfolioRiskAnalysisReport) -> String {
+        let scope = report.selectedPortfolioID == nil ? "All active portfolios" : "Selected portfolio"
+        return "\(scope) · \(report.period.rawValue)"
     }
 
     private func unavailableState(
@@ -405,8 +412,10 @@ struct PortfolioRiskDashboardView: View {
 
     private func refreshAnalysis() {
         errorMessage = nil
+        refreshTask?.cancel()
         guard let persistentStoreCoordinator = context.persistentStoreCoordinator else {
             report = nil
+            isRefreshing = false
             errorMessage = "Portfolio data is unavailable."
             return
         }
@@ -417,8 +426,9 @@ struct PortfolioRiskDashboardView: View {
         let requestedPeriod = selectedPeriod
         let requestID = UUID()
         refreshRequestID = requestID
+        isRefreshing = true
 
-        Task {
+        refreshTask = Task { @MainActor in
             do {
                 let refreshedReport = try await PortfolioRiskAnalysisService().analyseAsync(
                     portfolioObjectIDs: portfolioObjectIDs,
@@ -426,12 +436,14 @@ struct PortfolioRiskDashboardView: View {
                     period: requestedPeriod,
                     persistentStoreCoordinator: persistentStoreCoordinator
                 )
-                guard refreshRequestID == requestID else { return }
+                guard !Task.isCancelled, refreshRequestID == requestID else { return }
                 report = refreshedReport
+                isRefreshing = false
             } catch {
-                guard refreshRequestID == requestID else { return }
+                guard !Task.isCancelled, refreshRequestID == requestID else { return }
                 report = nil
                 errorMessage = error.localizedDescription
+                isRefreshing = false
             }
         }
     }
