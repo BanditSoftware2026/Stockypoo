@@ -624,7 +624,6 @@ struct PortfolioRiskAnalysisService {
         }
         return metadataByStockID
     }
-    }
 
     /// Earliest date from which price bars are needed to build the trading
     /// calendar for this analysis.
