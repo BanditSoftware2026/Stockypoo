@@ -158,7 +158,9 @@ final class Section104EngineTests: XCTestCase {
 final class Section104GainCalculatorTests: XCTestCase {
 
     func testPoolsTheSameStockAcrossPortfolios() throws {
-        let context = PersistenceController(inMemory: true).container.viewContext
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        defer { withExtendedLifetime(persistence) {} }
         let a = makePortfolio(in: context, name: "A")
         let b = makePortfolio(in: context, name: "B")
         let stock = makeStock(in: context)
@@ -181,7 +183,9 @@ final class Section104GainCalculatorTests: XCTestCase {
     }
 
     func testThirtyDayRuleMatchesAPurchaseInAnotherPortfolio() throws {
-        let context = PersistenceController(inMemory: true).container.viewContext
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        defer { withExtendedLifetime(persistence) {} }
         let a = makePortfolio(in: context, name: "A")
         let b = makePortfolio(in: context, name: "B")
         let stock = makeStock(in: context)
@@ -199,7 +203,9 @@ final class Section104GainCalculatorTests: XCTestCase {
     }
 
     func testOpeningBalanceJoinsThePoolOnItsOwnDate() throws {
-        let context = PersistenceController(inMemory: true).container.viewContext
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        defer { withExtendedLifetime(persistence) {} }
         let portfolio = makePortfolio(in: context, name: "A")
         let stock = makeStock(in: context)
 
@@ -222,7 +228,9 @@ final class Section104GainCalculatorTests: XCTestCase {
     }
 
     func testProcessingServiceRecordsThePooledGain() throws {
-        let context = PersistenceController(inMemory: true).container.viewContext
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        defer { withExtendedLifetime(persistence) {} }
         let a = makePortfolio(in: context, name: "A")
         let b = makePortfolio(in: context, name: "B")
         let stock = makeStock(in: context)
@@ -248,7 +256,9 @@ final class Section104GainCalculatorTests: XCTestCase {
     }
 
     func testTaxYearResolverIncludesSalesInTheThirtyDaysBeforeAPurchase() throws {
-        let context = PersistenceController(inMemory: true).container.viewContext
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        defer { withExtendedLifetime(persistence) {} }
         let portfolio = makePortfolio(in: context, name: "A")
         let other = makePortfolio(in: context, name: "B")
         let stock = makeStock(in: context)
@@ -268,7 +278,9 @@ final class Section104GainCalculatorTests: XCTestCase {
     }
 
     func testPreviewMatchesTheRecordedSale() throws {
-        let context = PersistenceController(inMemory: true).container.viewContext
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        defer { withExtendedLifetime(persistence) {} }
         let a = makePortfolio(in: context, name: "A")
         let b = makePortfolio(in: context, name: "B")
         let stock = makeStock(in: context)
@@ -300,7 +312,9 @@ final class Section104GainCalculatorTests: XCTestCase {
     }
 
     func testPreviewIsNilWhenTheLedgerCannotCoverTheSale() throws {
-        let context = PersistenceController(inMemory: true).container.viewContext
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        defer { withExtendedLifetime(persistence) {} }
         let a = makePortfolio(in: context, name: "A")
         let stock = makeStock(in: context)
         makeTrade(in: context, portfolio: a, stock: stock, type: .buy, quantity: 10, price: 10, day: 1)
@@ -316,7 +330,9 @@ final class Section104GainCalculatorTests: XCTestCase {
     }
 
     func testExplanationListsEachMatchingRule() throws {
-        let context = PersistenceController(inMemory: true).container.viewContext
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        defer { withExtendedLifetime(persistence) {} }
         let a = makePortfolio(in: context, name: "A")
         let b = makePortfolio(in: context, name: "B")
         let stock = makeStock(in: context)
@@ -335,7 +351,9 @@ final class Section104GainCalculatorTests: XCTestCase {
     }
 
     func testExplanationQuantitiesUseUnitsFromTheDayOfTheSale() throws {
-        let context = PersistenceController(inMemory: true).container.viewContext
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        defer { withExtendedLifetime(persistence) {} }
         let a = makePortfolio(in: context, name: "A")
         let stock = makeStock(in: context)
 
@@ -360,7 +378,9 @@ final class Section104GainCalculatorTests: XCTestCase {
     }
 
     func testSaleServiceReportsThePooledGainAndExplanation() throws {
-        let context = PersistenceController(inMemory: true).container.viewContext
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        defer { withExtendedLifetime(persistence) {} }
         let a = makePortfolio(in: context, name: "A")
         let b = makePortfolio(in: context, name: "B")
         let stock = makeStock(in: context)
