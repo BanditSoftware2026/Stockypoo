@@ -400,111 +400,42 @@ struct PortfolioRiskAnalysisService {
             utcCalendarStartOfDay($0)
         }
 
-        var holdingsByPortfolio: [[Holding]] = []
-        for portfolio in selectedPortfolios {
-            let request = NSFetchRequest<Holding>(entityName: "Holding")
-            request.predicate = NSPredicate(format: "portfolio == %@", portfolio)
-            holdingsByPortfolio.append(try context.fetch(request))
-        }
-        let currentHoldingStocks = holdingsByPortfolio.flatMap { $0.compactMap(\.stock) }
-        let tradeRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
-        var tradePredicates = [
-            NSPredicate(
-                format: "portfolio IN %@ AND statusRawValue == %@ AND executedAt < %@",
-                selectedPortfolios,
-                TransactionStatus.completed.rawValue,
-                UTCDateBoundary.endExclusive(for: date) as NSDate
-            )
-        ]
-        if let periodStart {
-            tradePredicates.append(
-                NSPredicate(format: "executedAt >= %@", periodStart as NSDate)
-            )
-        }
-        tradeRequest.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: tradePredicates)
-        let historicalTradeStocks = try context.fetch(tradeRequest).compactMap(\.stock)
-        var stocksByID: [UUID: Stock] = [:]
-        for stock in currentHoldingStocks + historicalTradeStocks {
-            if let stockID = stock.id { stocksByID[stockID] = stock }
-        }
-        let heldStocks = Array(stocksByID.values)
-        let snapshotRequest = NSFetchRequest<PortfolioPerformanceSnapshot>(
-            entityName: "PortfolioPerformanceSnapshot"
-        )
-        let snapshotStart = periodStart ?? .distantPast
-        snapshotRequest.predicate = NSPredicate(
-            format: "portfolio IN %@ AND snapshotDate >= %@ AND snapshotDate < %@",
-            selectedPortfolios,
-            snapshotStart as NSDate,
-            UTCDateBoundary.endExclusive(for: date) as NSDate
-        )
-        snapshotRequest.sortDescriptors = [
-            NSSortDescriptor(key: "snapshotDate", ascending: true),
-            NSSortDescriptor(key: "createdAt", ascending: true)
-        ]
-        snapshotRequest.relationshipKeyPathsForPrefetching = ["portfolio"]
-        let snapshots = try context.fetch(snapshotRequest)
-        let earliestSnapshotDate = snapshots
-            .compactMap(\.snapshotDate)
-            .min()
-        let priceHistoryStart = periodStart
-            ?? earliestSnapshotDate.map { UTCDateBoundary.startOfDay(for: $0) }
-            ?? selectedPortfolios.map {
-                PortfolioRiskInceptionDay.inceptionDay(for: $0)
-            }.min()
-            ?? date
+        let loader = PortfolioRiskDataLoader(context: context)
 
-        var tradingDates = Set<Date>()
-        if !heldStocks.isEmpty {
-            // Fetch only the trading-date range needed by this analysis.
-            let priceRequest = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
-            priceRequest.predicate = NSPredicate(
-                format: "stock IN %@ AND tradingDate >= %@ AND tradingDate < %@",
-                heldStocks,
-                priceHistoryStart as NSDate,
-                UTCDateBoundary.endExclusive(for: date) as NSDate
-            )
-            // Materialise fetched rows in bounded batches for large histories.
-            priceRequest.returnsObjectsAsFaults = false
-            priceRequest.fetchBatchSize = 500
-            let priceBars = try context.fetch(priceRequest)
-            tradingDates = Set(
-                priceBars.compactMap(\.tradingDate)
-                    .map { UTCDateBoundary.startOfDay(for: $0) }
-            )
-        }
-
-        var returnsByPortfolio: [[PortfolioRiskReturnObservation]] = []
-        var valuationPointsByPortfolio: [[PortfolioRiskValuePoint]] = []
-        for portfolio in selectedPortfolios {
-            let points = snapshots.compactMap { snapshot -> PortfolioRiskValuePoint? in
-                guard snapshot.portfolio?.objectID == portfolio.objectID,
-                      snapshot.isValuationComplete,
-                      let snapshotDate = snapshot.snapshotDate,
-                      snapshotDate <= date,
-                      let value = snapshot.totalPortfolioValueGBP?.decimalValue,
-                      value > .zero else {
-                    return nil
-                }
-                return PortfolioRiskValuePoint(date: snapshotDate, valueGBP: value)
-            }
-            let latestPoints = PortfolioRiskValuePoint.latestPerUTCDay(from: points)
-            let inPeriodPoints = latestPoints.filter { point in
-                let day = UTCDateBoundary.startOfDay(for: point.date)
-                guard tradingDates.contains(day) else { return false }
-                guard let periodStart else { return true }
-                return day >= periodStart
-            }
-            valuationPointsByPortfolio.append(inPeriodPoints)
-            // Returns for a selected period must use a baseline that is
-            // also inside that period. The extra snapshot lookback is retained
-            // for fetching context, but must not create an artificial first
-            // period return from a valuation before the selected start date.
-            let returns = riskCalculator.dailyReturns(
-                from: inPeriodPoints,
-                tradingDates: tradingDates
-            )
-            returnsByPortfolio.append(returns)
+        let holdingsByPortfolio = try loader.holdings(for: selectedPortfolios)
+        let involvedStocks = try loader.involvedStocks(
+            portfolios: selectedPortfolios,
+            holdingsByPortfolio: holdingsByPortfolio,
+            periodStart: periodStart,
+            asOf: date
+        )
+        let snapshots = try loader.snapshots(
+            for: selectedPortfolios,
+            periodStart: periodStart,
+            asOf: date
+        )
+        let tradingDates = try loader.tradingDates(
+            for: involvedStocks,
+            from: priceHistoryStart(
+                periodStart: periodStart,
+                snapshots: snapshots,
+                portfolios: selectedPortfolios,
+                asOf: date
+            ),
+            asOf: date
+        )
+        let valuationPointsByPortfolio = periodValuationPoints(
+            snapshots: snapshots,
+            portfolios: selectedPortfolios,
+            tradingDates: tradingDates,
+            periodStart: periodStart,
+            asOf: date
+        )
+        // Returns for a selected period must use a baseline that is also
+        // inside the period, so a valuation before the selected start date
+        // cannot create an artificial first period return.
+        let returnsByPortfolio = valuationPointsByPortfolio.map { points in
+            riskCalculator.dailyReturns(from: points, tradingDates: tradingDates)
         }
 
         let selectedReturns: [PortfolioRiskReturnObservation]
@@ -644,5 +575,63 @@ struct PortfolioRiskAnalysisService {
             periodStartDate: periodStart,
             returnObservationCount: selectedReturns.count
         )
+    }
+
+    /// Earliest date from which price bars are needed to build the trading
+    /// calendar for this analysis.
+    private func priceHistoryStart(
+        periodStart: Date?,
+        snapshots: [PortfolioPerformanceSnapshot],
+        portfolios: [Portfolio],
+        asOf date: Date
+    ) -> Date {
+        let earliestSnapshotDate = snapshots
+            .compactMap(\\.snapshotDate)
+            .min()
+        return periodStart
+            ?? earliestSnapshotDate.map { UTCDateBoundary.startOfDay(for: $0) }
+            ?? portfolios.map {
+                PortfolioRiskInceptionDay.inceptionDay(for: $0)
+            }.min()
+            ?? date
+    }
+
+    /// One valuation series per portfolio (same order as `portfolios`):
+    /// complete snapshots only, not after `date`, latest per UTC day, on
+    /// trading dates, and inside the selected period.
+    private func periodValuationPoints(
+        snapshots: [PortfolioPerformanceSnapshot],
+        portfolios: [Portfolio],
+        tradingDates: Set<Date>,
+        periodStart: Date?,
+        asOf date: Date
+    ) -> [[PortfolioRiskValuePoint]] {
+        // Group once, rather than scanning every snapshot for every portfolio.
+        // Snapshots arrive oldest first and keep that order within each group.
+        var pointsByPortfolioID: [NSManagedObjectID: [PortfolioRiskValuePoint]] = [:]
+        for snapshot in snapshots {
+            guard let portfolioID = snapshot.portfolio?.objectID,
+                  snapshot.isValuationComplete,
+                  let snapshotDate = snapshot.snapshotDate,
+                  snapshotDate <= date,
+                  let value = snapshot.totalPortfolioValueGBP?.decimalValue,
+                  value > .zero else {
+                continue
+            }
+            pointsByPortfolioID[portfolioID, default: []].append(
+                PortfolioRiskValuePoint(date: snapshotDate, valueGBP: value)
+            )
+        }
+
+        return portfolios.map { portfolio in
+            let points = pointsByPortfolioID[portfolio.objectID] ?? []
+            return PortfolioRiskValuePoint.latestPerUTCDay(from: points)
+                .filter { point in
+                    let day = UTCDateBoundary.startOfDay(for: point.date)
+                    guard tradingDates.contains(day) else { return false }
+                    guard let periodStart else { return true }
+                    return day >= periodStart
+                }
+        }
     }
 }
