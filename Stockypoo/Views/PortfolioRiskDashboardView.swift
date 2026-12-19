@@ -61,8 +61,8 @@ struct PortfolioRiskDashboardView: View {
             }
         }
         .onAppear(perform: refreshAnalysis)
-        .onChange(of: selectedPortfolioID) { refreshAnalysis() }
-        .onChange(of: selectedPeriod) { refreshAnalysis() }
+        .onChange(of: selectedPortfolioID) { _ in refreshAnalysis() }
+        .onChange(of: selectedPeriod) { _ in refreshAnalysis() }
         .onChange(of: activePortfolios.compactMap(\.id)) { _ in
             if let selectedPortfolioID,
                !activePortfolios.contains(where: { $0.id == selectedPortfolioID }) {
