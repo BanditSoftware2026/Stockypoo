@@ -464,6 +464,7 @@ remove service duplicate helper    /// Runs Core Data fetches and risk calculati
                 priceHistoryStart as NSDate,
                 UTCDateBoundary.endExclusive(for: date) as NSDate
             )
+            // Materialise fetched rows in bounded batches for large histories.
             priceRequest.returnsObjectsAsFaults = false
             priceRequest.fetchBatchSize = 500
             let priceBars = try context.fetch(priceRequest)
