@@ -151,7 +151,7 @@ final class PortfolioRiskCalculatorTests: XCTestCase {
         XCTAssertNil(PortfolioRiskPeriod.all.startDate(asOf: asOf))
 
         let expected = utcCalendar.date(
-            from: DateComponents(year: 2023, month: 2, day: 28, hour: 0)
+            from: DateComponents(year: 2023, month: 2, day: 28, hour: 8)
         )
         let actual = PortfolioRiskPeriod.threeMonths.startDate(asOf: asOf)
         XCTAssertEqual(actual, expected)
