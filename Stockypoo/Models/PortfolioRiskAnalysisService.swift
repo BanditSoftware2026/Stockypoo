@@ -313,6 +313,8 @@ struct PortfolioRiskAnalysisService {
             holdingsByPortfolio.append(try context.fetch(request))
         }
         let heldStocks = holdingsByPortfolio.flatMap { $0.compactMap(\.stock) }
+        var utcCalendar = Calendar(identifier: .gregorian)
+        utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let snapshotRequest = NSFetchRequest<PortfolioPerformanceSnapshot>(
             entityName: "PortfolioPerformanceSnapshot"
         )
@@ -338,8 +340,6 @@ struct PortfolioRiskAnalysisService {
             ?? earliestSnapshotDate
             ?? selectedPortfolios.compactMap { $0.startDate ?? $0.createdAt }.min()
             ?? date
-        var utcCalendar = Calendar(identifier: .gregorian)
-        utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let priceHistoryStart = utcCalendar.date(
             byAdding: .day,
             value: -7,
