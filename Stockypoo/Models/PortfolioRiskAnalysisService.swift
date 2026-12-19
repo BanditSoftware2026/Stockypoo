@@ -84,11 +84,10 @@ struct PortfolioRiskCalculator {
         guard ordered.count > 1 else { return [] }
 
         let tradingDayIndexes = tradingDates.map { dates in
-            Dictionary(uniqueKeysWithValues: dates
-                .map { calendar.startOfDay(for: $0) }
+            Array(Set(dates.map { calendar.startOfDay(for: $0) }))
                 .sorted()
                 .enumerated()
-                .map { ($0.element, $0.offset) })
+                .reduce(into: [Date: Int]()) { $0[$1.element] = $1.offset }
         }
 
         var observations: [PortfolioRiskReturnObservation] = []
@@ -314,7 +313,6 @@ struct PortfolioRiskAnalysisService {
             holdingsByPortfolio.append(try context.fetch(request))
         }
         let heldStocks = holdingsByPortfolio.flatMap { $0.compactMap(\.stock) }
-        let selectedPortfolioIDs = Set(selectedPortfolios.map(\.objectID))
         let snapshotRequest = NSFetchRequest<PortfolioPerformanceSnapshot>(
             entityName: "PortfolioPerformanceSnapshot"
         )
@@ -331,6 +329,7 @@ struct PortfolioRiskAnalysisService {
             NSSortDescriptor(key: "snapshotDate", ascending: true),
             NSSortDescriptor(key: "createdAt", ascending: true)
         ]
+        snapshotRequest.relationshipKeyPathsForPrefetching = ["portfolio"]
         let snapshots = try context.fetch(snapshotRequest)
         let earliestSnapshotDate = snapshots
             .compactMap { $0.snapshotDate ?? $0.createdAt }
