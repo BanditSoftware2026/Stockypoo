@@ -17,7 +17,7 @@ struct PortfolioRiskDashboardView: View {
     @State private var errorMessage: String?
 
     private var activePortfolios: [Portfolio] {
-        portfolios.filter { !$0.isArchived }
+        portfolios.filter { !$0.isArchived && $0.id != nil }
     }
 
     var body: some View {
@@ -50,7 +50,7 @@ struct PortfolioRiskDashboardView: View {
         .navigationTitle("Portfolio risk")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     refreshAnalysis()
                 } label: {
@@ -60,9 +60,9 @@ struct PortfolioRiskDashboardView: View {
             }
         }
         .onAppear(perform: refreshAnalysis)
-        .onChange(of: selectedPortfolioID) { _ in refreshAnalysis() }
-        .onChange(of: selectedPeriod) { _ in refreshAnalysis() }
-        .onChange(of: activePortfolios.compactMap(\.id)) { _ in
+        .onChange(of: selectedPortfolioID) { refreshAnalysis() }
+        .onChange(of: selectedPeriod) { refreshAnalysis() }
+        .onChange(of: activePortfolios.compactMap(\.id)) { _, _ in
             if let selectedPortfolioID,
                !activePortfolios.contains(where: { $0.id == selectedPortfolioID }) {
                 self.selectedPortfolioID = nil
@@ -77,7 +77,7 @@ struct PortfolioRiskDashboardView: View {
                 Text("All portfolios").tag(nil as UUID?)
                 ForEach(activePortfolios, id: \.objectID) { portfolio in
                     Text(portfolio.name ?? "Untitled portfolio")
-                        .tag((portfolio.id ?? UUID()) as UUID?)
+                        .tag(portfolio.id as UUID?)
                 }
             }
             .pickerStyle(.menu)
@@ -141,14 +141,14 @@ struct PortfolioRiskDashboardView: View {
                     )
                 }
 
-                Text("\(metrics.observationCount) daily return observations")
+                Text("\(metrics.observationCount) of 20 minimum daily return observations")
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
             } else {
                 unavailableState(
                     title: "Insufficient performance history",
-                    message: "At least three complete valuations on trading dates are needed to calculate volatility and drawdown for this period.",
+                    message: "\(report.returnObservationCount) of 20 valid adjacent trading-day returns needed. Missing or incomplete valuations can reduce the available history.",
                     systemImage: "calendar.badge.exclamationmark"
                 )
             }
