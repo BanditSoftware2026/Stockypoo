@@ -450,24 +450,21 @@ struct PortfolioRiskAnalysisService {
 
         var tradingDates = Set<Date>()
         if !heldStocks.isEmpty {
-            let priceRequest = NSFetchRequest<NSDictionary>(entityName: "DailyPriceBar")
+            // Fetch the managed objects rather than a dictionary projection.
+            // Core Data dictionary projections can omit expression-backed
+            // properties for this relationship/date query, leaving the
+            // trading calendar empty and suppressing every daily return.
+            let priceRequest = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
             priceRequest.predicate = NSPredicate(
                 format: "stock IN %@ AND tradingDate >= %@ AND tradingDate < %@",
                 heldStocks,
                 priceHistoryStart as NSDate,
                 UTCDateBoundary.endExclusive(for: date) as NSDate
             )
-            priceRequest.resultType = .dictionaryResultType
-            priceRequest.returnsDistinctResults = true
-            let tradingDateExpression = NSExpressionDescription()
-            tradingDateExpression.name = "tradingDate"
-            tradingDateExpression.expression = NSExpression(forKeyPath: "tradingDate")
-            tradingDateExpression.expressionResultType = .dateAttributeType
-            priceRequest.propertiesToFetch = [tradingDateExpression]
-
-            let rows = try context.fetch(priceRequest)
+            priceRequest.propertiesToFetch = ["tradingDate"]
+            let priceBars = try context.fetch(priceRequest)
             tradingDates = Set(
-                rows.compactMap { $0["tradingDate"] as? Date }
+                priceBars.compactMap(\\.tradingDate)
                     .map { UTCDateBoundary.startOfDay(for: $0) }
             )
         }
