@@ -168,66 +168,98 @@ struct PortfolioRiskCalculator {
         // A 20-session minimum avoids presenting a very noisy estimate as meaningful.
         guard observations.count >= 20 else { return nil }
 
-        let values = observations.map(\.dailyReturn)
-        let mean = values.reduce(0, +) / Double(values.count)
-        let squaredDeviationTotal = values.reduce(0.0) {
-            $0 + pow($1 - mean, 2)
-        }
-        let sampleVariance = squaredDeviationTotal / Double(values.count - 1)
-        let annualisedVolatility = sqrt(sampleVariance) * sqrt(252) * 100
-
-        var maximumDrawdown = 0.0
-        var maximumDrawdownDate = observations[0].date
-        var currentDrawdown = 0.0
-        var drawdownSeries: [PortfolioRiskDrawdownPoint] = []
-
+        let drawdown: DrawdownSummary
         if let valuationPoints, !valuationPoints.isEmpty {
-            // Drawdown uses successive actual valuations, not the filtered
-            // adjacent-day return series. A gap therefore cannot hide a loss.
-            let orderedPoints = valuationPoints.sorted { $0.date < $1.date }
-            var peakValue = orderedPoints[0].valueGBP
-            drawdownSeries.reserveCapacity(orderedPoints.count)
-            for point in orderedPoints where point.valueGBP >= .zero {
-                peakValue = max(peakValue, point.valueGBP)
-                let drawdown = peakValue > .zero
-                    ? (NSDecimalNumber(decimal: point.valueGBP / peakValue).doubleValue - 1) * 100
-                    : 0
-                currentDrawdown = drawdown
-                if drawdown < maximumDrawdown {
-                    maximumDrawdown = drawdown
-                    maximumDrawdownDate = point.date
-                }
-                drawdownSeries.append(
-                    PortfolioRiskDrawdownPoint(date: point.date, percentage: drawdown)
-                )
-            }
+            drawdown = drawdownFromValuations(
+                valuationPoints,
+                defaultMaximumDate: observations[0].date
+            )
         } else {
-            var indexValue = 100.0
-            var peakValue = 100.0
-            drawdownSeries.reserveCapacity(observations.count)
-            for observation in observations {
-                indexValue *= (1 + observation.dailyReturn)
-                peakValue = max(peakValue, indexValue)
-                let drawdown = (indexValue / peakValue - 1) * 100
-                currentDrawdown = drawdown
-                if drawdown < maximumDrawdown {
-                    maximumDrawdown = drawdown
-                    maximumDrawdownDate = observation.date
-                }
-                drawdownSeries.append(
-                    PortfolioRiskDrawdownPoint(date: observation.date, percentage: drawdown)
-                )
-            }
+            drawdown = drawdownFromReturns(observations)
         }
 
         return PortfolioRiskMetrics(
-            annualisedVolatilityPercent: annualisedVolatility,
-            maximumDrawdownPercent: maximumDrawdown,
-            currentDrawdownPercent: currentDrawdown,
-            maximumDrawdownDate: maximumDrawdownDate,
+            annualisedVolatilityPercent: annualisedVolatilityPercent(
+                of: observations.map(\.dailyReturn)
+            ),
+            maximumDrawdownPercent: drawdown.maximumPercent,
+            currentDrawdownPercent: drawdown.currentPercent,
+            maximumDrawdownDate: drawdown.maximumDate,
             observationCount: observations.count,
-            drawdownSeries: drawdownSeries
+            drawdownSeries: drawdown.series
         )
+    }
+
+    // MARK: - Volatility
+
+    /// Sample standard deviation of daily returns, annualised with 252
+    /// sessions. Requires at least two returns.
+    private func annualisedVolatilityPercent(of dailyReturns: [Double]) -> Double {
+        let mean = dailyReturns.reduce(0, +) / Double(dailyReturns.count)
+        let squaredDeviationTotal = dailyReturns.reduce(0.0) {
+            $0 + pow($1 - mean, 2)
+        }
+        let sampleVariance = squaredDeviationTotal / Double(dailyReturns.count - 1)
+        return sqrt(sampleVariance) * sqrt(252) * 100
+    }
+
+    // MARK: - Drawdown
+
+    /// Running drawdown state shared by both drawdown methods.
+    private struct DrawdownSummary {
+        var maximumPercent = 0.0
+        var maximumDate: Date
+        var currentPercent = 0.0
+        var series: [PortfolioRiskDrawdownPoint] = []
+
+        mutating func record(drawdown: Double, on date: Date) {
+            currentPercent = drawdown
+            if drawdown < maximumPercent {
+                maximumPercent = drawdown
+                maximumDate = date
+            }
+            series.append(PortfolioRiskDrawdownPoint(date: date, percentage: drawdown))
+        }
+    }
+
+    /// Drawdown from successive actual valuations, not the filtered
+    /// adjacent-day return series. A gap therefore cannot hide a loss.
+    private func drawdownFromValuations(
+        _ valuationPoints: [PortfolioRiskValuePoint],
+        defaultMaximumDate: Date
+    ) -> DrawdownSummary {
+        var summary = DrawdownSummary(maximumDate: defaultMaximumDate)
+        let orderedPoints = valuationPoints.sorted { $0.date < $1.date }
+        var peakValue = orderedPoints[0].valueGBP
+        summary.series.reserveCapacity(orderedPoints.count)
+        for point in orderedPoints where point.valueGBP >= .zero {
+            peakValue = max(peakValue, point.valueGBP)
+            let drawdown = peakValue > .zero
+                ? (NSDecimalNumber(decimal: point.valueGBP / peakValue).doubleValue - 1) * 100
+                : 0
+            summary.record(drawdown: drawdown, on: point.date)
+        }
+        return summary
+    }
+
+    /// Drawdown of an index compounded from daily returns, starting at 100.
+    /// Used when no valuation series is supplied. Requires at least one return.
+    private func drawdownFromReturns(
+        _ observations: [PortfolioRiskReturnObservation]
+    ) -> DrawdownSummary {
+        var summary = DrawdownSummary(maximumDate: observations[0].date)
+        var indexValue = 100.0
+        var peakValue = 100.0
+        summary.series.reserveCapacity(observations.count)
+        for observation in observations {
+            indexValue *= (1 + observation.dailyReturn)
+            peakValue = max(peakValue, indexValue)
+            summary.record(
+                drawdown: (indexValue / peakValue - 1) * 100,
+                on: observation.date
+            )
+        }
+        return summary
     }
 }
 
