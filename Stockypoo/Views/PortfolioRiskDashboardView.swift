@@ -99,6 +99,13 @@ struct PortfolioRiskDashboardView: View {
         VStack(alignment: .leading, spacing: 12) {
             sectionHeading("Risk overview", subtitle: overviewSubtitle)
 
+            Label(
+                "Returns are not adjusted for external deposits or withdrawals. Cash-flow-adjusted risk requires a dated external cash-flow ledger.",
+                systemImage: "info.circle"
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+
             if let metrics = report.metrics {
                 LazyVGrid(
                     columns: [GridItem(.flexible()), GridItem(.flexible())],
@@ -138,12 +145,6 @@ struct PortfolioRiskDashboardView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
-                Label(
-                    "Returns are not adjusted for external deposits or withdrawals. Cash-flow-adjusted risk requires a dated external cash-flow ledger.",
-                    systemImage: "info.circle"
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
             } else {
                 unavailableState(
                     title: "Insufficient performance history",
