@@ -469,3 +469,58 @@ final class Section104GainCalculatorTests: XCTestCase {
         ))!
     }
 }
+
+// MARK: - Tax Summary allocation
+
+final class SaleTaxAllocationTests: XCTestCase {
+
+    func testFirstSaleUsesTheExemptionAndLaterBreakEvenSaleUsesNone() throws {
+        let gains: [Decimal] = [5_000, 0]
+
+        let first = try XCTUnwrap(SaleTaxAllocation.make(
+            gains: gains, index: 0, annualExemptionGBP: 3_000
+        ))
+        XCTAssertEqual(first.gainBeforeGBP, 0)
+        XCTAssertEqual(first.gainAfterGBP, 5_000)
+        XCTAssertEqual(first.exemptionUsedBySaleGBP, 3_000)
+        XCTAssertEqual(first.taxableGainAfterGBP, 2_000)
+
+        let second = try XCTUnwrap(SaleTaxAllocation.make(
+            gains: gains, index: 1, annualExemptionGBP: 3_000
+        ))
+        XCTAssertEqual(second.gainBeforeGBP, 5_000)
+        XCTAssertEqual(second.exemptionUsedBySaleGBP, 0)
+        XCTAssertEqual(second.taxableGainAfterGBP, 2_000)
+    }
+
+    func testLaterLossReducesTaxableGainButNotAFullyUsedExemption() throws {
+        let loss = try XCTUnwrap(SaleTaxAllocation.make(
+            gains: [7_000, -2_000], index: 1, annualExemptionGBP: 3_000
+        ))
+        XCTAssertEqual(loss.gainAfterGBP, 5_000)
+        XCTAssertEqual(loss.taxableGainAfterGBP, 2_000)
+        // Gains of 7,000 already used all 3,000 of the exemption and still do after the loss.
+        XCTAssertEqual(loss.exemptionUsedBySaleGBP, 0)
+    }
+
+    func testLaterLossFreesExemptionWhenTheYearDropsBelowIt() throws {
+        let loss = try XCTUnwrap(SaleTaxAllocation.make(
+            gains: [4_000, -2_000], index: 1, annualExemptionGBP: 3_000
+        ))
+        // Exemption used falls from 3,000 (on 4,000 of gains) to 2,000 (on 2,000).
+        XCTAssertEqual(loss.exemptionUsedBySaleGBP, -1_000)
+        XCTAssertEqual(loss.taxableGainAfterGBP, 0)
+    }
+
+    func testSmallYearTotalOnlyUsesPartOfTheExemption() throws {
+        let allocation = try XCTUnwrap(SaleTaxAllocation.make(
+            gains: [1_000, 500], index: 1, annualExemptionGBP: 3_000
+        ))
+        XCTAssertEqual(allocation.exemptionUsedBySaleGBP, 500)
+        XCTAssertEqual(allocation.taxableGainAfterGBP, 0)
+    }
+
+    func testOutOfRangeIndexReturnsNil() {
+        XCTAssertNil(SaleTaxAllocation.make(gains: [100], index: 3, annualExemptionGBP: 3_000))
+    }
+}
