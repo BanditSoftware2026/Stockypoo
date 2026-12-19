@@ -586,7 +586,7 @@ struct PortfolioRiskAnalysisService {
         asOf date: Date
     ) -> Date {
         let earliestSnapshotDate = snapshots
-            .compactMap(\\.snapshotDate)
+            .compactMap(\.snapshotDate)
             .min()
         return periodStart
             ?? earliestSnapshotDate.map { UTCDateBoundary.startOfDay(for: $0) }
