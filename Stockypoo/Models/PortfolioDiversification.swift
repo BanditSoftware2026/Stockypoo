@@ -214,6 +214,7 @@ enum PortfolioCorrelationCalculator {
 struct PortfolioDiversificationService {
     func analyseAsync(
         portfolioObjectIDs: [NSManagedObjectID],
+        selectedPortfolioID: UUID?,
         period: PortfolioCorrelationPeriod,
         asOf date: Date = Date(),
         persistentStoreCoordinator: NSPersistentStoreCoordinator
@@ -226,7 +227,7 @@ struct PortfolioDiversificationService {
                     let portfolios = portfolioObjectIDs.compactMap {
                         try? context.existingObject(with: $0) as? Portfolio
                     }.filter { !$0.isArchived }
-                    let report = try self.analyse(portfolios: portfolios, period: period, asOf: date, in: context)
+                    let report = try self.analyse(portfolios: portfolios, selectedPortfolioID: selectedPortfolioID, period: period, asOf: date, in: context)
                     continuation.resume(returning: report)
                 } catch {
                     continuation.resume(throwing: error)
@@ -259,11 +260,16 @@ struct PortfolioDiversificationService {
 
     func analyse(
         portfolios: [Portfolio],
+        selectedPortfolioID: UUID?,
         period: PortfolioCorrelationPeriod,
         asOf date: Date,
         in context: NSManagedObjectContext
     ) throws -> PortfolioDiversificationReport {
-        let active = portfolios.filter { !$0.isArchived }
+        let active = portfolios.filter { portfolio in
+            guard !$0.isArchived else { return false }
+            guard let selectedPortfolioID else { return true }
+            return portfolio.id == selectedPortfolioID
+        }
         let holdingsRequest = NSFetchRequest<Holding>(entityName: "Holding")
         holdingsRequest.predicate = NSPredicate(format: "portfolio IN %@", active)
         let currentHoldings = try context.fetch(holdingsRequest)
@@ -442,17 +448,32 @@ struct PortfolioDiversificationView: View {
     @FetchRequest(sortDescriptors: [NSSortDescriptor(key: "name", ascending: true)])
     private var portfolios: FetchedResults<Portfolio>
 
+    @State private var selectedPortfolioID: UUID?
     @State private var period: PortfolioCorrelationPeriod = .oneYear
     @State private var report: PortfolioDiversificationReport?
     @State private var selectedCell: PortfolioCorrelationCell?
     @State private var isLoading = false
     @State private var errorMessage: String?
 
-    private var activePortfolios: [Portfolio] { portfolios.filter { !$0.isArchived } }
+    private var activePortfolios: [Portfolio] { portfolios.filter { !$0.isArchived && $0.id != nil } }
+    private var selectedPortfolios: [Portfolio] {
+        activePortfolios.filter { portfolio in
+            guard let selectedPortfolioID else { return true }
+            return portfolio.id == selectedPortfolioID
+        }
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                Picker("Portfolio", selection: $selectedPortfolioID) {
+                    Text("All portfolios").tag(nil as UUID?)
+                    ForEach(activePortfolios, id: \\.objectID) { portfolio in
+                        Text(portfolio.name ?? "Untitled portfolio").tag(portfolio.id as UUID?)
+                    }
+                }
+                .pickerStyle(.menu)
+
                 Picker("Period", selection: $period) {
                     ForEach(PortfolioCorrelationPeriod.allCases) { item in
                         Text(item.rawValue).tag(item)
@@ -489,7 +510,8 @@ struct PortfolioDiversificationView: View {
             }
         }
         .onAppear(perform: refresh)
-        .onChange(of: period) { _, _ in refresh() }
+        .onChange(of: period) { _ in refresh() }
+        .onChange(of: selectedPortfolioID) { _ in refresh() }
     }
 
     private func refresh() {
@@ -505,6 +527,7 @@ struct PortfolioDiversificationView: View {
             do {
                 let result = try await PortfolioDiversificationService().analyseAsync(
                     portfolioObjectIDs: objectIDs,
+                    selectedPortfolioID: selectedPortfolioID,
                     period: period,
                     persistentStoreCoordinator: coordinator
                 )
