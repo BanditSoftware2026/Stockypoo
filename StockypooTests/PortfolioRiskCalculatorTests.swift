@@ -145,7 +145,7 @@ final class PortfolioRiskCalculatorTests: XCTestCase {
 
     func testWeekendSnapshotIsIgnoredBetweenFridayAndMonday() {
         let friday = UTCDateBoundary.startOfDay(
-            for: Date(timeIntervalSince1970: 1_700_000_000)
+            for: Date(timeIntervalSince1970: 1_700_179_200) // Friday 17 November 2023
         )
         let saturday = friday.addingTimeInterval(86_400)
         let monday = friday.addingTimeInterval(3 * 86_400)
@@ -162,6 +162,51 @@ final class PortfolioRiskCalculatorTests: XCTestCase {
 
         XCTAssertEqual(returns.count, 1)
         XCTAssertEqual(returns[0].dailyReturn, 0.05, accuracy: 0.000001)
+    }
+
+    func testDailyReturnsSelectsLatestDuplicateWhenInputIsDescending() {
+        let day = UTCDateBoundary.startOfDay(
+            for: Date(timeIntervalSince1970: 1_700_179_200)
+        )
+        let nextDay = day.addingTimeInterval(86_400)
+        let points = [
+            PortfolioRiskValuePoint(date: nextDay, valueGBP: 121),
+            PortfolioRiskValuePoint(date: day.addingTimeInterval(7_200), valueGBP: 110),
+            PortfolioRiskValuePoint(date: day.addingTimeInterval(3_600), valueGBP: 100)
+        ]
+
+        let returns = calculator.dailyReturns(
+            from: points,
+            tradingDates: [day, nextDay]
+        )
+
+        XCTAssertEqual(returns.count, 1)
+        XCTAssertEqual(returns[0].dailyReturn, 0.1, accuracy: 0.000001)
+    }
+
+    func testDrawdownIncludesValuationMovementAcrossMissingTradingDays() throws {
+        let start = UTCDateBoundary.startOfDay(
+            for: Date(timeIntervalSince1970: 1_700_179_200)
+        )
+        let returns = (0..<20).map { index in
+            PortfolioRiskReturnObservation(
+                date: start.addingTimeInterval(Double((index + 1) * 86_400)),
+                dailyReturn: 0,
+                startingValueGBP: 100
+            )
+        }
+        let valuationPoints = [
+            PortfolioRiskValuePoint(date: start, valueGBP: 100),
+            PortfolioRiskValuePoint(date: start.addingTimeInterval(3 * 86_400), valueGBP: 90)
+        ]
+
+        let metrics = try XCTUnwrap(
+            calculator.calculate(returns: returns, valuationPoints: valuationPoints)
+        )
+
+        XCTAssertEqual(metrics.maximumDrawdownPercent, -10, accuracy: 0.000001)
+        XCTAssertEqual(metrics.currentDrawdownPercent, -10, accuracy: 0.000001)
+        XCTAssertEqual(metrics.drawdownSeries.last?.percentage ?? 0, -10, accuracy: 0.000001)
     }
 
     func testRiskPeriodAllHasNoStartDateAndMonthSubtractionUsesUTC() {
@@ -298,7 +343,7 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
         )
 
         XCTAssertEqual(report.includedPortfolioCount, 1)
-        XCTAssertEqual(report.concentration.holdings.map { (holding: PortfolioRiskHoldingExposure) in holding.symbol }, ["SEL"])
+        XCTAssertEqual(report.concentration.holdings.map(\.symbol), ["SEL"])
         XCTAssertEqual(report.concentration.totalValueGBP, 45)
         XCTAssertEqual(report.concentration.cashGBP, 25)
     }
