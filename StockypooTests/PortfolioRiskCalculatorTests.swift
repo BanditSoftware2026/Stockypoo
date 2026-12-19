@@ -384,6 +384,117 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
         XCTAssertEqual(report.concentration.totalValueGBP, 80)
     }
 
+    func testCombinedMetricsUseWeightedReturnsAndDropDatesMissingAnActivePortfolio() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let dates = (0..<21).map { index in
+            utcDate(2026, 11, 28).addingTimeInterval(Double(index * 86_400))
+        }
+        let first = makePortfolio(in: context, name: "First")
+        first.startDate = dates[0]
+        let second = makePortfolio(in: context, name: "Second")
+        second.startDate = dates[5]
+
+        let stock = makeStock(in: context, symbol: "RISK")
+        makeHolding(in: context, portfolio: first, stock: stock, quantity: 1)
+        makeHolding(in: context, portfolio: second, stock: stock, quantity: 1)
+
+        for (index, date) in dates.enumerated() {
+            makePrice(in: context, stock: stock, date: date, close: 10)
+            makeSnapshot(
+                in: context,
+                portfolio: first,
+                date: date,
+                value: index == 0 ? 100 : (index == 1 ? 110 : 110)
+            )
+            if index >= 5 {
+                makeSnapshot(in: context, portfolio: second, date: date, value: 300)
+            }
+        }
+        // One portfolio has no complete valuation on this trading date.
+        let missingDate = dates[10]
+        let missingSnapshotRequest = NSFetchRequest<PortfolioPerformanceSnapshot>(
+            entityName: "PortfolioPerformanceSnapshot"
+        )
+        missingSnapshotRequest.predicate = NSPredicate(
+            format: "portfolio == %@ AND snapshotDate == %@",
+            first,
+            missingDate as NSDate
+        )
+        for snapshot in try context.fetch(missingSnapshotRequest) {
+            context.delete(snapshot)
+        }
+
+        let report = try PortfolioRiskAnalysisService().analyse(
+            portfolios: [first, second],
+            selectedPortfolioID: nil,
+            period: .all,
+            asOf: dates[20],
+            in: context
+        )
+
+        XCTAssertEqual(report.returnObservationCount, 18)
+        let metrics = try XCTUnwrap(report.metrics)
+        let expectedReturns = [0.025] + Array(repeating: 0.0, count: 17)
+        let mean = expectedReturns.reduce(0, +) / Double(expectedReturns.count)
+        let variance = expectedReturns.reduce(0.0) {
+            $0 + pow($1 - mean, 2)
+        } / Double(expectedReturns.count - 1)
+        XCTAssertEqual(
+            metrics.annualisedVolatilityPercent,
+            sqrt(variance) * sqrt(252) * 100,
+            accuracy: 0.000001
+        )
+    }
+
+    func testOneMonthAnalysisExcludesOlderSnapshotsAndIncompleteDuplicates() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let asOf = utcDate(2026, 12, 18)
+        let portfolio = makePortfolio(in: context)
+        portfolio.startDate = utcDate(2026, 10, 1)
+        let stock = makeStock(in: context, symbol: "PERIOD")
+        makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 1)
+
+        let firstDate = utcDate(2026, 11, 28)
+        for index in 0..<21 {
+            let date = firstDate.addingTimeInterval(Double(index * 86_400))
+            makePrice(in: context, stock: stock, date: date, close: 10)
+            makeSnapshot(in: context, portfolio: portfolio, date: date, value: 100)
+        }
+        makePrice(
+            in: context,
+            stock: stock,
+            date: utcDate(2026, 10, 1),
+            close: 10
+        )
+        makeSnapshot(
+            in: context,
+            portfolio: portfolio,
+            date: utcDate(2026, 10, 1),
+            value: 500
+        )
+        let incompleteDuplicate = PortfolioPerformanceSnapshot(context: context)
+        incompleteDuplicate.id = UUID()
+        incompleteDuplicate.portfolio = portfolio
+        incompleteDuplicate.snapshotDate = firstDate.addingTimeInterval(10 * 86_400)
+        incompleteDuplicate.createdAt = incompleteDuplicate.snapshotDate
+        incompleteDuplicate.totalPortfolioValueGBP = 900
+        incompleteDuplicate.isValuationComplete = false
+
+        let report = try PortfolioRiskAnalysisService().analyse(
+            portfolios: [portfolio],
+            selectedPortfolioID: portfolio.id,
+            period: .oneMonth,
+            asOf: asOf,
+            in: context
+        )
+
+        XCTAssertEqual(report.returnObservationCount, 20)
+        XCTAssertEqual(report.metrics?.observationCount, 20)
+        XCTAssertEqual(report.metrics?.maximumDrawdownPercent ?? 0, 0, accuracy: 0.000001)
+    }
+
     func testMissingMarketPriceIsReportedAsIncompleteValuation() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
@@ -441,6 +552,21 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
             averageCostPerShareGBP: 5,
             openingBalanceAsOf: utcDate(2026, 12, 1)
         )
+    }
+
+    private func makeSnapshot(
+        in context: NSManagedObjectContext,
+        portfolio: Portfolio,
+        date: Date,
+        value: Decimal
+    ) {
+        let snapshot = PortfolioPerformanceSnapshot(context: context)
+        snapshot.id = UUID()
+        snapshot.portfolio = portfolio
+        snapshot.snapshotDate = date
+        snapshot.createdAt = date
+        snapshot.totalPortfolioValueGBP = NSDecimalNumber(decimal: value)
+        snapshot.isValuationComplete = true
     }
 
     private func makePrice(
