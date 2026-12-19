@@ -325,6 +325,10 @@ struct Section104TaxYearResolver {
 
     /// One sale date per tax year containing a completed sale of `stock` (any portfolio)
     /// on or after `date` minus 30 days, oldest first. Pass each date as `taxYearDate`.
+    ///
+    /// There is deliberately no upper bound: a trade changes the pool, so every LATER
+    /// sale's cost can change too, and the 30-day rule can re-match sales up to 30 days
+    /// EARLIER.
     func saleDates(
         for stock: Stock,
         from date: Date,
@@ -334,12 +338,11 @@ struct Section104TaxYearResolver {
 
         let request = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
         request.predicate = NSPredicate(
-            format: "stock == %@ AND statusRawValue == %@ AND tradeTypeRawValue == %@ AND executedAt >= %@ AND executedAt <= %@",
+            format: "stock == %@ AND statusRawValue == %@ AND tradeTypeRawValue == %@ AND executedAt >= %@",
             stock,
             TransactionStatus.completed.rawValue,
             TradeType.sell.rawValue,
-            windowStart as NSDate,
-            date as NSDate
+            windowStart as NSDate
         )
 
         var earliestByTaxYear: [String: Date] = [:]
