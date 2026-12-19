@@ -108,7 +108,7 @@ struct PortfolioRiskCalculator {
                 decimal: current.valueGBP / previous.valueGBP
             ).doubleValue
             let dailyReturn = ratio - 1
-            if dailyReturn.isFinite && dailyReturn > -1 {
+            if dailyReturn.isFinite && dailyReturn >= -1 {
                 observations.append(
                     PortfolioRiskReturnObservation(
                         date: current.date,
@@ -128,7 +128,7 @@ struct PortfolioRiskCalculator {
         returns: [PortfolioRiskReturnObservation]
     ) -> PortfolioRiskMetrics? {
         let observations = returns.sorted { $0.date < $1.date }
-            .filter { $0.dailyReturn.isFinite && $0.dailyReturn > -1 }
+            .filter { $0.dailyReturn.isFinite && $0.dailyReturn >= -1 }
         guard observations.count >= 2 else { return nil }
 
         let values = observations.map(\.dailyReturn)
@@ -144,12 +144,8 @@ struct PortfolioRiskCalculator {
         var maximumDrawdown = 0.0
         var maximumDrawdownDate = observations[0].date
         var currentDrawdown = 0.0
-        var drawdownSeries = [
-            PortfolioRiskDrawdownPoint(
-                date: observations[0].date,
-                percentage: 0
-            )
-        ]
+        var drawdownSeries: [PortfolioRiskDrawdownPoint] = []
+        drawdownSeries.reserveCapacity(observations.count)
 
         for observation in observations {
             indexValue *= (1 + observation.dailyReturn)
