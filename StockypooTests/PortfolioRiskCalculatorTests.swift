@@ -405,7 +405,7 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
                 in: context,
                 portfolio: first,
                 date: date,
-                value: index == 0 ? 100 : (index == 1 ? 110 : 110)
+                value: index == 0 ? 100 : 110
             )
             makeSnapshot(in: context, portfolio: second, date: date, value: 300)
         }
@@ -514,6 +514,16 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
         incompleteDuplicate.createdAt = incompleteDuplicate.snapshotDate
         incompleteDuplicate.totalPortfolioValueGBP = 900
         incompleteDuplicate.isValuationComplete = false
+
+        let periodStart = PortfolioRiskPeriod.oneMonth.startDate(asOf: asOf)!
+        let lookbackDate = periodStart.addingTimeInterval(-3 * 86_400)
+        makePrice(in: context, stock: stock, date: lookbackDate, close: 10)
+        makeSnapshot(
+            in: context,
+            portfolio: portfolio,
+            date: lookbackDate,
+            value: 500
+        )
 
         let report = try PortfolioRiskAnalysisService().analyse(
             portfolios: [portfolio],
