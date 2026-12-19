@@ -448,7 +448,7 @@ struct PortfolioRiskAnalysisService {
             .compactMap(\.snapshotDate)
             .min()
         let priceHistoryStart = periodStart
-            ?? earliestSnapshotDate
+            ?? earliestSnapshotDate.map { UTCDateBoundary.startOfDay(for: $0) }
             ?? selectedPortfolios.map {
                 PortfolioRiskInceptionDay.inceptionDay(for: $0)
             }.min()
