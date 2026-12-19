@@ -393,7 +393,7 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
         let first = makePortfolio(in: context, name: "First")
         first.startDate = dates[0]
         let second = makePortfolio(in: context, name: "Second")
-        second.startDate = dates[5]
+        second.startDate = dates[0]
 
         let stock = makeStock(in: context, symbol: "RISK")
         makeHolding(in: context, portfolio: first, stock: stock, quantity: 1)
@@ -407,9 +407,7 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
                 date: date,
                 value: index == 0 ? 100 : (index == 1 ? 110 : 110)
             )
-            if index >= 5 {
-                makeSnapshot(in: context, portfolio: second, date: date, value: 300)
-            }
+            makeSnapshot(in: context, portfolio: second, date: date, value: 300)
         }
         // One portfolio has no complete valuation on this trading date.
         let missingDate = dates[10]
@@ -445,6 +443,41 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
             sqrt(variance) * sqrt(252) * 100,
             accuracy: 0.000001
         )
+    }
+
+    func testCombinedAnalysisGatesPortfolioUntilItsInceptionDate() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let dates = (0..<21).map { index in
+            utcDate(2026, 11, 28).addingTimeInterval(Double(index * 86_400))
+        }
+        let first = makePortfolio(in: context, name: "Established")
+        first.startDate = dates[0]
+        let later = makePortfolio(in: context, name: "New")
+        later.startDate = dates[10]
+        let stock = makeStock(in: context, symbol: "GATE")
+        makeHolding(in: context, portfolio: first, stock: stock, quantity: 1)
+        makeHolding(in: context, portfolio: later, stock: stock, quantity: 1)
+
+        for (index, date) in dates.enumerated() {
+            makePrice(in: context, stock: stock, date: date, close: 10)
+            makeSnapshot(in: context, portfolio: first, date: date, value: 100)
+            if index >= 10 {
+                makeSnapshot(in: context, portfolio: later, date: date, value: 100)
+            }
+        }
+
+        let report = try PortfolioRiskAnalysisService().analyse(
+            portfolios: [first, later],
+            selectedPortfolioID: nil,
+            period: .all,
+            asOf: dates[20],
+            in: context
+        )
+
+        // The established portfolio contributes the first ten returns alone;
+        // the later portfolio joins only after it has an opening baseline.
+        XCTAssertEqual(report.returnObservationCount, 20)
     }
 
     func testOneMonthAnalysisExcludesOlderSnapshotsAndIncompleteDuplicates() throws {
