@@ -86,6 +86,11 @@
 		FC0000000000000000000007 /* PortfolioRiskDataLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC0000000000000000000008 /* PortfolioRiskDataLoader.swift */; };
 		FC0000000000000000000003 /* PortfolioRiskDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC0000000000000000000004 /* PortfolioRiskDashboardView.swift */; };
 		FC0000000000000000000005 /* PortfolioRiskCalculatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC0000000000000000000006 /* PortfolioRiskCalculatorTests.swift */; };
+        FD0000000000000000000001 /* PortfolioRiskCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000002 /* PortfolioRiskCalculator.swift */; };
+        FD0000000000000000000003 /* PortfolioRiskConcentrationCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000004 /* PortfolioRiskConcentrationCalculator.swift */; };
+        FD0000000000000000000005 /* PortfolioRiskModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000006 /* PortfolioRiskModels.swift */; };
+        FD0000000000000000000007 /* PortfolioSeriesAggregator.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000008 /* PortfolioSeriesAggregator.swift */; };
+        FD0000000000000000000009 /* PortfolioRiskSeriesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000010 /* PortfolioRiskSeriesTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -190,6 +195,11 @@
 		FC0000000000000000000008 /* PortfolioRiskDataLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskDataLoader.swift; sourceTree = "<group>"; };
 		FC0000000000000000000004 /* PortfolioRiskDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskDashboardView.swift; sourceTree = "<group>"; };
 		FC0000000000000000000006 /* PortfolioRiskCalculatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskCalculatorTests.swift; sourceTree = "<group>"; };
+        FD0000000000000000000002 /* PortfolioRiskCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskCalculator.swift; sourceTree = "<group>"; };
+        FD0000000000000000000004 /* PortfolioRiskConcentrationCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskConcentrationCalculator.swift; sourceTree = "<group>"; };
+        FD0000000000000000000006 /* PortfolioRiskModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskModels.swift; sourceTree = "<group>"; };
+        FD0000000000000000000008 /* PortfolioSeriesAggregator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioSeriesAggregator.swift; sourceTree = "<group>"; };
+        FD0000000000000000000010 /* PortfolioRiskSeriesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskSeriesTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -303,6 +313,10 @@
 				FA0000000000000000000002 /* DividendForecastService.swift */,
 				FC0000000000000000000002 /* PortfolioRiskAnalysisService.swift */,
 				FC0000000000000000000008 /* PortfolioRiskDataLoader.swift */,
+                FD0000000000000000000002 /* PortfolioRiskCalculator.swift */,
+                FD0000000000000000000004 /* PortfolioRiskConcentrationCalculator.swift */,
+                FD0000000000000000000006 /* PortfolioRiskModels.swift */,
+                FD0000000000000000000008 /* PortfolioSeriesAggregator.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -357,6 +371,7 @@
 				D70000000000000000000002 /* MarketDataStockSplitSyncServiceTests.swift */,
 				FB0000000000000000000002 /* DividendForecastServiceTests.swift */,
 				FC0000000000000000000006 /* PortfolioRiskCalculatorTests.swift */,
+                FD0000000000000000000010 /* PortfolioRiskSeriesTests.swift */,
 			);
 			path = StockypooTests;
 			sourceTree = "<group>";
@@ -519,6 +534,10 @@
 				FC0000000000000000000001 /* PortfolioRiskAnalysisService.swift in Sources */,
 				FC0000000000000000000007 /* PortfolioRiskDataLoader.swift in Sources */,
 				FC0000000000000000000003 /* PortfolioRiskDashboardView.swift in Sources */,
+                FD0000000000000000000001 /* PortfolioRiskCalculator.swift in Sources */,
+                FD0000000000000000000003 /* PortfolioRiskConcentrationCalculator.swift in Sources */,
+                FD0000000000000000000005 /* PortfolioRiskModels.swift in Sources */,
+                FD0000000000000000000007 /* PortfolioSeriesAggregator.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -545,6 +564,7 @@
 				C10000000000000000000003 /* PortfolioPerformanceSnapshotServiceTests.swift in Sources */,
 				D70000000000000000000001 /* MarketDataStockSplitSyncServiceTests.swift in Sources */,
 				95E0FEEE30CAE6CF00F7251E /* StockypooTests.swift in Sources */,
+                FD0000000000000000000009 /* PortfolioRiskSeriesTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
