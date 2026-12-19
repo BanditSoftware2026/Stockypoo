@@ -266,7 +266,7 @@ struct PortfolioDiversificationService {
         in context: NSManagedObjectContext
     ) throws -> PortfolioDiversificationReport {
         let active = portfolios.filter { portfolio in
-            guard !$0.isArchived else { return false }
+            guard !portfolio.isArchived else { return false }
             guard let selectedPortfolioID else { return true }
             return portfolio.id == selectedPortfolioID
         }
@@ -468,7 +468,7 @@ struct PortfolioDiversificationView: View {
             VStack(alignment: .leading, spacing: 20) {
                 Picker("Portfolio", selection: $selectedPortfolioID) {
                     Text("All portfolios").tag(nil as UUID?)
-                    ForEach(activePortfolios, id: \\.objectID) { portfolio in
+                    ForEach(activePortfolios, id: \.objectID) { portfolio in
                         Text(portfolio.name ?? "Untitled portfolio").tag(portfolio.id as UUID?)
                     }
                 }
