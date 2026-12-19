@@ -262,7 +262,12 @@ struct PortfolioRiskDashboardView: View {
                             .monospacedDigit()
                         Text(
                             report.concentration.totalValueGBP > .zero
-                                ? "\(NSDecimalNumber(decimal: report.concentration.cashGBP / report.concentration.totalValueGBP * 100).doubleValue, specifier: "%.1f")%"
+                                ? formattedPercentage(
+                                    NSDecimalNumber(
+                                        decimal: report.concentration.cashGBP
+                                            / report.concentration.totalValueGBP * 100
+                                    ).doubleValue
+                                )
                                 : "—"
                         )
                         .foregroundStyle(.secondary)
@@ -296,7 +301,7 @@ struct PortfolioRiskDashboardView: View {
                         Spacer()
                         Text(allocation.valueGBP, format: .currency(code: "GBP"))
                             .font(.subheadline.monospacedDigit())
-                        Text("\(allocation.weightPercent, specifier: "%.1f")%")
+                        Text(formattedPercentage(allocation.weightPercent))
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                             .frame(minWidth: 54, alignment: .trailing)
@@ -367,6 +372,10 @@ struct PortfolioRiskDashboardView: View {
                     .font(.title3)
             }
         }
+    }
+
+    private func formattedPercentage(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(1))) + "%"
     }
 
     private var overviewSubtitle: String {
