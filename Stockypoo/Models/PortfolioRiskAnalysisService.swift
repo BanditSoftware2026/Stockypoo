@@ -348,7 +348,7 @@ struct PortfolioRiskAnalysisService {
             backgroundContext.persistentStoreCoordinator = persistentStoreCoordinator
             backgroundContext.perform {
                 do {
-                    let portfolios = try portfolioObjectIDs.compactMap { objectID -> Portfolio? in
+                    let portfolios = portfolioObjectIDs.compactMap { objectID -> Portfolio? in
                         guard let object = try? backgroundContext.existingObject(with: objectID) else {
                             return nil
                         }
