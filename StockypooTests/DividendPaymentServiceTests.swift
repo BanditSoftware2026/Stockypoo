@@ -84,9 +84,11 @@ final class DividendPaymentServiceTests: XCTestCase {
         XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, 1_000)
     }
 
+    @MainActor
     func testAutomaticallyBackfillsMaturedDividendAndIsIdempotent() async throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
+        defer { withExtendedLifetime(persistence) {} }
         let startDate = utcDate(year: 2025, month: 1, day: 1)
         let exDate = utcDate(year: 2026, month: 6, day: 1)
         let paymentDate = utcDate(year: 2026, month: 6, day: 15)
@@ -159,9 +161,11 @@ final class DividendPaymentServiceTests: XCTestCase {
         XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, 924)
     }
 
+    @MainActor
     func testAutomaticDividendBackfillIncludesReviewedManualOpeningHolding() async throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
+        defer { withExtendedLifetime(persistence) {} }
         let portfolio = Portfolio(
             context: context,
             name: "Opening position",
@@ -210,9 +214,11 @@ final class DividendPaymentServiceTests: XCTestCase {
         XCTAssertEqual(record.grossAmountGBP?.decimalValue, 4)
     }
 
+    @MainActor
     func testAutomaticDividendBackfillConvertsPenceWithoutFXLookup() async throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
+        defer { withExtendedLifetime(persistence) {} }
         let portfolio = Portfolio(
             context: context,
             name: "UK opening position",
