@@ -464,7 +464,7 @@ struct PortfolioRiskAnalysisService {
             priceRequest.propertiesToFetch = ["tradingDate"]
             let priceBars = try context.fetch(priceRequest)
             tradingDates = Set(
-                priceBars.compactMap(\\.tradingDate)
+                priceBars.compactMap(\.tradingDate)
                     .map { UTCDateBoundary.startOfDay(for: $0) }
             )
         }
