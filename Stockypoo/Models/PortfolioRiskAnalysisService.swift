@@ -69,9 +69,14 @@ struct PortfolioRiskCalculator {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
 
-        // Collapse all snapshots on a UTC day to the latest valuation.
+        // Ignore weekend/non-trading snapshots before selecting the daily
+        // valuation, so they cannot interrupt Friday-to-Monday adjacency.
         let latestByDay = points.reduce(into: [Date: PortfolioRiskValuePoint]()) { result, point in
             let day = calendar.startOfDay(for: point.date)
+            if let tradingDates,
+               !tradingDates.contains(where: { calendar.startOfDay(for: $0) == day }) {
+                return
+            }
             if let existing = result[day], existing.date > point.date { return }
             result[day] = PortfolioRiskValuePoint(date: day, valueGBP: point.valueGBP)
         }
