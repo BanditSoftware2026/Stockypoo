@@ -489,9 +489,11 @@ struct PortfolioRiskAnalysisService {
                 return PortfolioRiskValuePoint(date: snapshotDate, valueGBP: value)
             }
             let latestPoints = PortfolioRiskValuePoint.latestPerUTCDay(from: points)
-            let inPeriodPoints = latestPoints.filter {
+            let inPeriodPoints = latestPoints.filter { point in
+                let day = UTCDateBoundary.startOfDay(for: point.date)
+                guard tradingDates.contains(day) else { return false }
                 guard let periodStart else { return true }
-                return $0.date >= periodStart
+                return day >= periodStart
             }
             valuationPointsByPortfolio.append(inPeriodPoints)
             // Returns for a selected period must use a baseline that is
