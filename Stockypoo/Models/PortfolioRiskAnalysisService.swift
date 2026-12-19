@@ -69,20 +69,22 @@ struct PortfolioRiskCalculator {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
 
-        // Ignore weekend/non-trading snapshots before selecting the daily
-        // valuation, so they cannot interrupt Friday-to-Monday adjacency.
+        // Normalise the trading calendar once. This avoids a linear scan and
+        // calendar conversion for every snapshot.
+        let tradingDays = Set(tradingDates.map { calendar.startOfDay(for: $0) })
+
+        // Keep the original timestamp so duplicate-day selection compares the
+        // actual snapshot times rather than two normalised midnight values.
         let latestByDay = points.reduce(into: [Date: PortfolioRiskValuePoint]()) { result, point in
             let day = calendar.startOfDay(for: point.date)
-            if !tradingDates.contains(where: { calendar.startOfDay(for: $0) == day }) {
-                return
-            }
+            guard tradingDays.contains(day) else { return }
             if let existing = result[day], existing.date > point.date { return }
-            result[day] = PortfolioRiskValuePoint(date: day, valueGBP: point.valueGBP)
+            result[day] = point
         }
         let ordered = latestByDay.values.sorted { $0.date < $1.date }
         guard ordered.count > 1 else { return [] }
 
-        let tradingDayIndexes = Array(Set(tradingDates.map { calendar.startOfDay(for: $0) }))
+        let tradingDayIndexes = tradingDays
             .sorted()
             .enumerated()
             .reduce(into: [Date: Int]()) { $0[$1.element] = $1.offset }
@@ -129,7 +131,8 @@ struct PortfolioRiskCalculator {
     }
 
     func calculate(
-        returns: [PortfolioRiskReturnObservation]
+        returns: [PortfolioRiskReturnObservation],
+        valuationPoints: [PortfolioRiskValuePoint]? = nil
     ) -> PortfolioRiskMetrics? {
         let observations = returns.sorted { $0.date < $1.date }
             .filter { $0.dailyReturn.isFinite && $0.dailyReturn >= -1 }
@@ -144,29 +147,48 @@ struct PortfolioRiskCalculator {
         let sampleVariance = squaredDeviationTotal / Double(values.count - 1)
         let annualisedVolatility = sqrt(sampleVariance) * sqrt(252) * 100
 
-        var indexValue = 100.0
-        var peakValue = 100.0
         var maximumDrawdown = 0.0
         var maximumDrawdownDate = observations[0].date
         var currentDrawdown = 0.0
         var drawdownSeries: [PortfolioRiskDrawdownPoint] = []
-        drawdownSeries.reserveCapacity(observations.count)
 
-        for observation in observations {
-            indexValue *= (1 + observation.dailyReturn)
-            peakValue = max(peakValue, indexValue)
-            let drawdown = (indexValue / peakValue - 1) * 100
-            currentDrawdown = drawdown
-            if drawdown < maximumDrawdown {
-                maximumDrawdown = drawdown
-                maximumDrawdownDate = observation.date
-            }
-            drawdownSeries.append(
-                PortfolioRiskDrawdownPoint(
-                    date: observation.date,
-                    percentage: drawdown
+        if let valuationPoints, !valuationPoints.isEmpty {
+            // Drawdown uses successive actual valuations, not the filtered
+            // adjacent-day return series. A gap therefore cannot hide a loss.
+            let orderedPoints = valuationPoints.sorted { $0.date < $1.date }
+            var peakValue = orderedPoints[0].valueGBP
+            drawdownSeries.reserveCapacity(orderedPoints.count)
+            for point in orderedPoints where point.valueGBP >= .zero {
+                peakValue = max(peakValue, point.valueGBP)
+                let drawdown = peakValue > .zero
+                    ? (NSDecimalNumber(decimal: point.valueGBP / peakValue).doubleValue - 1) * 100
+                    : 0
+                currentDrawdown = drawdown
+                if drawdown < maximumDrawdown {
+                    maximumDrawdown = drawdown
+                    maximumDrawdownDate = point.date
+                }
+                drawdownSeries.append(
+                    PortfolioRiskDrawdownPoint(date: point.date, percentage: drawdown)
                 )
-            )
+            }
+        } else {
+            var indexValue = 100.0
+            var peakValue = 100.0
+            drawdownSeries.reserveCapacity(observations.count)
+            for observation in observations {
+                indexValue *= (1 + observation.dailyReturn)
+                peakValue = max(peakValue, indexValue)
+                let drawdown = (indexValue / peakValue - 1) * 100
+                currentDrawdown = drawdown
+                if drawdown < maximumDrawdown {
+                    maximumDrawdown = drawdown
+                    maximumDrawdownDate = observation.date
+                }
+                drawdownSeries.append(
+                    PortfolioRiskDrawdownPoint(date: observation.date, percentage: drawdown)
+                )
+            }
         }
 
         return PortfolioRiskMetrics(
@@ -280,6 +302,7 @@ struct PortfolioRiskAnalysisReport {
     let concentration: PortfolioRiskConcentration
     let includedPortfolioCount: Int
     let periodStartDate: Date?
+    let returnObservationCount: Int
 }
 
 struct PortfolioRiskAnalysisService {
@@ -287,6 +310,10 @@ struct PortfolioRiskAnalysisService {
     private let riskCalculator = PortfolioRiskCalculator()
     private let concentrationCalculator = PortfolioRiskConcentrationCalculator()
     private let valuationService = PortfolioMarketValuationService()
+
+    private func utcCalendarStartOfDay(_ date: Date) -> Date {
+        UTCDateBoundary.startOfDay(for: date)
+    }
 
     func analyse(
         portfolios: [Portfolio],
@@ -300,7 +327,9 @@ struct PortfolioRiskAnalysisService {
             guard let selectedPortfolioID else { return true }
             return portfolio.id == selectedPortfolioID
         }
-        let periodStart = period.startDate(asOf: date)
+        let periodStart = period.startDate(asOf: date).map {
+            utcCalendarStartOfDay($0)
+        }
 
         var holdingsByPortfolio: [[Holding]] = []
         for portfolio in selectedPortfolios {
@@ -308,9 +337,22 @@ struct PortfolioRiskAnalysisService {
             request.predicate = NSPredicate(format: "portfolio == %@", portfolio)
             holdingsByPortfolio.append(try context.fetch(request))
         }
-        let heldStocks = holdingsByPortfolio.flatMap { $0.compactMap(\.stock) }
         var utcCalendar = Calendar(identifier: .gregorian)
         utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let currentHoldingStocks = holdingsByPortfolio.flatMap { $0.compactMap(\.stock) }
+        let tradeRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        tradeRequest.predicate = NSPredicate(
+            format: "portfolio IN %@ AND statusRawValue == %@ AND executedAt < %@",
+            selectedPortfolios,
+            TransactionStatus.completed.rawValue,
+            UTCDateBoundary.endExclusive(for: date) as NSDate
+        )
+        let historicalTradeStocks = try context.fetch(tradeRequest).compactMap(\.stock)
+        var stocksByID: [UUID: Stock] = [:]
+        for stock in currentHoldingStocks + historicalTradeStocks {
+            if let stockID = stock.id { stocksByID[stockID] = stock }
+        }
+        let heldStocks = Array(stocksByID.values)
         let snapshotRequest = NSFetchRequest<PortfolioPerformanceSnapshot>(
             entityName: "PortfolioPerformanceSnapshot"
         )
@@ -318,7 +360,7 @@ struct PortfolioRiskAnalysisService {
             utcCalendar.date(byAdding: .day, value: -7, to: $0) ?? $0
         } ?? .distantPast
         snapshotRequest.predicate = NSPredicate(
-            format: "portfolio IN %@ AND snapshotDate >= %@ AND snapshotDate <= %@",
+            format: "portfolio IN %@ AND snapshotDate >= %@ AND snapshotDate < %@",
             selectedPortfolios,
             snapshotStart as NSDate,
             UTCDateBoundary.endExclusive(for: date) as NSDate
@@ -330,7 +372,7 @@ struct PortfolioRiskAnalysisService {
         snapshotRequest.relationshipKeyPathsForPrefetching = ["portfolio"]
         let snapshots = try context.fetch(snapshotRequest)
         let earliestSnapshotDate = snapshots
-            .compactMap { $0.snapshotDate ?? $0.createdAt }
+            .compactMap(\.snapshotDate)
             .min()
         let earliestRelevantDate = periodStart
             ?? earliestSnapshotDate
@@ -362,11 +404,12 @@ struct PortfolioRiskAnalysisService {
         }
 
         var returnsByPortfolio: [[PortfolioRiskReturnObservation]] = []
+        var valuationPointsByPortfolio: [[PortfolioRiskValuePoint]] = []
         for portfolio in selectedPortfolios {
             let points = snapshots.compactMap { snapshot -> PortfolioRiskValuePoint? in
                 guard snapshot.portfolio?.objectID == portfolio.objectID,
                       snapshot.isValuationComplete,
-                      let snapshotDate = snapshot.snapshotDate ?? snapshot.createdAt,
+                      let snapshotDate = snapshot.snapshotDate,
                       snapshotDate <= date,
                       let value = snapshot.totalPortfolioValueGBP?.decimalValue,
                       value > .zero else {
@@ -374,6 +417,7 @@ struct PortfolioRiskAnalysisService {
                 }
                 return PortfolioRiskValuePoint(date: snapshotDate, valueGBP: value)
             }
+            valuationPointsByPortfolio.append(points)
             let returns = riskCalculator.dailyReturns(
                 from: points,
                 tradingDates: tradingDates
@@ -385,8 +429,10 @@ struct PortfolioRiskAnalysisService {
         }
 
         let selectedReturns: [PortfolioRiskReturnObservation]
+        let selectedValuationPoints: [PortfolioRiskValuePoint]
         if selectedPortfolioID != nil {
             selectedReturns = returnsByPortfolio.first ?? []
+            selectedValuationPoints = valuationPointsByPortfolio.first ?? []
         } else {
             struct WeightedReturn {
                 var weightedReturnTotal = 0.0
@@ -434,6 +480,27 @@ struct PortfolioRiskAnalysisService {
                 )
             }
             .sorted { $0.date < $1.date }
+
+            var valuesByDate: [Date: [UUID: Decimal]] = [:]
+            for (index, portfolioPoints) in valuationPointsByPortfolio.enumerated() {
+                guard let portfolioID = selectedPortfolios[index].id else { continue }
+                for point in portfolioPoints {
+                    let day = UTCDateBoundary.startOfDay(for: point.date)
+                    valuesByDate[day, default: [:]][portfolioID] = point.valueGBP
+                }
+            }
+            selectedValuationPoints = valuesByDate.compactMap { day, values in
+                let expectedPortfolioCount = selectedPortfolios.filter { portfolio in
+                    let inceptionDate = portfolio.startDate
+                        ?? portfolio.createdAt
+                        ?? .distantPast
+                    return UTCDateBoundary.localCalendarDayAsUTC(for: inceptionDate) < day
+                }.count
+                guard expectedPortfolioCount > 0,
+                      values.count == expectedPortfolioCount else { return nil }
+                let total = values.values.reduce(Decimal.zero, +)
+                return PortfolioRiskValuePoint(date: day, valueGBP: total)
+            }.sorted { $0.date < $1.date }
         }
 
         var exposuresByStock: [UUID: PortfolioRiskHoldingExposure] = [:]
@@ -497,10 +564,14 @@ struct PortfolioRiskAnalysisService {
         )
 
         return PortfolioRiskAnalysisReport(
-            metrics: riskCalculator.calculate(returns: selectedReturns),
+            metrics: riskCalculator.calculate(
+                returns: selectedReturns,
+                valuationPoints: selectedValuationPoints
+            ),
             concentration: concentration,
             includedPortfolioCount: selectedPortfolios.count,
-            periodStartDate: periodStart
+            periodStartDate: periodStart,
+            returnObservationCount: selectedReturns.count
         )
     }
 }
