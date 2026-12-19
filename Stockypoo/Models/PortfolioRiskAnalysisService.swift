@@ -61,43 +61,47 @@ struct PortfolioRiskCalculator {
     /// Uses only dates on which at least one held investment has a stored
     /// market-price bar. This avoids treating repeated weekend valuations as
     /// zero-return trading sessions and understating annualised volatility.
-    /// A missing trading-day valuation is skipped; gaps longer than seven
-    /// calendar days are excluded rather than treated as one daily return.
+    /// A missing trading-day valuation is skipped rather than treated as a one-day return.
     func dailyReturns(
         from points: [PortfolioRiskValuePoint],
         tradingDates: Set<Date>? = nil
     ) -> [PortfolioRiskReturnObservation] {
-        let sorted = points.sorted { $0.date < $1.date }
-        guard sorted.count > 1 else { return [] }
-
-        let ordered = sorted.reduce(into: [PortfolioRiskValuePoint]()) { result, point in
-            if let last = result.last, last.date == point.date {
-                result[result.count - 1] = point
-            } else {
-                result.append(point)
-            }
-        }
-
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        // Collapse all snapshots on a UTC day to the latest valuation.
+        let latestByDay = points.reduce(into: [Date: PortfolioRiskValuePoint]()) { result, point in
+            let day = calendar.startOfDay(for: point.date)
+            if let existing = result[day], existing.date > point.date { return }
+            result[day] = PortfolioRiskValuePoint(date: day, valueGBP: point.valueGBP)
+        }
+        let ordered = latestByDay.values.sorted { $0.date < $1.date }
+        guard ordered.count > 1 else { return [] }
+
+        let tradingDayIndexes = tradingDates.map { dates in
+            Dictionary(uniqueKeysWithValues: dates
+                .map { calendar.startOfDay(for: $0) }
+                .sorted()
+                .enumerated()
+                .map { ($0.element, $0.offset) })
+        }
 
         var observations: [PortfolioRiskReturnObservation] = []
         var previous = ordered[0]
 
         for current in ordered.dropFirst() {
             let currentDay = calendar.startOfDay(for: current.date)
-            if let tradingDates, !tradingDates.contains(currentDay) {
-                continue
+            let previousDay = calendar.startOfDay(for: previous.date)
+            let isAdjacentTradingDay: Bool
+            if let tradingDayIndexes,
+               let previousIndex = tradingDayIndexes[previousDay],
+               let currentIndex = tradingDayIndexes[currentDay] {
+                isAdjacentTradingDay = currentIndex == previousIndex + 1
+            } else {
+                isAdjacentTradingDay = false
             }
 
-            let dayGap = calendar.dateComponents(
-                [.day],
-                from: calendar.startOfDay(for: previous.date),
-                to: currentDay
-            ).day ?? 0
-
-            guard dayGap > 0,
-                  dayGap <= 7,
+            guard isAdjacentTradingDay,
                   previous.valueGBP > .zero,
                   current.valueGBP >= .zero else {
                 previous = current
@@ -111,7 +115,7 @@ struct PortfolioRiskCalculator {
             if dailyReturn.isFinite && dailyReturn >= -1 {
                 observations.append(
                     PortfolioRiskReturnObservation(
-                        date: current.date,
+                        date: currentDay,
                         dailyReturn: dailyReturn,
                         startingValueGBP: NSDecimalNumber(
                             decimal: previous.valueGBP
@@ -129,7 +133,8 @@ struct PortfolioRiskCalculator {
     ) -> PortfolioRiskMetrics? {
         let observations = returns.sorted { $0.date < $1.date }
             .filter { $0.dailyReturn.isFinite && $0.dailyReturn >= -1 }
-        guard observations.count >= 2 else { return nil }
+        // A 20-session minimum avoids presenting a very noisy estimate as meaningful.
+        guard observations.count >= 20 else { return nil }
 
         let values = observations.map(\.dailyReturn)
         let mean = values.reduce(0, +) / Double(values.count)
@@ -285,7 +290,6 @@ struct PortfolioRiskAnalysisService {
 
     func analyse(
         portfolios: [Portfolio],
-        snapshots: [PortfolioPerformanceSnapshot],
         selectedPortfolioID: UUID?,
         period: PortfolioRiskPeriod,
         asOf date: Date = Date(),
@@ -306,11 +310,24 @@ struct PortfolioRiskAnalysisService {
         }
         let heldStocks = holdingsByPortfolio.flatMap { $0.compactMap(\.stock) }
         let selectedPortfolioIDs = Set(selectedPortfolios.map(\.objectID))
+        let snapshotRequest = NSFetchRequest<PortfolioPerformanceSnapshot>(
+            entityName: "PortfolioPerformanceSnapshot"
+        )
+        let snapshotStart = periodStart.map {
+            utcCalendar.date(byAdding: .day, value: -7, to: $0) ?? $0
+        } ?? .distantPast
+        snapshotRequest.predicate = NSPredicate(
+            format: "portfolio IN %@ AND snapshotDate >= %@ AND snapshotDate <= %@",
+            selectedPortfolios,
+            snapshotStart as NSDate,
+            UTCDateBoundary.endExclusive(for: date) as NSDate
+        )
+        snapshotRequest.sortDescriptors = [
+            NSSortDescriptor(key: "snapshotDate", ascending: true),
+            NSSortDescriptor(key: "createdAt", ascending: true)
+        ]
+        let snapshots = try context.fetch(snapshotRequest)
         let earliestSnapshotDate = snapshots
-            .filter { snapshot in
-                guard let portfolioID = snapshot.portfolio?.objectID else { return false }
-                return selectedPortfolioIDs.contains(portfolioID)
-            }
             .compactMap { $0.snapshotDate ?? $0.createdAt }
             .min()
         let earliestRelevantDate = periodStart
@@ -327,19 +344,20 @@ struct PortfolioRiskAnalysisService {
 
         var tradingDates = Set<Date>()
         if !heldStocks.isEmpty {
-            let priceRequest = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+            let priceRequest = NSFetchRequest<NSDictionary>(entityName: "DailyPriceBar")
             priceRequest.predicate = NSPredicate(
                 format: "stock IN %@ AND tradingDate >= %@ AND tradingDate < %@",
                 heldStocks,
                 priceHistoryStart as NSDate,
                 UTCDateBoundary.endExclusive(for: date) as NSDate
             )
+            priceRequest.resultType = .dictionaryResultType
             priceRequest.propertiesToFetch = ["tradingDate"]
-            priceRequest.returnsObjectsAsFaults = false
+            priceRequest.returnsDistinctResults = true
+            let rows = try context.fetch(priceRequest)
             tradingDates = Set(
-                try context.fetch(priceRequest).compactMap { bar in
-                    bar.tradingDate.map { UTCDateBoundary.startOfDay(for: $0) }
-                }
+                rows.compactMap { $0["tradingDate"] as? Date }
+                    .map { UTCDateBoundary.startOfDay(for: $0) }
             )
         }
 
@@ -378,12 +396,13 @@ struct PortfolioRiskAnalysisService {
             var returnCountsByDate: [Date: Int] = [:]
             for portfolioReturns in returnsByPortfolio {
                 for observation in portfolioReturns {
-                    var aggregate = returnsByDate[observation.date] ?? WeightedReturn()
+                    let day = UTCDateBoundary.startOfDay(for: observation.date)
+                    var aggregate = returnsByDate[day] ?? WeightedReturn()
                     aggregate.weightedReturnTotal +=
                         observation.dailyReturn * observation.startingValueGBP
                     aggregate.startingCapitalTotal += observation.startingValueGBP
-                    returnsByDate[observation.date] = aggregate
-                    returnCountsByDate[observation.date, default: 0] += 1
+                    returnsByDate[day] = aggregate
+                    returnCountsByDate[day, default: 0] += 1
                 }
             }
             selectedReturns = returnsByDate.compactMap { date, aggregate in
