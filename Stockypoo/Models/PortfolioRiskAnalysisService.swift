@@ -50,7 +50,7 @@ struct PortfolioRiskValuePoint {
 }
 
 enum PortfolioRiskInceptionDay {
-    static func date(
+    static func inceptionDay(
         for portfolio: Portfolio,
         localCalendar: Calendar = .current
     ) -> Date {
@@ -406,8 +406,6 @@ remove service duplicate helper    /// Runs Core Data fetches and risk calculati
             request.predicate = NSPredicate(format: "portfolio == %@", portfolio)
             holdingsByPortfolio.append(try context.fetch(request))
         }
-        var utcCalendar = Calendar(identifier: .gregorian)
-        utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let currentHoldingStocks = holdingsByPortfolio.flatMap { $0.compactMap(\.stock) }
         let tradeRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
         var tradePredicates = [
@@ -452,7 +450,7 @@ remove service duplicate helper    /// Runs Core Data fetches and risk calculati
         let priceHistoryStart = periodStart
             ?? earliestSnapshotDate
             ?? selectedPortfolios.map {
-                PortfolioRiskInceptionDay.date(for: $0)
+                PortfolioRiskInceptionDay.inceptionDay(for: $0)
             }.min()
             ?? date
 
