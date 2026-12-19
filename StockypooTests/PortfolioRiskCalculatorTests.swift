@@ -626,7 +626,7 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
             selectedPortfolioID: portfolio.id,
             period: .sixMonths,
             asOf: date,
-            persistentStoreCoordinator: persistence.container.persistentStoreCoordinator!
+            persistentStoreCoordinator: persistence.container.persistentStoreCoordinator
         )
 
         XCTAssertEqual(asynchronousReport.includedPortfolioCount, synchronousReport.includedPortfolioCount)
