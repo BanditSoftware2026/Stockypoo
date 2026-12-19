@@ -263,3 +263,162 @@ final class PortfolioRiskCalculatorTests: XCTestCase {
         XCTAssertEqual(result.stalePriceCount, 1)
     }
 }
+
+
+final class PortfolioRiskAnalysisServiceTests: XCTestCase {
+
+    func testSelectedPortfolioExcludesOtherAndArchivedPortfolios() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let date = utcDate(2026, 12, 18)
+
+        let selected = makePortfolio(in: context, name: "Selected")
+        selected.cashBalanceGBP = 25
+        let other = makePortfolio(in: context, name: "Other")
+        let archived = makePortfolio(in: context, name: "Archived")
+        archived.isArchived = true
+
+        let selectedStock = makeStock(in: context, symbol: "SEL")
+        let otherStock = makeStock(in: context, symbol: "OTH")
+        let archivedStock = makeStock(in: context, symbol: "ARC")
+        makeHolding(in: context, portfolio: selected, stock: selectedStock, quantity: 2)
+        makeHolding(in: context, portfolio: other, stock: otherStock, quantity: 10)
+        makeHolding(in: context, portfolio: archived, stock: archivedStock, quantity: 20)
+        makePrice(in: context, stock: selectedStock, date: date, close: 10)
+        makePrice(in: context, stock: otherStock, date: date, close: 10)
+        makePrice(in: context, stock: archivedStock, date: date, close: 10)
+
+        let report = try PortfolioRiskAnalysisService().analyse(
+            portfolios: [selected, other, archived],
+            selectedPortfolioID: selected.id,
+            period: .all,
+            asOf: date,
+            in: context
+        )
+
+        XCTAssertEqual(report.includedPortfolioCount, 1)
+        XCTAssertEqual(report.concentration.holdings.map(\.symbol), ["SEL"])
+        XCTAssertEqual(report.concentration.totalValueGBP, 45)
+        XCTAssertEqual(report.concentration.cashGBP, 25)
+    }
+
+    func testCombinedAnalysisMergesSameStockAcrossActivePortfoliosAndExcludesArchived() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let date = utcDate(2026, 12, 18)
+
+        let first = makePortfolio(in: context, name: "First")
+        first.cashBalanceGBP = 10
+        let second = makePortfolio(in: context, name: "Second")
+        second.cashBalanceGBP = 20
+        let archived = makePortfolio(in: context, name: "Archived")
+        archived.isArchived = true
+
+        let sharedStock = makeStock(in: context, symbol: "SHR")
+        let archivedStock = makeStock(in: context, symbol: "ARC")
+        makeHolding(in: context, portfolio: first, stock: sharedStock, quantity: 2)
+        makeHolding(in: context, portfolio: second, stock: sharedStock, quantity: 3)
+        makeHolding(in: context, portfolio: archived, stock: archivedStock, quantity: 50)
+        makePrice(in: context, stock: sharedStock, date: date, close: 10)
+        makePrice(in: context, stock: archivedStock, date: date, close: 10)
+
+        let report = try PortfolioRiskAnalysisService().analyse(
+            portfolios: [first, second, archived],
+            selectedPortfolioID: nil,
+            period: .all,
+            asOf: date,
+            in: context
+        )
+
+        XCTAssertEqual(report.includedPortfolioCount, 2)
+        XCTAssertEqual(report.concentration.holdings.count, 1)
+        XCTAssertEqual(report.concentration.holdings.first?.symbol, "SHR")
+        XCTAssertEqual(report.concentration.holdings.first?.valueGBP, 50)
+        XCTAssertEqual(report.concentration.cashGBP, 30)
+        XCTAssertEqual(report.concentration.totalValueGBP, 80)
+    }
+
+    func testMissingMarketPriceIsReportedAsIncompleteValuation() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let date = utcDate(2026, 12, 18)
+        let portfolio = makePortfolio(in: context)
+        let stock = makeStock(in: context, symbol: "NOPRICE")
+        makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 2)
+
+        let report = try PortfolioRiskAnalysisService().analyse(
+            portfolios: [portfolio],
+            selectedPortfolioID: portfolio.id,
+            period: .all,
+            asOf: date,
+            in: context
+        )
+
+        XCTAssertTrue(report.concentration.hasIncompleteValuation)
+        XCTAssertEqual(report.concentration.unpricedHoldingCount, 1)
+        XCTAssertTrue(report.concentration.holdings.isEmpty)
+        XCTAssertEqual(report.includedPortfolioCount, 1)
+    }
+
+    private func makePortfolio(
+        in context: NSManagedObjectContext,
+        name: String = "Test"
+    ) -> Portfolio {
+        Portfolio(context: context, name: name, startingCapitalGBP: 1_000)
+    }
+
+    private func makeStock(
+        in context: NSManagedObjectContext,
+        symbol: String
+    ) -> Stock {
+        Stock(
+            context: context,
+            symbol: symbol,
+            companyName: "\(symbol) Limited",
+            exchangeCode: "LSE",
+            countryCode: "GB",
+            currencyCode: "GBP"
+        )
+    }
+
+    private func makeHolding(
+        in context: NSManagedObjectContext,
+        portfolio: Portfolio,
+        stock: Stock,
+        quantity: Decimal
+    ) {
+        _ = Holding(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: quantity,
+            averageCostPerShareGBP: 5,
+            openingBalanceAsOf: utcDate(2026, 12, 1)
+        )
+    }
+
+    private func makePrice(
+        in context: NSManagedObjectContext,
+        stock: Stock,
+        date: Date,
+        close: Decimal
+    ) {
+        _ = DailyPriceBar(
+            context: context,
+            stock: stock,
+            tradingDate: date,
+            openPrice: close,
+            highPrice: close,
+            lowPrice: close,
+            closePrice: close,
+            currencyCode: "GBP",
+            sourceIdentifier: "risk-service-test"
+        )
+    }
+
+    private func utcDate(_ year: Int, _ month: Int, _ day: Int) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar.date(from: DateComponents(year: year, month: month, day: day))!
+    }
+}
