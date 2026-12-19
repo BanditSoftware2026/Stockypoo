@@ -143,16 +143,40 @@ enum PortfolioCorrelationCalculator {
         holdings: [PortfolioCorrelationHolding],
         minimumObservations: Int = minimumObservations
     ) -> [PortfolioCorrelationCell] {
-        let returnSeries = holdings.map { returns(from: $0.prices) }
         var cells: [PortfolioCorrelationCell] = []
 
         for firstIndex in holdings.indices {
             for secondIndex in firstIndex..<holdings.count {
                 let first = holdings[firstIndex]
                 let second = holdings[secondIndex]
+                // Calculate both return series over the same shared price dates.
+                // This prevents a missing quote for one security from turning
+                // its next available multi-day move into a one-day comparison.
+                let commonPriceDates = Set(first.prices.keys)
+                    .intersection(second.prices.keys)
+                    .sorted()
+                var firstReturns: [Date: Double] = [:]
+                var secondReturns: [Date: Double] = [:]
+
+                if commonPriceDates.count > 1 {
+                    for index in 1..<commonPriceDates.count {
+                        let previousDate = commonPriceDates[index - 1]
+                        let currentDate = commonPriceDates[index]
+                        guard let firstPrevious = first.prices[previousDate],
+                              let firstCurrent = first.prices[currentDate],
+                              let secondPrevious = second.prices[previousDate],
+                              let secondCurrent = second.prices[currentDate] else { continue }
+                        let firstBase = NSDecimalNumber(decimal: firstPrevious).doubleValue
+                        let secondBase = NSDecimalNumber(decimal: secondPrevious).doubleValue
+                        guard firstBase > 0, secondBase > 0 else { continue }
+                        firstReturns[currentDate] = NSDecimalNumber(decimal: firstCurrent).doubleValue / firstBase - 1
+                        secondReturns[currentDate] = NSDecimalNumber(decimal: secondCurrent).doubleValue / secondBase - 1
+                    }
+                }
+
                 let result = coefficient(
-                    first: returnSeries[firstIndex],
-                    second: returnSeries[secondIndex],
+                    first: firstReturns,
+                    second: secondReturns,
                     minimumObservations: minimumObservations
                 )
                 cells.append(
