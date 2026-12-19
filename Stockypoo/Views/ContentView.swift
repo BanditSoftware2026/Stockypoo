@@ -88,6 +88,7 @@ struct ContentView: View {
                     ToolbarItem(placement: .navigationBarTrailing) {
                         EditButton()
                             .accessibilityLabel("Reorder portfolios")
+                            .help("Reorder portfolios")
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
