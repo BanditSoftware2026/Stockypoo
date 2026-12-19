@@ -247,6 +247,7 @@ struct PortfolioDiversificationService {
             stocks.compactMap { stock in stock.id.map { ($0, stock) } },
             uniquingKeysWith: { first, _ in first }
         )
+        let heldStockIDs = Set(currentHoldings.compactMap { $0.stock?.id })
         let pricedIDs = Set(valueByStock.keys)
         let pricedHoldings = pricedIDs.compactMap { stockID -> PortfolioCorrelationHolding? in
             guard let stock = stockByID[stockID], let symbol = stock.symbol else { return nil }
@@ -262,9 +263,9 @@ struct PortfolioDiversificationService {
         }.sorted { $0.marketValueGBP > $1.marketValueGBP }
 
         let totalValue = pricedHoldings.reduce(Decimal.zero) { $0 + $1.marketValueGBP }
-        let unpricedCount = max(0, currentHoldings.count - pricedHoldings.count)
-        let coverage = currentHoldings.isEmpty ? 100.0
-            : Double(pricedHoldings.count) / Double(currentHoldings.count) * 100
+        let unpricedCount = max(0, heldStockIDs.count - pricedHoldings.count)
+        let coverage = heldStockIDs.isEmpty ? 100.0
+            : Double(pricedHoldings.count) / Double(heldStockIDs.count) * 100
 
         func exposure(_ key: (PortfolioCorrelationHolding) -> String) -> [PortfolioExposureItem] {
             guard totalValue > .zero else { return [] }
@@ -488,7 +489,7 @@ struct PortfolioDiversificationView: View {
                         HStack {
                             Text(item.name)
                             Spacer()
-                            Text(item.percentage, format: .percent.precision(.fractionLength(1)))
+                            Text(item.percentage.formatted(.number.precision(.fractionLength(1))) + "%")
                                 .monospacedDigit()
                         }
                         ProgressView(value: item.percentage, total: 100)
