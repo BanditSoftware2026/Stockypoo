@@ -515,6 +515,14 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
         incompleteDuplicate.totalPortfolioValueGBP = 900
         incompleteDuplicate.isValuationComplete = false
 
+        let completeDuplicate = PortfolioPerformanceSnapshot(context: context)
+        completeDuplicate.id = UUID()
+        completeDuplicate.portfolio = portfolio
+        completeDuplicate.snapshotDate = firstDate.addingTimeInterval(10 * 86_400 + 43_200)
+        completeDuplicate.createdAt = completeDuplicate.snapshotDate
+        completeDuplicate.totalPortfolioValueGBP = 100
+        completeDuplicate.isValuationComplete = true
+
         let periodStart = PortfolioRiskPeriod.oneMonth.startDate(asOf: asOf)!
         let lookbackDate = periodStart.addingTimeInterval(-3 * 86_400)
         makePrice(in: context, stock: stock, date: lookbackDate, close: 10)
@@ -535,6 +543,7 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
 
         XCTAssertEqual(report.returnObservationCount, 20)
         XCTAssertEqual(report.metrics?.observationCount, 20)
+        XCTAssertEqual(report.metrics?.drawdownSeries.count, 21)
         XCTAssertEqual(report.metrics?.maximumDrawdownPercent ?? 0, 0, accuracy: 0.000001)
     }
 
