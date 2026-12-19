@@ -454,6 +454,7 @@ struct PortfolioDiversificationView: View {
     @State private var selectedCell: PortfolioCorrelationCell?
     @State private var isLoading = false
     @State private var errorMessage: String?
+    @State private var refreshRequestID = UUID()
 
     private var activePortfolios: [Portfolio] { portfolios.filter { !$0.isArchived && $0.id != nil } }
     private var selectedPortfolios: [Portfolio] {
@@ -512,6 +513,13 @@ struct PortfolioDiversificationView: View {
         .onAppear(perform: refresh)
         .onChange(of: period) { _ in refresh() }
         .onChange(of: selectedPortfolioID) { _ in refresh() }
+        .onChange(of: activePortfolios.compactMap(\\.id)) { _ in
+            if let selectedPortfolioID,
+               !activePortfolios.contains(where: { $0.id == selectedPortfolioID }) {
+                self.selectedPortfolioID = nil
+            }
+            refresh()
+        }
     }
 
     private func refresh() {
@@ -519,8 +527,11 @@ struct PortfolioDiversificationView: View {
         let coordinator = context.persistentStoreCoordinator
         guard !objectIDs.isEmpty, let coordinator else {
             report = nil
+            isLoading = false
             return
         }
+        let requestID = UUID()
+        refreshRequestID = requestID
         isLoading = true
         errorMessage = nil
         Task {
@@ -532,11 +543,13 @@ struct PortfolioDiversificationView: View {
                     persistentStoreCoordinator: coordinator
                 )
                 await MainActor.run {
+                    guard refreshRequestID == requestID else { return }
                     report = result
                     isLoading = false
                 }
             } catch {
                 await MainActor.run {
+                    guard refreshRequestID == requestID else { return }
                     errorMessage = error.localizedDescription
                     isLoading = false
                 }
