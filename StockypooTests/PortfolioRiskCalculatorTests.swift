@@ -613,18 +613,22 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
         let incompleteDuplicate = PortfolioPerformanceSnapshot(context: context)
         incompleteDuplicate.id = UUID()
         incompleteDuplicate.portfolio = portfolio
-        incompleteDuplicate.snapshotDate = firstDate.addingTimeInterval(10 * 86_400)
-        incompleteDuplicate.createdAt = incompleteDuplicate.snapshotDate
-        incompleteDuplicate.totalPortfolioValueGBP = 900
-        incompleteDuplicate.isValuationComplete = false
-
+        let duplicateDay = dates[10]
         let completeDuplicate = PortfolioPerformanceSnapshot(context: context)
         completeDuplicate.id = UUID()
         completeDuplicate.portfolio = portfolio
-        completeDuplicate.snapshotDate = firstDate.addingTimeInterval(10 * 86_400 + 43_200)
+        completeDuplicate.snapshotDate = duplicateDay.addingTimeInterval(43_200)
         completeDuplicate.createdAt = completeDuplicate.snapshotDate
         completeDuplicate.totalPortfolioValueGBP = 100
         completeDuplicate.isValuationComplete = true
+
+        let incompleteDuplicate = PortfolioPerformanceSnapshot(context: context)
+        incompleteDuplicate.id = UUID()
+        incompleteDuplicate.portfolio = portfolio
+        incompleteDuplicate.snapshotDate = duplicateDay.addingTimeInterval(64_800)
+        incompleteDuplicate.createdAt = incompleteDuplicate.snapshotDate
+        incompleteDuplicate.totalPortfolioValueGBP = 900
+        incompleteDuplicate.isValuationComplete = false
 
         let periodStart = PortfolioRiskPeriod.oneMonth.startDate(asOf: asOf)!
         let lookbackDate = periodStart.addingTimeInterval(-3 * 86_400)
@@ -691,7 +695,9 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
             makeSnapshot(
                 in: context,
                 portfolio: portfolio,
-                date: date,
+                date: date == dates[0]
+                    ? date.addingTimeInterval(17 * 3_600)
+                    : date,
                 value: 1_000
             )
         }
