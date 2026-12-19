@@ -341,12 +341,22 @@ struct PortfolioRiskAnalysisService {
         utcCalendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let currentHoldingStocks = holdingsByPortfolio.flatMap { $0.compactMap(\.stock) }
         let tradeRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
-        tradeRequest.predicate = NSPredicate(
-            format: "portfolio IN %@ AND statusRawValue == %@ AND executedAt < %@",
-            selectedPortfolios,
-            TransactionStatus.completed.rawValue,
-            UTCDateBoundary.endExclusive(for: date) as NSDate
-        )
+        var tradePredicates = [
+            NSPredicate(
+                format: "portfolio IN %@ AND statusRawValue == %@ AND executedAt < %@",
+                selectedPortfolios,
+                TransactionStatus.completed.rawValue,
+                UTCDateBoundary.endExclusive(for: date) as NSDate
+            )
+        ]
+        if let periodStart {
+            let historyStart = utcCalendar.date(byAdding: .day, value: -7, to: periodStart)
+                ?? periodStart
+            tradePredicates.append(
+                NSPredicate(format: "executedAt >= %@", historyStart as NSDate)
+            )
+        }
+        tradeRequest.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: tradePredicates)
         let historicalTradeStocks = try context.fetch(tradeRequest).compactMap(\.stock)
         var stocksByID: [UUID: Stock] = [:]
         for stock in currentHoldingStocks + historicalTradeStocks {
