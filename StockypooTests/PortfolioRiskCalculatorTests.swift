@@ -8,7 +8,7 @@ final class PortfolioRiskCalculatorTests: XCTestCase {
 
     func testDailyReturnsUsesTradingDatesAndConsecutiveCompleteValuations() {
         let start = Date(timeIntervalSince1970: 1_700_000_000)
-        let calendar = Calendar(identifier: .gregorian)
+        let calendar = utcCalendar
         let dayOne = calendar.date(byAdding: .day, value: 1, to: start)!
         let dayTwo = calendar.date(byAdding: .day, value: 2, to: start)!
         let points = [
@@ -123,6 +123,73 @@ final class PortfolioRiskCalculatorTests: XCTestCase {
 
         XCTAssertEqual(returns.count, 1)
         XCTAssertEqual(returns[0].dailyReturn, 0.1, accuracy: 0.000001)
+    }
+
+    func testWeekendSnapshotIsIgnoredBetweenFridayAndMonday() {
+        let friday = UTCDateBoundary.startOfDay(
+            for: Date(timeIntervalSince1970: 1_700_000_000)
+        )
+        let saturday = friday.addingTimeInterval(86_400)
+        let monday = friday.addingTimeInterval(3 * 86_400)
+        let points = [
+            PortfolioRiskValuePoint(date: friday, valueGBP: 100),
+            PortfolioRiskValuePoint(date: saturday, valueGBP: 999),
+            PortfolioRiskValuePoint(date: monday, valueGBP: 105)
+        ]
+
+        let returns = calculator.dailyReturns(
+            from: points,
+            tradingDates: [friday, monday]
+        )
+
+        XCTAssertEqual(returns.count, 1)
+        XCTAssertEqual(returns[0].dailyReturn, 0.05, accuracy: 0.000001)
+    }
+
+    func testRiskPeriodAllHasNoStartDateAndMonthSubtractionUsesUTC() {
+        let asOf = Date(timeIntervalSince1970: 1_685_520_000) // 31 May 2023 UTC
+        XCTAssertNil(PortfolioRiskPeriod.all.startDate(asOf: asOf))
+
+        let expected = utcCalendar.date(
+            from: DateComponents(year: 2023, month: 2, day: 28, hour: 0)
+        )
+        let actual = PortfolioRiskPeriod.threeMonths.startDate(asOf: asOf)
+        XCTAssertEqual(actual, expected)
+    }
+
+    func testConcentrationClampsNegativeCashAndMergesCountryCase() {
+        let holdings = [
+            PortfolioRiskHoldingExposure(
+                stockID: UUID(), symbol: "AAA", companyName: "Alpha",
+                countryCode: "us", assetType: "stock", valueGBP: 60
+            ),
+            PortfolioRiskHoldingExposure(
+                stockID: UUID(), symbol: "BBB", companyName: "Beta",
+                countryCode: "US", assetType: "stock", valueGBP: 40
+            ),
+            PortfolioRiskHoldingExposure(
+                stockID: UUID(), symbol: "ZERO", companyName: "Zero",
+                countryCode: "GB", assetType: "stock", valueGBP: 0
+            ),
+            PortfolioRiskHoldingExposure(
+                stockID: UUID(), symbol: "NEG", companyName: "Negative",
+                countryCode: "GB", assetType: "stock", valueGBP: -10
+            )
+        ]
+
+        let result = concentrationCalculator.calculate(
+            holdings: holdings,
+            cashGBP: -25,
+            unpricedHoldingCount: 0,
+            stalePriceCount: 0
+        )
+
+        XCTAssertEqual(result.totalValueGBP, 100)
+        XCTAssertEqual(result.cashGBP, 0)
+        XCTAssertEqual(result.holdings.count, 2)
+        XCTAssertEqual(result.countryAllocations.count, 1)
+        XCTAssertEqual(result.countryAllocations[0].label, "US")
+        XCTAssertEqual(result.countryAllocations[0].weightPercent, 100, accuracy: 0.000001)
     }
 
     private var utcCalendar: Calendar {
