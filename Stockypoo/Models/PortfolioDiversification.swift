@@ -1,0 +1,502 @@
+import Foundation
+import CoreData
+import SwiftUI
+
+// MARK: - Correlation models
+
+enum PortfolioCorrelationPeriod: String, CaseIterable, Identifiable {
+    case oneMonth = "1M"
+    case threeMonths = "3M"
+    case sixMonths = "6M"
+    case oneYear = "1Y"
+    case threeYears = "3Y"
+    case fiveYears = "5Y"
+
+    var id: String { rawValue }
+
+    func startDate(asOf date: Date) -> Date {
+        let months: Int
+        switch self {
+        case .oneMonth: months = 1
+        case .threeMonths: months = 3
+        case .sixMonths: months = 6
+        case .oneYear: months = 12
+        case .threeYears: months = 36
+        case .fiveYears: months = 60
+        }
+        return Calendar(identifier: .gregorian).date(
+            byAdding: .month,
+            value: -months,
+            to: UTCDateBoundary.startOfDay(for: date)
+        ) ?? date
+    }
+}
+
+struct PortfolioCorrelationHolding: Identifiable {
+    let stockID: UUID
+    let symbol: String
+    let companyName: String
+    let countryCode: String
+    let sector: String?
+    let marketValueGBP: Decimal
+    let prices: [Date: Decimal]
+
+    var id: UUID { stockID }
+}
+
+struct PortfolioCorrelationCell: Identifiable {
+    let firstStockID: UUID
+    let secondStockID: UUID
+    let firstSymbol: String
+    let secondSymbol: String
+    let coefficient: Double?
+    let observationCount: Int
+
+    var id: String { "\(firstStockID.uuidString)-\(secondStockID.uuidString)" }
+}
+
+struct PortfolioExposureItem: Identifiable {
+    let name: String
+    let valueGBP: Decimal
+    let percentage: Double
+    var id: String { name }
+}
+
+struct PortfolioDiversificationReport {
+    let holdings: [PortfolioCorrelationHolding]
+    let correlations: [PortfolioCorrelationCell]
+    let countryExposure: [PortfolioExposureItem]
+    let sectorExposure: [PortfolioExposureItem]
+    let totalMarketValueGBP: Decimal
+    let pricedHoldingCount: Int
+    let unpricedHoldingCount: Int
+    let priceCoveragePercentage: Double
+    let period: PortfolioCorrelationPeriod
+    let minimumObservations: Int
+}
+
+// MARK: - Correlation calculator
+
+enum PortfolioCorrelationCalculator {
+    static let minimumObservations = 20
+
+    static func returns(from prices: [Date: Decimal]) -> [Date: Double] {
+        let ordered = prices
+            .filter { $0.value > .zero }
+            .sorted { $0.key < $1.key }
+
+        guard ordered.count > 1 else { return [:] }
+
+        var result: [Date: Double] = [:]
+        for index in 1..<ordered.count {
+            let previous = NSDecimalNumber(decimal: ordered[index - 1].value).doubleValue
+            let current = NSDecimalNumber(decimal: ordered[index].value).doubleValue
+            guard previous.isFinite, current.isFinite, previous > 0 else { continue }
+            let change = current / previous - 1
+            guard change.isFinite else { continue }
+            result[ordered[index].key] = change
+        }
+        return result
+    }
+
+    static func coefficient(
+        first: [Date: Double],
+        second: [Date: Double],
+        minimumObservations: Int = minimumObservations
+    ) -> (value: Double?, count: Int) {
+        let commonDates = Set(first.keys).intersection(second.keys).sorted()
+        let pairs = commonDates.compactMap { date -> (Double, Double)? in
+            guard let x = first[date], let y = second[date],
+                  x.isFinite, y.isFinite else { return nil }
+            return (x, y)
+        }
+
+        guard pairs.count >= minimumObservations else {
+            return (nil, pairs.count)
+        }
+
+        let count = Double(pairs.count)
+        let meanX = pairs.reduce(0) { $0 + $1.0 } / count
+        let meanY = pairs.reduce(0) { $0 + $1.1 } / count
+        var covariance = 0.0
+        var varianceX = 0.0
+        var varianceY = 0.0
+
+        for (x, y) in pairs {
+            let dx = x - meanX
+            let dy = y - meanY
+            covariance += dx * dy
+            varianceX += dx * dx
+            varianceY += dy * dy
+        }
+
+        guard varianceX > 0, varianceY > 0 else {
+            return (nil, pairs.count)
+        }
+
+        let value = covariance / sqrt(varianceX * varianceY)
+        guard value.isFinite else { return (nil, pairs.count) }
+        return (min(1, max(-1, value)), pairs.count)
+    }
+
+    static func matrix(
+        holdings: [PortfolioCorrelationHolding],
+        minimumObservations: Int = minimumObservations
+    ) -> [PortfolioCorrelationCell] {
+        let returnSeries = holdings.map { returns(from: $0.prices) }
+        var cells: [PortfolioCorrelationCell] = []
+
+        for firstIndex in holdings.indices {
+            for secondIndex in firstIndex..<holdings.count {
+                let first = holdings[firstIndex]
+                let second = holdings[secondIndex]
+                let result = coefficient(
+                    first: returnSeries[firstIndex],
+                    second: returnSeries[secondIndex],
+                    minimumObservations: minimumObservations
+                )
+                cells.append(
+                    PortfolioCorrelationCell(
+                        firstStockID: first.stockID,
+                        secondStockID: second.stockID,
+                        firstSymbol: first.symbol,
+                        secondSymbol: second.symbol,
+                        coefficient: result.value,
+                        observationCount: result.count
+                    )
+                )
+            }
+        }
+        return cells
+    }
+}
+
+// MARK: - Data service
+
+struct PortfolioDiversificationService {
+    func analyseAsync(
+        portfolioObjectIDs: [NSManagedObjectID],
+        period: PortfolioCorrelationPeriod,
+        asOf date: Date = Date(),
+        persistentStoreCoordinator: NSPersistentStoreCoordinator
+    ) async throws -> PortfolioDiversificationReport {
+        try await withCheckedThrowingContinuation { continuation in
+            let context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+            context.persistentStoreCoordinator = persistentStoreCoordinator
+            context.perform {
+                do {
+                    let portfolios = portfolioObjectIDs.compactMap {
+                        try? context.existingObject(with: $0) as? Portfolio
+                    }.filter { !$0.isArchived }
+                    let report = try self.analyse(portfolios: portfolios, period: period, asOf: date, in: context)
+                    continuation.resume(returning: report)
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    func analyse(
+        portfolios: [Portfolio],
+        period: PortfolioCorrelationPeriod,
+        asOf date: Date,
+        in context: NSManagedObjectContext
+    ) throws -> PortfolioDiversificationReport {
+        let active = portfolios.filter { !$0.isArchived }
+        let holdingsRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        holdingsRequest.predicate = NSPredicate(format: "portfolio IN %@", active)
+        let currentHoldings = try context.fetch(holdingsRequest)
+        let stocks = Array(Set(currentHoldings.compactMap(\.stock)))
+        let startDate = period.startDate(asOf: date)
+
+        let priceRequest = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+        priceRequest.predicate = NSPredicate(
+            format: "stock IN %@ AND tradingDate >= %@ AND tradingDate < %@",
+            stocks,
+            UTCDateBoundary.startOfDay(for: startDate) as NSDate,
+            UTCDateBoundary.endExclusive(for: date) as NSDate
+        )
+        priceRequest.sortDescriptors = [
+            NSSortDescriptor(key: "tradingDate", ascending: true),
+            NSSortDescriptor(key: "fetchedAt", ascending: true)
+        ]
+        priceRequest.relationshipKeyPathsForPrefetching = ["stock"]
+        let bars = try context.fetch(priceRequest)
+
+        var pricesByStock: [UUID: [Date: Decimal]] = [:]
+        for bar in bars {
+            guard let stockID = bar.stock?.id,
+                  let date = bar.tradingDate else { continue }
+            let price = (bar.adjustedClosePrice ?? bar.closePrice)?.decimalValue ?? .zero
+            guard price > .zero else { continue }
+            pricesByStock[stockID, default: [:]][UTCDateBoundary.startOfDay(for: date)] = price
+        }
+
+        let valuationService = PortfolioMarketValuationService()
+        var valueByStock: [UUID: Decimal] = [:]
+        for portfolio in active {
+            let valuation = try valuationService.calculate(for: portfolio, asOf: date, in: context)
+            for holding in valuation.holdings {
+                guard let value = holding.marketValueGBP, value > .zero else { continue }
+                valueByStock[holding.stockID, default: .zero] += value
+            }
+        }
+
+        let stockByID = Dictionary(
+            stocks.compactMap { stock in stock.id.map { ($0, stock) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let pricedIDs = Set(valueByStock.keys)
+        let pricedHoldings = pricedIDs.compactMap { stockID -> PortfolioCorrelationHolding? in
+            guard let stock = stockByID[stockID], let symbol = stock.symbol else { return nil }
+            return PortfolioCorrelationHolding(
+                stockID: stockID,
+                symbol: symbol,
+                companyName: stock.companyName ?? symbol,
+                countryCode: stock.countryCode ?? "",
+                sector: stock.value(forKey: "sectorCategory") as? String,
+                marketValueGBP: valueByStock[stockID] ?? .zero,
+                prices: pricesByStock[stockID] ?? [:]
+            )
+        }.sorted { $0.marketValueGBP > $1.marketValueGBP }
+
+        let totalValue = pricedHoldings.reduce(Decimal.zero) { $0 + $1.marketValueGBP }
+        let unpricedCount = max(0, currentHoldings.count - pricedHoldings.count)
+        let coverage = currentHoldings.isEmpty ? 100.0
+            : Double(pricedHoldings.count) / Double(currentHoldings.count) * 100
+
+        func exposure(_ key: (PortfolioCorrelationHolding) -> String) -> [PortfolioExposureItem] {
+            guard totalValue > .zero else { return [] }
+            let grouped = Dictionary(grouping: pricedHoldings) { holding in
+                let value = key(holding).trimmingCharacters(in: .whitespacesAndNewlines)
+                return value.isEmpty ? "Unknown" : value
+            }
+            return grouped.map { name, holdings in
+                let value = holdings.reduce(Decimal.zero) { $0 + $1.marketValueGBP }
+                return PortfolioExposureItem(
+                    name: name,
+                    valueGBP: value,
+                    percentage: NSDecimalNumber(decimal: value / totalValue * 100).doubleValue
+                )
+            }.sorted { $0.valueGBP > $1.valueGBP }
+        }
+
+        return PortfolioDiversificationReport(
+            holdings: pricedHoldings,
+            correlations: PortfolioCorrelationCalculator.matrix(holdings: pricedHoldings),
+            countryExposure: exposure(\.countryCode),
+            sectorExposure: exposure { $0.sector ?? "Unknown" },
+            totalMarketValueGBP: totalValue,
+            pricedHoldingCount: pricedHoldings.count,
+            unpricedHoldingCount: unpricedCount,
+            priceCoveragePercentage: coverage,
+            period: period,
+            minimumObservations: PortfolioCorrelationCalculator.minimumObservations
+        )
+    }
+}
+
+// MARK: - Dashboard
+
+struct PortfolioDiversificationView: View {
+    @Environment(\.managedObjectContext) private var context
+    @FetchRequest(sortDescriptors: [NSSortDescriptor(key: "name", ascending: true)])
+    private var portfolios: FetchedResults<Portfolio>
+
+    @State private var period: PortfolioCorrelationPeriod = .oneYear
+    @State private var report: PortfolioDiversificationReport?
+    @State private var selectedCell: PortfolioCorrelationCell?
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+
+    private var activePortfolios: [Portfolio] { portfolios.filter { !$0.isArchived } }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Picker("Period", selection: $period) {
+                    ForEach(PortfolioCorrelationPeriod.allCases) { item in
+                        Text(item.rawValue).tag(item)
+                    }
+                }
+                .pickerStyle(.segmented)
+
+                if isLoading {
+                    ProgressView("Analysing diversification…")
+                        .frame(maxWidth: .infinity)
+                }
+                if let errorMessage {
+                    ContentUnavailableView("Diversification unavailable", systemImage: "chart.xyaxis.line", description: Text(errorMessage))
+                } else if let report {
+                    coverageSection(report)
+                    correlationSection(report)
+                    exposureSection(title: "Sector exposure", items: report.sectorExposure)
+                    exposureSection(title: "Geographical exposure", items: report.countryExposure)
+                } else if !isLoading {
+                    ContentUnavailableView("No diversification data", systemImage: "chart.xyaxis.line", description: Text("Add holdings and import historical market prices to calculate diversification."))
+                }
+            }
+            .padding()
+        }
+        .navigationTitle("Diversification")
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(action: refresh) {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .accessibilityLabel("Refresh diversification")
+            }
+        }
+        .onAppear(perform: refresh)
+        .onChange(of: period) { _, _ in refresh() }
+    }
+
+    private func refresh() {
+        let objectIDs = activePortfolios.map(\.objectID)
+        let coordinator = context.persistentStoreCoordinator
+        guard !objectIDs.isEmpty, let coordinator else {
+            report = nil
+            return
+        }
+        isLoading = true
+        errorMessage = nil
+        Task {
+            do {
+                let result = try await PortfolioDiversificationService().analyseAsync(
+                    portfolioObjectIDs: objectIDs,
+                    period: period,
+                    persistentStoreCoordinator: coordinator
+                )
+                await MainActor.run {
+                    report = result
+                    isLoading = false
+                }
+            } catch {
+                await MainActor.run {
+                    errorMessage = error.localizedDescription
+                    isLoading = false
+                }
+            }
+        }
+    }
+
+    private func coverageSection(_ report: PortfolioDiversificationReport) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Data coverage").font(.headline)
+            HStack {
+                Label("\(report.pricedHoldingCount) priced", systemImage: "checkmark.circle")
+                Spacer()
+                Text("\(report.unpricedHoldingCount) unavailable")
+                    .foregroundStyle(.secondary)
+            }
+            ProgressView(value: report.priceCoveragePercentage, total: 100)
+            Text("Historical correlation requires at least \(report.minimumObservations) aligned daily returns for each pair. Current price coverage: \(report.priceCoveragePercentage, specifier: "%.0f")%.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding()
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func correlationSection(_ report: PortfolioDiversificationReport) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Correlation heatmap").font(.headline)
+            if report.holdings.isEmpty {
+                Text("No priced holdings are available.")
+                    .foregroundStyle(.secondary)
+            } else if report.holdings.count > 12 {
+                Text("The heatmap is limited to the 12 largest priced holdings. Exposure calculations include all priced holdings.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            let visibleHoldings = Array(report.holdings.prefix(12))
+            let visibleIDs = Set(visibleHoldings.map(\.stockID))
+            let cells = report.correlations.filter {
+                visibleIDs.contains($0.firstStockID) && visibleIDs.contains($0.secondStockID)
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: visibleHoldings.count + 1), spacing: 3) {
+                Text("")
+                ForEach(visibleHoldings) { holding in
+                    Text(holding.symbol)
+                        .font(.system(size: 9, weight: .semibold))
+                        .lineLimit(1)
+                        .rotationEffect(.degrees(-45))
+                        .frame(height: 42)
+                }
+                ForEach(visibleHoldings) { rowHolding in
+                    Text(rowHolding.symbol)
+                        .font(.system(size: 9, weight: .semibold))
+                        .lineLimit(1)
+                    ForEach(visibleHoldings) { columnHolding in
+                        let cell = cells.first {
+                            ($0.firstStockID == rowHolding.stockID && $0.secondStockID == columnHolding.stockID)
+                            || ($0.firstStockID == columnHolding.stockID && $0.secondStockID == rowHolding.stockID)
+                        }
+                        Button {
+                            selectedCell = cell
+                        } label: {
+                            Text(cell?.coefficient.map { String(format: "%.2f", $0) } ?? "—")
+                                .font(.system(size: 9, weight: .medium, design: .rounded))
+                                .foregroundStyle(.primary)
+                                .frame(maxWidth: .infinity, minHeight: 30)
+                                .background(correlationColour(cell?.coefficient))
+                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(cell == nil)
+                        .accessibilityLabel("\(rowHolding.symbol) and \(columnHolding.symbol), \(cell?.coefficient.map { String(format: "%.2f", $0) } ?? "insufficient data"), \(cell?.observationCount ?? 0) observations")
+                    }
+                }
+            }
+            if let selectedCell {
+                Text("\(selectedCell.firstSymbol) / \(selectedCell.secondSymbol): \(selectedCell.coefficient.map { String(format: "%.3f", $0) } ?? "Insufficient data") · \(selectedCell.observationCount) aligned observations")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            HStack {
+                Text("−1 Strong negative")
+                Spacer()
+                Text("0")
+                Spacer()
+                Text("+1 Strong positive")
+            }
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private func correlationColour(_ value: Double?) -> Color {
+        guard let value else { return Color.gray.opacity(0.12) }
+        if value < -0.5 { return Color.blue.opacity(0.35) }
+        if value < -0.15 { return Color.blue.opacity(0.18) }
+        if value > 0.5 { return Color.red.opacity(0.35) }
+        if value > 0.15 { return Color.red.opacity(0.18) }
+        return Color.gray.opacity(0.12)
+    }
+
+    private func exposureSection(title: String, items: [PortfolioExposureItem]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.headline)
+            if items.isEmpty {
+                Text("No exposure data available.")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(items) { item in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text(item.name)
+                            Spacer()
+                            Text(item.percentage, format: .percent.precision(.fractionLength(1)))
+                                .monospacedDigit()
+                        }
+                        ProgressView(value: item.percentage, total: 100)
+                    }
+                }
+            }
+        }
+        .padding()
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+    }
+}
