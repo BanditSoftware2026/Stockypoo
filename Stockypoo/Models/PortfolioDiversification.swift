@@ -486,7 +486,19 @@ struct PortfolioDiversificationView: View {
                         .frame(maxWidth: .infinity)
                 }
                 if let errorMessage {
-                    ContentUnavailableView("Diversification unavailable", systemImage: "chart.xyaxis.line", description: Text(errorMessage))
+                    VStack(spacing: 8) {
+                        Image(systemName: "chart.xyaxis.line")
+                            .font(.largeTitle)
+                            .foregroundStyle(.secondary)
+                        Text("Diversification unavailable")
+                            .font(.headline)
+                        Text(errorMessage)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 32)
                 } else if let report {
                     coverageSection(report)
                     correlationSection(report)
@@ -494,7 +506,19 @@ struct PortfolioDiversificationView: View {
                     exposureSection(title: "Sector exposure", items: report.sectorExposure)
                     exposureSection(title: "Geographical exposure", items: report.countryExposure)
                 } else if !isLoading {
-                    ContentUnavailableView("No diversification data", systemImage: "chart.xyaxis.line", description: Text("Add holdings and import historical market prices to calculate diversification."))
+                    VStack(spacing: 8) {
+                        Image(systemName: "chart.xyaxis.line")
+                            .font(.largeTitle)
+                            .foregroundStyle(.secondary)
+                        Text("No diversification data")
+                            .font(.headline)
+                        Text("Add holdings and import historical market prices to calculate diversification.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 32)
                 }
             }
             .padding()
