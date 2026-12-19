@@ -459,7 +459,10 @@ struct PortfolioRiskAnalysisService {
             )
             priceRequest.resultType = .dictionaryResultType
             priceRequest.returnsDistinctResults = true
-            if let tradingDateProperty = priceRequest.entity?.propertiesByName["tradingDate"] {
+            if let tradingDateProperty = NSEntityDescription.entity(
+                forEntityName: "DailyPriceBar",
+                in: context
+            )?.propertiesByName["tradingDate"] {
                 priceRequest.propertiesToFetch = [tradingDateProperty]
             } else {
                 throw NSError(
