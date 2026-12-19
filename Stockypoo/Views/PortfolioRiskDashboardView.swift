@@ -15,6 +15,7 @@ struct PortfolioRiskDashboardView: View {
     @State private var selectedPeriod: PortfolioRiskPeriod = .oneYear
     @State private var report: PortfolioRiskAnalysisReport?
     @State private var errorMessage: String?
+    @State private var refreshRequestID = UUID()
 
     private var activePortfolios: [Portfolio] {
         portfolios.filter { !$0.isArchived && $0.id != nil }
@@ -395,19 +396,34 @@ struct PortfolioRiskDashboardView: View {
 
     private func refreshAnalysis() {
         errorMessage = nil
-
-        // This calculation currently runs synchronously on the view context.
-        // Do not show a spinner that cannot render while the main thread is busy.
-        do {
-            report = try PortfolioRiskAnalysisService().analyse(
-                portfolios: Array(portfolios),
-                selectedPortfolioID: selectedPortfolioID,
-                period: selectedPeriod,
-                in: context
-            )
-        } catch {
+        guard let persistentStoreCoordinator = context.persistentStoreCoordinator else {
             report = nil
-            errorMessage = error.localizedDescription
+            errorMessage = "Portfolio data is unavailable."
+            return
+        }
+
+        // Pass object IDs across queues; managed objects stay on their owning context.
+        let portfolioObjectIDs = Array(portfolios.map(\.objectID))
+        let requestedPortfolioID = selectedPortfolioID
+        let requestedPeriod = selectedPeriod
+        let requestID = UUID()
+        refreshRequestID = requestID
+
+        Task {
+            do {
+                let refreshedReport = try await PortfolioRiskAnalysisService().analyseAsync(
+                    portfolioObjectIDs: portfolioObjectIDs,
+                    selectedPortfolioID: requestedPortfolioID,
+                    period: requestedPeriod,
+                    persistentStoreCoordinator: persistentStoreCoordinator
+                )
+                guard refreshRequestID == requestID else { return }
+                report = refreshedReport
+            } catch {
+                guard refreshRequestID == requestID else { return }
+                report = nil
+                errorMessage = error.localizedDescription
+            }
         }
     }
 }
