@@ -489,9 +489,10 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
         let stock = makeStock(in: context, symbol: "PERIOD")
         makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 1)
 
-        let firstDate = utcDate(2026, 11, 28)
-        for index in 0..<21 {
-            let date = firstDate.addingTimeInterval(Double(index * 86_400))
+        // Model actual weekday-only market history, not weekend price bars.
+        let dates = weekdayDates(starting: utcDate(2026, 11, 18), count: 21)
+        let firstDate = dates[0]
+        for date in dates {
             makePrice(in: context, stock: stock, date: date, close: 10)
             makeSnapshot(in: context, portfolio: portfolio, date: date, value: 100)
         }
@@ -611,6 +612,16 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
         let date = utcDate(2026, 12, 18)
         let portfolio = makePortfolio(in: context, name: "Async parity")
         portfolio.cashBalanceGBP = 250
+        let dates = (0..<21).map { index in
+            utcDate(2026, 11, 28).addingTimeInterval(Double(index * 86_400))
+        }
+        portfolio.startDate = dates[0]
+        let stock = makeStock(in: context, symbol: "ASYNC")
+        makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 1)
+        for date in dates {
+            makePrice(in: context, stock: stock, date: date, close: 10)
+            makeSnapshot(in: context, portfolio: portfolio, date: date, value: 1_000)
+        }
         try context.save()
 
         let service = PortfolioRiskAnalysisService()
@@ -634,6 +645,24 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
         XCTAssertEqual(asynchronousReport.concentration.totalValueGBP, synchronousReport.concentration.totalValueGBP)
         XCTAssertEqual(asynchronousReport.selectedPortfolioID, synchronousReport.selectedPortfolioID)
         XCTAssertEqual(asynchronousReport.period, synchronousReport.period)
+        let synchronousMetrics = try XCTUnwrap(synchronousReport.metrics)
+        let asynchronousMetrics = try XCTUnwrap(asynchronousReport.metrics)
+        XCTAssertEqual(asynchronousMetrics.observationCount, synchronousMetrics.observationCount)
+        XCTAssertEqual(
+            asynchronousMetrics.annualisedVolatilityPercent,
+            synchronousMetrics.annualisedVolatilityPercent,
+            accuracy: 0.000001
+        )
+        XCTAssertEqual(
+            asynchronousMetrics.maximumDrawdownPercent,
+            synchronousMetrics.maximumDrawdownPercent,
+            accuracy: 0.000001
+        )
+        XCTAssertEqual(
+            asynchronousMetrics.currentDrawdownPercent,
+            synchronousMetrics.currentDrawdownPercent,
+            accuracy: 0.000001
+        )
     }
 
     func testMissingMarketPriceIsReportedAsIncompleteValuation() throws {
@@ -727,6 +756,21 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
             currencyCode: "GBP",
             sourceIdentifier: "risk-service-test"
         )
+    }
+
+    private func weekdayDates(starting start: Date, count: Int) -> [Date] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        var dates: [Date] = []
+        var date = start
+        while dates.count < count {
+            let weekday = calendar.component(.weekday, from: date)
+            if (2...6).contains(weekday) {
+                dates.append(date)
+            }
+            date = calendar.date(byAdding: .day, value: 1, to: date)!
+        }
+        return dates
     }
 
     private func utcDate(_ year: Int, _ month: Int, _ day: Int) -> Date {
