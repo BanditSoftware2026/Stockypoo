@@ -489,13 +489,14 @@ struct PortfolioRiskAnalysisService {
                 return $0.date >= periodStart
             }
             valuationPointsByPortfolio.append(inPeriodPoints)
+            // Returns for a selected period must use a baseline that is
+            // also inside that period. The extra snapshot lookback is retained
+            // for fetching context, but must not create an artificial first
+            // period return from a valuation before the selected start date.
             let returns = riskCalculator.dailyReturns(
-                from: latestPoints,
+                from: inPeriodPoints,
                 tradingDates: tradingDates
-            ).filter {
-                guard let periodStart else { return true }
-                return $0.date >= periodStart
-            }
+            )
             returnsByPortfolio.append(returns)
         }
 
