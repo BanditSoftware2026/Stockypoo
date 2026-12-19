@@ -593,7 +593,7 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
 
         // Model actual weekday-only market history, not weekend price bars.
         let dates = weekdayDates(starting: utcDate(2026, 11, 18), count: 21)
-        let firstDate = dates[0]
+      
         for date in dates {
             makePrice(in: context, stock: stock, date: date, close: 10)
             makeSnapshot(in: context, portfolio: portfolio, date: date, value: 100)
