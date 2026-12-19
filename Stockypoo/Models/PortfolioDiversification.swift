@@ -526,7 +526,7 @@ struct PortfolioDiversificationView: View {
         .navigationTitle("Diversification")
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .navigationBarTrailing) {
                 Button(action: refresh) {
                     Image(systemName: "arrow.clockwise")
                 }
