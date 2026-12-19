@@ -481,6 +481,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				F80000000000000000000003 /* MarketIndexCatalogueView.swift in Sources */,
+				FE0000000000000000000001 /* PortfolioDiversification.swift in Sources */,
 				F80000000000000000000001 /* MarketIndices.swift in Sources */,
 				95E0FEE630CAE1D400F7251E /* Stockypoo.xcdatamodeld in Sources */,
 				95BD440C30CAB86700C6662A /* Portfolio.swift in Sources */,
