@@ -26,6 +26,7 @@ struct SellInvestmentView: View {
     @State private var showingConfirmation = false
     @State private var saleSummary = ""
     @State private var showingSaleComplete = false
+    @State private var saleExplanation: Section104SaleExplanation?
 
     init(portfolio: Portfolio) {
         self.portfolio = portfolio
@@ -105,13 +106,19 @@ struct SellInvestmentView: View {
         (grossValueGBP ?? .zero) - banditFeeGBP
     }
 
-    private var estimatedGainLossGBP: Decimal? {
-        guard let holding = selectedHolding,
+    /// What-if using the same UK share matching the recorded sale will use, so the
+    /// preview agrees with the result. Nothing is saved.
+    private var taxPreview: Section104SaleExplanation? {
+        guard let stock = selectedStock,
               let quantity,
               quantity > .zero,
-              let grossValueGBP else { return nil }
-        let averageCost = (holding.averageCostPerShareGBP ?? .zero).decimalValue
-        return grossValueGBP - banditFeeGBP - (averageCost * quantity)
+              grossValueGBP != nil else { return nil }
+        return try? Section104GainCalculator().previewSale(
+            for: stock,
+            quantity: quantity,
+            netProceedsGBP: netProceedsGBP,
+            in: context
+        )
     }
 
     private var canSell: Bool {
@@ -180,10 +187,8 @@ struct SellInvestmentView: View {
         } message: {
             Text("Sell \(quantityText) \(selectedStock?.symbol ?? "units") for \(netProceedsGBP.formatted(.currency(code: "GBP"))) after the \(banditFeeRate.formatted(.percent)) Bandit Bank fee and before any capital gains tax.")
         }
-        .alert("Sale complete", isPresented: $showingSaleComplete) {
-            Button("OK") { dismiss() }
-        } message: {
-            Text(saleSummary)
+        .sheet(isPresented: $showingSaleComplete, onDismiss: { dismiss() }) {
+            SaleCompleteView(summary: saleSummary, explanation: saleExplanation)
         }
     }
 
@@ -321,16 +326,19 @@ struct SellInvestmentView: View {
             )
             .fontWeight(.semibold)
 
-            if let estimatedGainLossGBP {
+            if let taxPreview {
                 LabeledContent(
                     "Estimated gain / loss",
-                    value: estimatedGainLossGBP.formatted(.currency(code: "GBP"))
+                    value: taxPreview.gainGBP.formatted(.currency(code: "GBP"))
                 )
+                DisclosureGroup("How the cost is worked out") {
+                    Section104BreakdownRows(explanation: taxPreview)
+                }
             }
         } header: {
             Text("Sale estimate")
         } footer: {
-            Text("The final realised gain or loss is calculated from the transaction history when the sale is recorded.")
+            Text("Cost is worked out with UK share matching across all your portfolios, so it can differ from this portfolio's average cost. The final figure is confirmed when the sale is recorded.")
         }
     }
 
@@ -483,6 +491,7 @@ struct SellInvestmentView: View {
             }
 
             saleSummary = "Sold \(quantityText) \(stock.symbol ?? "units"). Net cash credited \(result.netProceedsGBP.formatted(.currency(code: "GBP"))), after a Bandit Bank fee of \(result.banditFeeGBP.formatted(.currency(code: "GBP"))) and capital gains tax deducted / refunded of \((result.transaction.capitalGainsTaxPaidGBP ?? .zero).decimalValue.formatted(.currency(code: "GBP"))). Realised gain / loss: \(result.realisedSale.realisedGainLossGBP.formatted(.currency(code: "GBP")))."
+            saleExplanation = result.taxExplanation
             showingSaleComplete = true
         } catch {
             context.rollback()
@@ -502,6 +511,87 @@ private enum MarketPriceLoadError: Error, LocalizedError {
             return "The selected market-data provider did not provide a recent daily closing price for this investment."
         case .missingCredential:
             return "Add the required market-data provider API key in Provider Settings before loading market prices."
+        }
+    }
+}
+
+
+
+/// One row per matching rule used for a sale, in plain English.
+struct Section104BreakdownRows: View {
+    let explanation: Section104SaleExplanation
+
+    var body: some View {
+        ForEach(explanation.lines) { line in
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text(line.rule.title)
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text(line.costGBP.formatted(.currency(code: "GBP")))
+                }
+                Text("\(Self.shares(line.quantity)) shares at \(line.costPerShareGBP.formatted(.currency(code: "GBP"))) each. \(line.rule.explanation)")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    private static func shares(_ quantity: Decimal) -> String {
+        quantity.formatted(.number.precision(.fractionLength(0...4)))
+    }
+}
+
+/// Shown after a sale is recorded: the cash summary, then how the gain was calculated.
+struct SaleCompleteView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let summary: String
+    let explanation: Section104SaleExplanation?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Text(summary)
+                }
+
+                if let explanation {
+                    Section {
+                        LabeledContent(
+                            "Net proceeds",
+                            value: explanation.netProceedsGBP.formatted(.currency(code: "GBP"))
+                        )
+                        LabeledContent(
+                            "Cost of shares sold",
+                            value: explanation.allowableCostGBP.formatted(.currency(code: "GBP"))
+                        )
+                        LabeledContent(
+                            "Gain / loss",
+                            value: explanation.gainGBP.formatted(.currency(code: "GBP"))
+                        )
+                        .fontWeight(.semibold)
+                    } header: {
+                        Text("How the gain was calculated")
+                    }
+
+                    Section {
+                        Section104BreakdownRows(explanation: explanation)
+                    } header: {
+                        Text("How the cost was matched")
+                    } footer: {
+                        Text("UK share matching treats all your portfolios as one owner. Tax rates and the annual exemption are simplified simulation settings.")
+                    }
+                }
+            }
+            .navigationTitle("Sale complete")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
         }
     }
 }

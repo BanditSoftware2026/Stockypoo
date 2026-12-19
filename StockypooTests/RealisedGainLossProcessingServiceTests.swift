@@ -289,24 +289,27 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
         let startDate = utcDate(day: 1).addingTimeInterval(-86_400)
         portfolioA.startDate = startDate
         portfolioB.startDate = startDate
+        // Different stocks: share matching is per stock, so each portfolio keeps its own
+        // cost basis and B's later sale is still a genuine loss.
         let stock = makeStock(in: context)
+        let stockB = makeStock(in: context, symbol: "BT.A", companyName: "BT Group")
 
         _ = makeTrade(in: context, portfolio: portfolioA, stock: stock,
                       type: .buy, quantity: 100, price: 10, fee: 0, day: 1)
         _ = makeTrade(in: context, portfolio: portfolioA, stock: stock,
                       type: .sell, quantity: 100, price: 80, fee: 0, day: 2)
-        _ = makeTrade(in: context, portfolio: portfolioB, stock: stock,
+        _ = makeTrade(in: context, portfolio: portfolioB, stock: stockB,
                       type: .buy, quantity: 100, price: 50, fee: 0, day: 1)
-        _ = makeTrade(in: context, portfolio: portfolioB, stock: stock,
+        _ = makeTrade(in: context, portfolio: portfolioB, stock: stockB,
                       type: .sell, quantity: 100, price: 30, fee: 0, day: 3)
 
         let calculation = try RealisedGainLossService().calculate(
-            for: portfolioB, stock: stock, in: context
+            for: portfolioB, stock: stockB, in: context
         )
         let result = try RealisedGainLossProcessingService().process(
             calculation,
             for: portfolioB,
-            stock: stock,
+            stock: stockB,
             in: context
         )
 
@@ -337,11 +340,74 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
         XCTAssertEqual((portfolioB.cashBalanceGBP ?? .zero).decimalValue, 98_480)
     }
 
-    private func makeStock(in context: NSManagedObjectContext) -> Stock {
+    func testSameStockInTwoPortfoliosSharesOnePooledCostBasis() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        defer { withExtendedLifetime(persistence) {} }
+        let portfolioA = Portfolio(context: context, name: "Portfolio A")
+        let portfolioB = Portfolio(context: context, name: "Portfolio B")
+        let startDate = utcDate(day: 1).addingTimeInterval(-86_400)
+        portfolioA.startDate = startDate
+        portfolioB.startDate = startDate
+        let stock = makeStock(in: context)
+
+        // Pool after day 1: 200 shares costing 1,000 + 5,000, so £30 a share across both.
+        _ = makeTrade(in: context, portfolio: portfolioA, stock: stock,
+                      type: .buy, quantity: 100, price: 10, fee: 0, day: 1)
+        _ = makeTrade(in: context, portfolio: portfolioA, stock: stock,
+                      type: .sell, quantity: 100, price: 80, fee: 0, day: 2)
+        _ = makeTrade(in: context, portfolio: portfolioB, stock: stock,
+                      type: .buy, quantity: 100, price: 50, fee: 0, day: 1)
+        _ = makeTrade(in: context, portfolio: portfolioB, stock: stock,
+                      type: .sell, quantity: 100, price: 30, fee: 0, day: 3)
+
+        let calculation = try RealisedGainLossService().calculate(
+            for: portfolioB, stock: stock, in: context
+        )
+        let result = try RealisedGainLossProcessingService().process(
+            calculation,
+            for: portfolioB,
+            stock: stock,
+            in: context
+        )
+
+        // Totals are unchanged: 8,000 - 3,000 cost, then 3,000 - 3,000 cost.
+        XCTAssertEqual(result.totalRealisedGainLossGBP, 5_000)
+        XCTAssertEqual(result.totalEstimatedTaxGBP, 480)
+
+        // But the gain lands on A's sale (cost £30 a share, not A's own £10), and B's
+        // sale breaks even instead of being a loss.
+        let records = try context.fetch(NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction"))
+        XCTAssertEqual(records.count, 2)
+        XCTAssertEqual(
+            (records.first(where: { $0.portfolio == portfolioA })?.taxableAmountGBP ?? .zero).decimalValue,
+            5_000
+        )
+        XCTAssertEqual(
+            (records.first(where: { $0.portfolio == portfolioB })?.taxableAmountGBP ?? .zero).decimalValue,
+            0
+        )
+        XCTAssertEqual(
+            (records.first(where: { $0.portfolio == portfolioA })?.estimatedTaxGBP ?? .zero).decimalValue,
+            480
+        )
+        XCTAssertEqual(
+            (records.first(where: { $0.portfolio == portfolioB })?.estimatedTaxGBP ?? .zero).decimalValue,
+            0
+        )
+        XCTAssertEqual((portfolioA.cashBalanceGBP ?? .zero).decimalValue, 106_520)
+        XCTAssertEqual((portfolioB.cashBalanceGBP ?? .zero).decimalValue, 98_000)
+    }
+
+    private func makeStock(
+        in context: NSManagedObjectContext,
+        symbol: String = "VOD",
+        companyName: String = "Vodafone Group"
+    ) -> Stock {
         Stock(
             context: context,
-            symbol: "VOD",
-            companyName: "Vodafone Group",
+            symbol: symbol,
+            companyName: companyName,
             exchangeCode: "LSE",
             countryCode: "GB",
             currencyCode: "GBP"

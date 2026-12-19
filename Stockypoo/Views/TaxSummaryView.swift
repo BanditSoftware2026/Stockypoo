@@ -147,6 +147,17 @@ struct TaxSummaryView: View {
         recordsForSelectedYear.filter { $0.eventType == .capitalGain }
     }
 
+    /// Same order RealisedGainLossProcessingService allocates tax: sale date, then ID.
+    private var sortedCapitalGainsRecords: [TaxTransaction] {
+        capitalGainsRecords.sorted {
+            let lhs = $0.relatedTransaction?.executedAt ?? .distantPast
+            let rhs = $1.relatedTransaction?.executedAt ?? .distantPast
+            if lhs != rhs { return lhs < rhs }
+            return ($0.relatedTransactionID?.uuidString ?? "")
+                < ($1.relatedTransactionID?.uuidString ?? "")
+        }
+    }
+
     private var totalRealisedGainLossGBP: Decimal {
         capitalGainsRecords.reduce(.zero) {
             $0 + (($1.taxableAmountGBP ?? .zero).decimalValue)
@@ -318,6 +329,30 @@ struct TaxSummaryView: View {
             }
 
             Section {
+                if sortedCapitalGainsRecords.isEmpty {
+                    Text("No sales recorded in this tax year.")
+                        .foregroundColor(.secondary)
+                } else {
+                    ForEach(sortedCapitalGainsRecords, id: \.objectID) { record in
+                        NavigationLink {
+                            SaleTaxBreakdownView(
+                                record: record,
+                                yearRecords: sortedCapitalGainsRecords,
+                                annualExemptionGBP: annualCGTExemptionGBP,
+                                taxRate: capitalGainsTaxRate
+                            )
+                        } label: {
+                            saleRow(record)
+                        }
+                    }
+                }
+            } header: {
+                Text("Sales")
+            } footer: {
+                Text("Tap a sale to see how its cost and tax were worked out.")
+            }
+
+            Section {
                 if portfolios.isEmpty {
                     Text("No portfolios have been created.")
                         .foregroundColor(.secondary)
@@ -429,6 +464,36 @@ struct TaxSummaryView: View {
         }
     }
 
+    private func saleRow(_ record: TaxTransaction) -> some View {
+        let sale = record.relatedTransaction
+        let gain = (record.taxableAmountGBP ?? .zero).decimalValue
+        let tax = (record.estimatedTaxGBP ?? .zero).decimalValue
+
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(sale?.stock?.symbol ?? "Sale")
+                    .font(.headline)
+                Spacer()
+                Text(gain, format: .currency(code: "GBP"))
+                    .monospacedDigit()
+                    .foregroundColor(gain < .zero ? .red : .primary)
+            }
+            HStack {
+                Text("\(saleDateText(sale?.executedAt)) · \(record.portfolio?.name ?? "Portfolio")")
+                Spacer()
+                Text("Tax \(tax.formatted(.currency(code: "GBP")))")
+                    .monospacedDigit()
+            }
+            .font(.caption)
+            .foregroundColor(.secondary)
+        }
+        .padding(.vertical, 2)
+    }
+
+    private func saleDateText(_ date: Date?) -> String {
+        date?.formatted(date: .abbreviated, time: .omitted) ?? "Unknown date"
+    }
+
     private func portfolioTaxRow(_ portfolio: Portfolio) -> some View {
         let gainLoss = realisedGainLoss(for: portfolio)
         let tax = taxPaid(for: portfolio)
@@ -475,5 +540,181 @@ struct TaxSummaryView_Previews: PreviewProvider {
             \.managedObjectContext,
             PersistenceController.shared.container.viewContext
         )
+    }
+}
+
+
+/// How one sale sits inside the tax year's running capital gains total.
+/// RealisedGainLossProcessingService allocates tax sale by sale in date order, so the
+/// tax on a sale is the change it makes to the year's total liability.
+struct SaleTaxAllocation: Equatable {
+    let gainBeforeGBP: Decimal
+    let gainAfterGBP: Decimal
+    let annualExemptionGBP: Decimal
+
+    var exemptionUsedBeforeGBP: Decimal {
+        min(max(.zero, gainBeforeGBP), annualExemptionGBP)
+    }
+
+    var exemptionUsedAfterGBP: Decimal {
+        min(max(.zero, gainAfterGBP), annualExemptionGBP)
+    }
+
+    /// Positive when the sale used up exemption, negative when a loss freed some.
+    var exemptionUsedBySaleGBP: Decimal {
+        exemptionUsedAfterGBP - exemptionUsedBeforeGBP
+    }
+
+    var taxableGainAfterGBP: Decimal {
+        max(.zero, gainAfterGBP - annualExemptionGBP)
+    }
+
+    /// `gains` are the year's sale gains in the order tax is allocated.
+    static func make(
+        gains: [Decimal],
+        index: Int,
+        annualExemptionGBP: Decimal
+    ) -> SaleTaxAllocation? {
+        guard gains.indices.contains(index) else { return nil }
+        let before = gains[..<index].reduce(Decimal.zero, +)
+        return SaleTaxAllocation(
+            gainBeforeGBP: before,
+            gainAfterGBP: before + gains[index],
+            annualExemptionGBP: annualExemptionGBP
+        )
+    }
+}
+
+/// Tap-through from the Tax Summary: how one sale's cost, gain and tax were worked out.
+struct SaleTaxBreakdownView: View {
+    @Environment(\.managedObjectContext) private var context
+
+    let record: TaxTransaction
+    /// The tax year's capital gains records in allocation order.
+    let yearRecords: [TaxTransaction]
+    let annualExemptionGBP: Decimal
+    let taxRate: Decimal
+
+    @State private var explanation: Section104SaleExplanation?
+    @State private var explanationUnavailable = false
+
+    private var sale: TradeTransaction? { record.relatedTransaction }
+    private var gain: Decimal { (record.taxableAmountGBP ?? .zero).decimalValue }
+    private var tax: Decimal { (record.estimatedTaxGBP ?? .zero).decimalValue }
+
+    private var allocation: SaleTaxAllocation? {
+        guard let index = yearRecords.firstIndex(where: { $0.objectID == record.objectID }) else {
+            return nil
+        }
+        return SaleTaxAllocation.make(
+            gains: yearRecords.map { ($0.taxableAmountGBP ?? .zero).decimalValue },
+            index: index,
+            annualExemptionGBP: annualExemptionGBP
+        )
+    }
+
+    var body: some View {
+        List {
+            Section {
+                row("Investment", sale?.stock?.symbol ?? "Unknown")
+                row("Portfolio", record.portfolio?.name ?? "Unknown")
+                row(
+                    "Sold on",
+                    sale?.executedAt?.formatted(date: .abbreviated, time: .omitted) ?? "Unknown"
+                )
+                if let explanation {
+                    row("Shares sold", Self.shares(explanation.quantity))
+                }
+            }
+
+            Section {
+                if let explanation {
+                    moneyRow("Net proceeds", explanation.netProceedsGBP)
+                    moneyRow("Cost of shares sold", explanation.allowableCostGBP)
+                }
+                moneyRow("Gain / loss", gain, emphasised: true)
+            } header: {
+                Text("How the gain was calculated")
+            }
+
+            if let explanation {
+                Section {
+                    Section104BreakdownRows(explanation: explanation)
+                } header: {
+                    Text("How the cost was matched")
+                } footer: {
+                    Text("UK share matching treats all your portfolios as one owner, so the pool's average cost covers this stock everywhere you hold it.")
+                }
+            } else if explanationUnavailable {
+                Section {
+                    Text("The cost breakdown isn't available for this sale.")
+                        .foregroundColor(.secondary)
+                }
+            }
+
+            if let allocation {
+                Section {
+                    moneyRow("Gains this tax year, to and including this sale", allocation.gainAfterGBP)
+                    moneyRow("Annual exemption", allocation.annualExemptionGBP)
+                    moneyRow("Exemption used by this sale", allocation.exemptionUsedBySaleGBP)
+                    moneyRow("Taxable gains so far", allocation.taxableGainAfterGBP)
+                    HStack {
+                        Text("Tax rate")
+                        Spacer()
+                        Text(taxRate, format: .percent)
+                            .monospacedDigit()
+                    }
+                    moneyRow("Tax on this sale", tax, emphasised: true)
+                } header: {
+                    Text("How the tax was worked out")
+                } footer: {
+                    Text("Tax is built up sale by sale in date order, so the tax on a sale is the change it made to the year's total. A later loss can show as a negative amount on that later sale. These are simplified simulation settings, not real-world tax advice.")
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("Sale tax")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: loadExplanation)
+    }
+
+    private func loadExplanation() {
+        guard explanation == nil,
+              let stock = sale?.stock,
+              let saleID = sale?.id else {
+            explanationUnavailable = sale == nil
+            return
+        }
+        do {
+            let history = try Section104GainCalculator().calculate(for: stock, in: context)
+            explanation = history.explanations[saleID]
+            explanationUnavailable = explanation == nil
+        } catch {
+            explanationUnavailable = true
+        }
+    }
+
+    private func row(_ title: String, _ value: String) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(value)
+                .foregroundColor(.secondary)
+        }
+    }
+
+    private func moneyRow(_ title: String, _ amount: Decimal, emphasised: Bool = false) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(amount, format: .currency(code: "GBP"))
+                .monospacedDigit()
+                .foregroundColor(amount < .zero ? .red : .primary)
+        }
+        .fontWeight(emphasised ? .semibold : .regular)
+    }
+
+    private static func shares(_ quantity: Decimal) -> String {
+        quantity.formatted(.number.precision(.fractionLength(0...4)))
     }
 }

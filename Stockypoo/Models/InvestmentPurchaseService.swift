@@ -162,17 +162,19 @@ struct InvestmentPurchaseService {
                 in: context
             )
 
-            // A backdated buy can change the pooled cost basis of later sales.
-            // Rebuild CGT records for every affected UK tax year.
-            var processedTaxYears = Set<String>()
-            for sale in updatedHistory.sales where sale.executedAt >= transactionDate {
-                let taxYear = Self.ukTaxYear(for: sale.executedAt)
-                guard processedTaxYears.insert(taxYear).inserted else { continue }
+            // A purchase can affect sales made up to 30 days earlier in ANY
+            // portfolio. Rebuild every tax year containing a potentially rematched sale.
+            let affectedSaleDates = try Section104TaxYearResolver().saleDates(
+                for: stock,
+                from: transactionDate,
+                in: context
+            )
+            for saleDate in affectedSaleDates {
                 _ = try RealisedGainLossProcessingService().process(
                     updatedHistory,
                     for: portfolio,
                     stock: stock,
-                    taxYearDate: sale.executedAt,
+                    taxYearDate: saleDate,
                     in: context
                 )
             }
@@ -280,6 +282,9 @@ struct InvestmentSaleResult {
     let realisedSale: RealisedSaleResult
     let remainingQuantity: Decimal
     let remainingCostBasisGBP: Decimal
+    /// How the gain was worked out under UK share matching. `realisedSale` carries the
+    /// same pooled figures, so the sale summary and the recorded tax always agree.
+    var taxExplanation: Section104SaleExplanation? = nil
 }
 
 /// Records a simulated sale using split-adjusted ledger quantities and pooled
@@ -389,6 +394,12 @@ struct InvestmentSaleService {
                 )
             }
 
+            // Gains are recorded using UK share matching across every portfolio, so report
+            // those figures rather than the per-portfolio average-cost ones.
+            let taxHistory = try Section104GainCalculator().calculate(for: stock, in: context)
+            let taxSale = taxHistory.sales.first { $0.transactionID == transaction.id }
+                ?? realisedSale
+
             let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
             holdingRequest.fetchLimit = 1
             holdingRequest.predicate = NSPredicate(
@@ -415,13 +426,21 @@ struct InvestmentSaleService {
             )
             holding.updatedAt = Date()
 
-            _ = try RealisedGainLossProcessingService().process(
-                updatedHistory,
-                for: portfolio,
-                stock: stock,
-                taxYearDate: executedAt,
+            // A sale can also change how nearby sales are matched (same-day and 30-day
+            // rules), including ones just across a tax-year boundary.
+            for taxDate in try Section104TaxYearResolver().saleDates(
+                for: stock,
+                from: executedAt,
                 in: context
-            )
+            ) {
+                _ = try RealisedGainLossProcessingService().process(
+                    updatedHistory,
+                    for: portfolio,
+                    stock: stock,
+                    taxYearDate: taxDate,
+                    in: context
+                )
+            }
 
             try context.save()
 
@@ -431,9 +450,10 @@ struct InvestmentSaleService {
                 holding: holding,
                 banditFeeGBP: feeGBP,
                 netProceedsGBP: netProceedsGBP - capitalGainsTaxPaidGBP,
-                realisedSale: realisedSale,
+                realisedSale: taxSale,
                 remainingQuantity: updatedHistory.endingQuantity,
-                remainingCostBasisGBP: updatedHistory.endingCostBasisGBP
+                remainingCostBasisGBP: updatedHistory.endingCostBasisGBP,
+                taxExplanation: transaction.id.flatMap { taxHistory.explanations[$0] }
             )
         } catch {
             context.rollback()
