@@ -156,7 +156,7 @@ struct PortfolioRiskDashboardView: View {
             } else {
                 unavailableState(
                     title: "Insufficient performance history",
-                    message: "\(report.returnObservationCount) of 20 valid adjacent trading-day returns needed. Missing or incomplete valuations can reduce the available history.",
+                    message: "\(report.returnObservationCount) of 20 valid adjacent trading-day returns available. A one-month window can fall below this threshold around market holidays or when valuations are missing. Try a longer period for a more reliable sample.",
                     systemImage: "calendar.badge.exclamationmark"
                 )
             }
