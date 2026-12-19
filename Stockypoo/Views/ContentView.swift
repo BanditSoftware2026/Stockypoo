@@ -305,6 +305,11 @@ struct ContentView: View {
                     .font(.headline)
             }
 
+            NavigationLink(destination: PortfolioDiversificationView()) {
+                Label("Diversification", systemImage: "square.grid.3x3")
+                    .font(.headline)
+            }
+
             if !activePortfolios.isEmpty {
                 Section("Active portfolios") {
                     ForEach(activePortfolios, id: \.objectID) { portfolio in
