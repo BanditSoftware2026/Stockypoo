@@ -82,6 +82,9 @@
 		FA0000000000000000000001 /* DividendForecastService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000002 /* DividendForecastService.swift */; };
 		FA0000000000000000000003 /* DividendForecastView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000004 /* DividendForecastView.swift */; };
 		FB0000000000000000000001 /* DividendForecastServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0000000000000000000002 /* DividendForecastServiceTests.swift */; };
+		FC0000000000000000000001 /* PortfolioRiskAnalysisService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC0000000000000000000002 /* PortfolioRiskAnalysisService.swift */; };
+		FC0000000000000000000003 /* PortfolioRiskDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC0000000000000000000004 /* PortfolioRiskDashboardView.swift */; };
+		FC0000000000000000000005 /* PortfolioRiskCalculatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC0000000000000000000006 /* PortfolioRiskCalculatorTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -182,6 +185,9 @@
 		FA0000000000000000000002 /* DividendForecastService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendForecastService.swift; sourceTree = "<group>"; };
 		FA0000000000000000000004 /* DividendForecastView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendForecastView.swift; sourceTree = "<group>"; };
 		FB0000000000000000000002 /* DividendForecastServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendForecastServiceTests.swift; sourceTree = "<group>"; };
+		FC0000000000000000000002 /* PortfolioRiskAnalysisService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskAnalysisService.swift; sourceTree = "<group>"; };
+		FC0000000000000000000004 /* PortfolioRiskDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskDashboardView.swift; sourceTree = "<group>"; };
+		FC0000000000000000000006 /* PortfolioRiskCalculatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskCalculatorTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -293,6 +299,7 @@
 				940000000000000000000002 /* ManualCorporateActionDeletionService.swift */,
 				950B302230D5685F00248CC0 /* Section104.swift */,
 				FA0000000000000000000002 /* DividendForecastService.swift */,
+				FC0000000000000000000002 /* PortfolioRiskAnalysisService.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -312,6 +319,7 @@
 				F20000000000000000000002 /* TaxSummaryView.swift */,
 				9A0000000000000000000002 /* TaxSettingsView.swift */,
 				FA0000000000000000000004 /* DividendForecastView.swift */,
+				FC0000000000000000000004 /* PortfolioRiskDashboardView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -345,6 +353,7 @@
 				C10000000000000000000004 /* PortfolioPerformanceSnapshotServiceTests.swift */,
 				D70000000000000000000002 /* MarketDataStockSplitSyncServiceTests.swift */,
 				FB0000000000000000000002 /* DividendForecastServiceTests.swift */,
+				FC0000000000000000000006 /* PortfolioRiskCalculatorTests.swift */,
 			);
 			path = StockypooTests;
 			sourceTree = "<group>";
@@ -504,6 +513,8 @@
 				FA0000000000000000000001 /* DividendForecastService.swift in Sources */,
 				9537D2D930D692F300DD3CC1 /* Section104GainCalculator.swift in Sources */,
 				FA0000000000000000000003 /* DividendForecastView.swift in Sources */,
+				FC0000000000000000000001 /* PortfolioRiskAnalysisService.swift in Sources */,
+				FC0000000000000000000003 /* PortfolioRiskDashboardView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -512,6 +523,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				FB0000000000000000000001 /* DividendForecastServiceTests.swift in Sources */,
+				FC0000000000000000000005 /* PortfolioRiskCalculatorTests.swift in Sources */,
 				95E0FEF530CAE74500F7251E /* PersistenceControllerTests.swift in Sources */,
 				A50000000000000000000003 /* MarketDataImportServiceTests.swift in Sources */,
 				A60000000000000000000005 /* MarketDataSyncServiceTests.swift in Sources */,

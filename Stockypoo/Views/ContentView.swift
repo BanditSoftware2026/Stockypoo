@@ -300,6 +300,11 @@ struct ContentView: View {
                     .font(.headline)
             }
 
+            NavigationLink(destination: PortfolioRiskDashboardView()) {
+                Label("Portfolio risk", systemImage: "waveform.path.ecg")
+                    .font(.headline)
+            }
+
             if !activePortfolios.isEmpty {
                 Section("Active portfolios") {
                     ForEach(activePortfolios, id: \.objectID) { portfolio in
