@@ -301,6 +301,8 @@ struct PortfolioRiskAnalysisReport {
     let metrics: PortfolioRiskMetrics?
     let concentration: PortfolioRiskConcentration
     let includedPortfolioCount: Int
+    let selectedPortfolioID: UUID?
+    let period: PortfolioRiskPeriod
     let periodStartDate: Date?
     let returnObservationCount: Int
 }
@@ -313,6 +315,20 @@ struct PortfolioRiskAnalysisService {
 
     private func utcCalendarStartOfDay(_ date: Date) -> Date {
         UTCDateBoundary.startOfDay(for: date)
+    }
+
+    private func latestValuationPointPerUTCDay(
+        from points: [PortfolioRiskValuePoint]
+    ) -> [PortfolioRiskValuePoint] {
+        var latestByDay: [Date: PortfolioRiskValuePoint] = [:]
+        for point in points {
+            let day = UTCDateBoundary.startOfDay(for: point.date)
+            if let existing = latestByDay[day], existing.date > point.date {
+                continue
+            }
+            latestByDay[day] = point
+        }
+        return latestByDay.values.sorted { $0.date < $1.date }
     }
 
     /// Runs Core Data fetches and risk calculations on a private context so
@@ -330,12 +346,13 @@ struct PortfolioRiskAnalysisService {
                 concurrencyType: .privateQueueConcurrencyType
             )
             backgroundContext.persistentStoreCoordinator = persistentStoreCoordinator
-            backgroundContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
-
             backgroundContext.perform {
                 do {
-                    let portfolios = try portfolioObjectIDs.map {
-                        try backgroundContext.existingObject(with: $0) as! Portfolio
+                    let portfolios = try portfolioObjectIDs.compactMap { objectID -> Portfolio? in
+                        guard let object = try? backgroundContext.existingObject(with: objectID) else {
+                            return nil
+                        }
+                        return object as? Portfolio
                     }
                     let report = try self.analyse(
                         portfolios: portfolios,
@@ -433,16 +450,27 @@ struct PortfolioRiskAnalysisService {
 
         var tradingDates = Set<Date>()
         if !heldStocks.isEmpty {
-            let priceRequest = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+            let priceRequest = NSFetchRequest<NSDictionary>(entityName: "DailyPriceBar")
             priceRequest.predicate = NSPredicate(
                 format: "stock IN %@ AND tradingDate >= %@ AND tradingDate < %@",
                 heldStocks,
                 priceHistoryStart as NSDate,
                 UTCDateBoundary.endExclusive(for: date) as NSDate
             )
-            let priceBars = try context.fetch(priceRequest)
+            priceRequest.resultType = .dictionaryResultType
+            priceRequest.returnsDistinctResults = true
+            if let tradingDateProperty = priceRequest.entity?.propertiesByName["tradingDate"] {
+                priceRequest.propertiesToFetch = [tradingDateProperty]
+            } else {
+                throw NSError(
+                    domain: "PortfolioRiskAnalysisService",
+                    code: 1,
+                    userInfo: [NSLocalizedDescriptionKey: "Daily price trading-date attribute is unavailable."]
+                )
+            }
+            let rows = try context.fetch(priceRequest)
             tradingDates = Set(
-                priceBars.compactMap(\.tradingDate)
+                rows.compactMap { $0["tradingDate"] as? Date }
                     .map { UTCDateBoundary.startOfDay(for: $0) }
             )
         }
@@ -461,9 +489,14 @@ struct PortfolioRiskAnalysisService {
                 }
                 return PortfolioRiskValuePoint(date: snapshotDate, valueGBP: value)
             }
-            valuationPointsByPortfolio.append(points)
+            let latestPoints = latestValuationPointPerUTCDay(from: points)
+            let inPeriodPoints = latestPoints.filter {
+                guard let periodStart else { return true }
+                return $0.date >= periodStart
+            }
+            valuationPointsByPortfolio.append(inPeriodPoints)
             let returns = riskCalculator.dailyReturns(
-                from: points,
+                from: latestPoints,
                 tradingDates: tradingDates
             ).filter {
                 guard let periodStart else { return true }
@@ -501,7 +534,7 @@ struct PortfolioRiskAnalysisService {
                     if let startDate = portfolio.startDate {
                         inceptionDate = UTCDateBoundary.localCalendarDayAsUTC(for: startDate)
                     } else if let createdAt = portfolio.createdAt {
-                        inceptionDate = UTCDateBoundary.localCalendarDayAsUTC(for: createdAt)
+                        inceptionDate = UTCDateBoundary.startOfDay(for: createdAt)
                     } else {
                         return true
                     }
@@ -538,7 +571,7 @@ struct PortfolioRiskAnalysisService {
                     let inceptionDate = portfolio.startDate
                         ?? portfolio.createdAt
                         ?? .distantPast
-                    return UTCDateBoundary.localCalendarDayAsUTC(for: inceptionDate) < day
+                    return UTCDateBoundary.startOfDay(for: inceptionDate) < day
                 }.count
                 guard expectedPortfolioCount > 0,
                       values.count == expectedPortfolioCount else { return nil }
@@ -614,6 +647,8 @@ struct PortfolioRiskAnalysisService {
             ),
             concentration: concentration,
             includedPortfolioCount: selectedPortfolios.count,
+            selectedPortfolioID: selectedPortfolioID,
+            period: period,
             periodStartDate: periodStart,
             returnObservationCount: selectedReturns.count
         )
