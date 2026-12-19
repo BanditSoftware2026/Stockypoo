@@ -27,7 +27,7 @@ struct PortfolioRiskDataLoader {
         asOf date: Date
     ) throws -> [Stock] {
         let currentHoldingStocks = holdingsByPortfolio.flatMap {
-            $0.compactMap(\\.stock)
+            $0.compactMap(\.stock)
         }
 
         let tradeRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
@@ -47,7 +47,7 @@ struct PortfolioRiskDataLoader {
         tradeRequest.predicate = NSCompoundPredicate(
             andPredicateWithSubpredicates: tradePredicates
         )
-        let historicalTradeStocks = try context.fetch(tradeRequest).compactMap(\\.stock)
+        let historicalTradeStocks = try context.fetch(tradeRequest).compactMap(\.stock)
 
         var stocksByID: [UUID: Stock] = [:]
         for stock in currentHoldingStocks + historicalTradeStocks {
@@ -103,7 +103,7 @@ struct PortfolioRiskDataLoader {
         request.fetchBatchSize = 500
         let priceBars = try context.fetch(request)
         return Set(
-            priceBars.compactMap(\\.tradingDate)
+            priceBars.compactMap(\.tradingDate)
                 .map { UTCDateBoundary.startOfDay(for: $0) }
         )
     }
