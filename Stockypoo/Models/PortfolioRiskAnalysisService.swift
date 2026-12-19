@@ -433,19 +433,16 @@ struct PortfolioRiskAnalysisService {
 
         var tradingDates = Set<Date>()
         if !heldStocks.isEmpty {
-            let priceRequest = NSFetchRequest<NSDictionary>(entityName: "DailyPriceBar")
+            let priceRequest = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
             priceRequest.predicate = NSPredicate(
                 format: "stock IN %@ AND tradingDate >= %@ AND tradingDate < %@",
                 heldStocks,
                 priceHistoryStart as NSDate,
                 UTCDateBoundary.endExclusive(for: date) as NSDate
             )
-            priceRequest.resultType = .dictionaryResultType
-            priceRequest.propertiesToFetch = ["tradingDate"]
-            priceRequest.returnsDistinctResults = true
-            let rows = try context.fetch(priceRequest)
+            let priceBars = try context.fetch(priceRequest)
             tradingDates = Set(
-                rows.compactMap { $0["tradingDate"] as? Date }
+                priceBars.compactMap(\\.tradingDate)
                     .map { UTCDateBoundary.startOfDay(for: $0) }
             )
         }
