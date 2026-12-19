@@ -7,12 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		FB0000000000000000000001 /* DividendForecastServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0000000000000000000002 /* DividendForecastServiceTests.swift */; };
-		FA0000000000000000000001 /* DividendForecastService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000002 /* DividendForecastService.swift */; };
-		FA0000000000000000000003 /* DividendForecastView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000004 /* DividendForecastView.swift */; };
 		940000000000000000000001 /* ManualCorporateActionDeletionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 940000000000000000000002 /* ManualCorporateActionDeletionService.swift */; };
 		941000000000000000000001 /* LondonStrategicEdgeMCPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 941000000000000000000002 /* LondonStrategicEdgeMCPClient.swift */; };
 		950B302330D5685F00248CC0 /* Section104.swift in Sources */ = {isa = PBXBuildFile; fileRef = 950B302230D5685F00248CC0 /* Section104.swift */; };
+		9537D2D930D692F300DD3CC1 /* Section104GainCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9537D2D830D692F300DD3CC1 /* Section104GainCalculator.swift */; };
 		9587C2AB30D4599300D6C4A8 /*  LondonStrategicEdgeMCPSession .swift in Sources */ = {isa = PBXBuildFile; fileRef = 9587C2AA30D4599300D6C4A8 /*  LondonStrategicEdgeMCPSession .swift */; };
 		9587C2AD30D459B800D6C4A8 /* LondonStrategicEdgeCorporateActionsParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9587C2AC30D459B800D6C4A8 /* LondonStrategicEdgeCorporateActionsParser.swift */; };
 		95BD43F230CAB82600C6662A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 95BD43F130CAB82600C6662A /* Assets.xcassets */; };
@@ -81,6 +79,9 @@
 		F60000000000000000000001 /* InvestmentDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F60000000000000000000002 /* InvestmentDetailView.swift */; };
 		F80000000000000000000001 /* MarketIndices.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000002 /* MarketIndices.swift */; };
 		F80000000000000000000003 /* MarketIndexCatalogueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000004 /* MarketIndexCatalogueView.swift */; };
+		FA0000000000000000000001 /* DividendForecastService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000002 /* DividendForecastService.swift */; };
+		FA0000000000000000000003 /* DividendForecastView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000004 /* DividendForecastView.swift */; };
+		FB0000000000000000000001 /* DividendForecastServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0000000000000000000002 /* DividendForecastServiceTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -94,12 +95,10 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		FB0000000000000000000002 /* DividendForecastServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendForecastServiceTests.swift; sourceTree = "<group>"; };
-		FA0000000000000000000002 /* DividendForecastService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendForecastService.swift; sourceTree = "<group>"; };
-		FA0000000000000000000004 /* DividendForecastView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendForecastView.swift; sourceTree = "<group>"; };
 		940000000000000000000002 /* ManualCorporateActionDeletionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualCorporateActionDeletionService.swift; sourceTree = "<group>"; };
 		941000000000000000000002 /* LondonStrategicEdgeMCPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeMCPClient.swift; sourceTree = "<group>"; };
 		950B302230D5685F00248CC0 /* Section104.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Section104.swift; sourceTree = "<group>"; };
+		9537D2D830D692F300DD3CC1 /* Section104GainCalculator.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = Section104GainCalculator.swift; sourceTree = "<group>"; };
 		9587C2AA30D4599300D6C4A8 /*  LondonStrategicEdgeMCPSession .swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = " LondonStrategicEdgeMCPSession .swift"; sourceTree = "<group>"; };
 		9587C2AC30D459B800D6C4A8 /* LondonStrategicEdgeCorporateActionsParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LondonStrategicEdgeCorporateActionsParser.swift; sourceTree = "<group>"; };
 		95BD43EA30CAB82500C6662A /* Stockypoo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Stockypoo.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -180,6 +179,9 @@
 		F91000000000000000000002 /* StockypooV9.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV9.xcdatamodel; sourceTree = "<group>"; };
 		F92000000000000000000002 /* StockypooV10.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV10.xcdatamodel; sourceTree = "<group>"; };
 		F92000000000000000000003 /* StockypooV11.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV11.xcdatamodel; sourceTree = "<group>"; };
+		FA0000000000000000000002 /* DividendForecastService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendForecastService.swift; sourceTree = "<group>"; };
+		FA0000000000000000000004 /* DividendForecastView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendForecastView.swift; sourceTree = "<group>"; };
+		FB0000000000000000000002 /* DividendForecastServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendForecastServiceTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -251,6 +253,7 @@
 		95BD440030CAB86700C6662A /* Models */ = {
 			isa = PBXGroup;
 			children = (
+				9537D2D830D692F300DD3CC1 /* Section104GainCalculator.swift */,
 				F80000000000000000000002 /* MarketIndices.swift */,
 				F30000000000000000000002 /* SimulationRules.swift */,
 				F30000000000000000000004 /* HistoricalTaxYearDefaultsSeeder.swift */,
@@ -499,6 +502,7 @@
 				F20000000000000000000001 /* TaxSummaryView.swift in Sources */,
 				9A0000000000000000000001 /* TaxSettingsView.swift in Sources */,
 				FA0000000000000000000001 /* DividendForecastService.swift in Sources */,
+				9537D2D930D692F300DD3CC1 /* Section104GainCalculator.swift in Sources */,
 				FA0000000000000000000003 /* DividendForecastView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
