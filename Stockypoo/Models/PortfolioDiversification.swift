@@ -218,7 +218,7 @@ struct PortfolioDiversificationService {
         asOf date: Date = Date(),
         persistentStoreCoordinator: NSPersistentStoreCoordinator
     ) async throws -> PortfolioDiversificationReport {
-        try await withCheckedThrowingContinuation { continuation in
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<PortfolioDiversificationReport, Error>) in
             let context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
             context.persistentStoreCoordinator = persistentStoreCoordinator
             context.perform {
