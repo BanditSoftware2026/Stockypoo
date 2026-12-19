@@ -193,7 +193,7 @@ struct PortfolioRiskDashboardView: View {
         VStack(alignment: .leading, spacing: 12) {
             sectionHeading(
                 "Holding concentration",
-                subtitle: "Exposure as a percentage of total portfolio value, including cash"
+                subtitle: "Known priced holdings and cash; percentages are incomplete if a holding is unpriced"
             )
 
             HStack {
@@ -314,7 +314,7 @@ struct PortfolioRiskDashboardView: View {
 
             if report.concentration.hasIncompleteValuation {
                 Label(
-                    "Some holdings could not be valued. Concentration figures exclude those holdings and may understate exposure.",
+                    "Some holdings could not be valued. They are excluded, so the displayed weights may be distorted.",
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .font(.caption)
