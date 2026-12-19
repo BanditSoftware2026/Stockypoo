@@ -64,7 +64,7 @@ struct PortfolioRiskCalculator {
     /// A missing trading-day valuation is skipped rather than treated as a one-day return.
     func dailyReturns(
         from points: [PortfolioRiskValuePoint],
-        tradingDates: Set<Date>? = nil
+        tradingDates: Set<Date>
     ) -> [PortfolioRiskReturnObservation] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
@@ -73,8 +73,7 @@ struct PortfolioRiskCalculator {
         // valuation, so they cannot interrupt Friday-to-Monday adjacency.
         let latestByDay = points.reduce(into: [Date: PortfolioRiskValuePoint]()) { result, point in
             let day = calendar.startOfDay(for: point.date)
-            if let tradingDates,
-               !tradingDates.contains(where: { calendar.startOfDay(for: $0) == day }) {
+            if !tradingDates.contains(where: { calendar.startOfDay(for: $0) == day }) {
                 return
             }
             if let existing = result[day], existing.date > point.date { return }
@@ -83,12 +82,10 @@ struct PortfolioRiskCalculator {
         let ordered = latestByDay.values.sorted { $0.date < $1.date }
         guard ordered.count > 1 else { return [] }
 
-        let tradingDayIndexes = tradingDates.map { dates in
-            Array(Set(dates.map { calendar.startOfDay(for: $0) }))
-                .sorted()
-                .enumerated()
-                .reduce(into: [Date: Int]()) { $0[$1.element] = $1.offset }
-        }
+        let tradingDayIndexes = Array(Set(tradingDates.map { calendar.startOfDay(for: $0) }))
+            .sorted()
+            .enumerated()
+            .reduce(into: [Date: Int]()) { $0[$1.element] = $1.offset }
 
         var observations: [PortfolioRiskReturnObservation] = []
         var previous = ordered[0]
@@ -97,8 +94,7 @@ struct PortfolioRiskCalculator {
             let currentDay = calendar.startOfDay(for: current.date)
             let previousDay = calendar.startOfDay(for: previous.date)
             let isAdjacentTradingDay: Bool
-            if let tradingDayIndexes,
-               let previousIndex = tradingDayIndexes[previousDay],
+            if let previousIndex = tradingDayIndexes[previousDay],
                let currentIndex = tradingDayIndexes[currentDay] {
                 isAdjacentTradingDay = currentIndex == previousIndex + 1
             } else {
