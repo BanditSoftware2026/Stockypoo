@@ -574,13 +574,13 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
             marketPriceAsOf: dates[1]
         )
 
-        for (index, date) in dates.enumerated() {
+        for date in dates {
             makePrice(in: context, stock: soldStock, date: date, close: 10)
             makeSnapshot(
                 in: context,
                 portfolio: portfolio,
                 date: date,
-                value: index == 0 ? 1_000 : 1_000
+                value: 1_000
             )
         }
 
