@@ -11,16 +11,10 @@ struct PortfolioRiskDashboardView: View {
     )
     private var portfolios: FetchedResults<Portfolio>
 
-    @FetchRequest(
-        sortDescriptors: [NSSortDescriptor(key: "snapshotDate", ascending: true)]
-    )
-    private var snapshots: FetchedResults<PortfolioPerformanceSnapshot>
-
     @State private var selectedPortfolioID: UUID?
     @State private var selectedPeriod: PortfolioRiskPeriod = .oneYear
     @State private var report: PortfolioRiskAnalysisReport?
     @State private var errorMessage: String?
-    @State private var isRefreshing = false
 
     private var activePortfolios: [Portfolio] {
         portfolios.filter { !$0.isArchived }
@@ -31,11 +25,7 @@ struct PortfolioRiskDashboardView: View {
             VStack(alignment: .leading, spacing: 20) {
                 selectionControls
 
-                if isRefreshing {
-                    ProgressView("Analysing portfolio risk…")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 24)
-                } else if let errorMessage {
+                if let errorMessage {
                     unavailableState(
                         title: "Risk analysis unavailable",
                         message: errorMessage,
@@ -66,7 +56,6 @@ struct PortfolioRiskDashboardView: View {
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
-                .disabled(isRefreshing)
                 .accessibilityLabel("Refresh risk analysis")
             }
         }
@@ -81,7 +70,7 @@ struct PortfolioRiskDashboardView: View {
                 Text("All portfolios").tag(nil as UUID?)
                 ForEach(activePortfolios, id: \.objectID) { portfolio in
                     Text(portfolio.name ?? "Untitled portfolio")
-                        .tag(portfolio.id as UUID?)
+                        .tag((portfolio.id ?? UUID()) as UUID?)
                 }
             }
             .pickerStyle(.menu)
@@ -275,8 +264,8 @@ struct PortfolioRiskDashboardView: View {
     private func geographicSection(_ report: PortfolioRiskAnalysisReport) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             sectionHeading(
-                "Geographic exposure",
-                subtitle: "Based on each investment's recorded country code"
+                "Listing country",
+                subtitle: "Based on each investment's recorded listing country code"
             )
 
             if report.concentration.countryAllocations.isEmpty {
@@ -390,14 +379,13 @@ struct PortfolioRiskDashboardView: View {
     }
 
     private func refreshAnalysis() {
-        guard !isRefreshing else { return }
-        isRefreshing = true
         errorMessage = nil
 
+        // This calculation currently runs synchronously on the view context.
+        // Do not show a spinner that cannot render while the main thread is busy.
         do {
             report = try PortfolioRiskAnalysisService().analyse(
                 portfolios: Array(portfolios),
-                snapshots: Array(snapshots),
                 selectedPortfolioID: selectedPortfolioID,
                 period: selectedPeriod,
                 in: context
@@ -406,8 +394,6 @@ struct PortfolioRiskDashboardView: View {
             report = nil
             errorMessage = error.localizedDescription
         }
-
-        isRefreshing = false
     }
 }
 
