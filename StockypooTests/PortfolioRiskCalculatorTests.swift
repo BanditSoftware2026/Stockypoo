@@ -387,7 +387,7 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
     func testCombinedMetricsUseWeightedReturnsAndDropDatesMissingAnActivePortfolio() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
-        let dates = (0..<21).map { index in
+        let dates = (0..<23).map { index in
             utcDate(2026, 11, 28).addingTimeInterval(Double(index * 86_400))
         }
         let first = makePortfolio(in: context, name: "First")
@@ -427,13 +427,13 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
             portfolios: [first, second],
             selectedPortfolioID: nil,
             period: .all,
-            asOf: dates[20],
+            asOf: dates[22],
             in: context
         )
 
-        XCTAssertEqual(report.returnObservationCount, 18)
+        XCTAssertEqual(report.returnObservationCount, 20)
         let metrics = try XCTUnwrap(report.metrics)
-        let expectedReturns = [0.025] + Array(repeating: 0.0, count: 17)
+        let expectedReturns = [0.025] + Array(repeating: 0.0, count: 19)
         let mean = expectedReturns.reduce(0, +) / Double(expectedReturns.count)
         let variance = expectedReturns.reduce(0.0) {
             $0 + pow($1 - mean, 2)
