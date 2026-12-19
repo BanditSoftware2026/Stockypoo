@@ -32,24 +32,26 @@ final class PortfolioRiskCalculatorTests: XCTestCase {
         XCTAssertEqual(returns[1].startingValueGBP, 105, accuracy: 0.000001)
     }
 
-    func testDailyReturnsSkipsLongGaps() {
-        let start = Date(timeIntervalSince1970: 1_700_000_000)
-        let calendar = Calendar(identifier: .gregorian)
+    func testDailyReturnsSkipsMissingTradingDayValuation() {
+        let start = UTCDateBoundary.startOfDay(
+            for: Date(timeIntervalSince1970: 1_700_000_000)
+        )
+        let dayOne = start.addingTimeInterval(86_400)
+        let dayTwo = start.addingTimeInterval(172_800)
+        let dayThree = start.addingTimeInterval(259_200)
         let points = [
             PortfolioRiskValuePoint(date: start, valueGBP: 100),
-            PortfolioRiskValuePoint(
-                date: calendar.date(byAdding: .day, value: 8, to: start)!,
-                valueGBP: 120
-            ),
-            PortfolioRiskValuePoint(
-                date: calendar.date(byAdding: .day, value: 9, to: start)!,
-                valueGBP: 130
-            )
+            PortfolioRiskValuePoint(date: dayTwo, valueGBP: 120),
+            PortfolioRiskValuePoint(date: dayThree, valueGBP: 130)
         ]
 
-        let returns = calculator.dailyReturns(from: points)
+        let returns = calculator.dailyReturns(
+            from: points,
+            tradingDates: [start, dayOne, dayTwo, dayThree]
+        )
 
         XCTAssertEqual(returns.count, 1)
+        XCTAssertEqual(returns[0].date, dayThree)
         XCTAssertEqual(returns[0].dailyReturn, 130.0 / 120.0 - 1, accuracy: 0.000001)
     }
 
