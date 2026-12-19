@@ -62,6 +62,13 @@ struct PortfolioRiskDashboardView: View {
         .onAppear(perform: refreshAnalysis)
         .onChange(of: selectedPortfolioID) { _ in refreshAnalysis() }
         .onChange(of: selectedPeriod) { _ in refreshAnalysis() }
+        .onChange(of: activePortfolios.compactMap(\.id)) { _ in
+            if let selectedPortfolioID,
+               !activePortfolios.contains(where: { $0.id == selectedPortfolioID }) {
+                self.selectedPortfolioID = nil
+            }
+            refreshAnalysis()
+        }
     }
 
     private var selectionControls: some View {
@@ -90,7 +97,7 @@ struct PortfolioRiskDashboardView: View {
     @ViewBuilder
     private func riskOverview(_ report: PortfolioRiskAnalysisReport) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionHeading("Risk overview", subtitle: overviewSubtitle(report))
+            sectionHeading("Risk overview", subtitle: overviewSubtitle)
 
             if let metrics = report.metrics {
                 LazyVGrid(
@@ -130,6 +137,13 @@ struct PortfolioRiskDashboardView: View {
                 Text("\(metrics.observationCount) daily return observations")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+
+                Label(
+                    "Returns are not adjusted for external deposits or withdrawals. Cash-flow-adjusted risk requires a dated external cash-flow ledger.",
+                    systemImage: "info.circle"
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
             } else {
                 unavailableState(
                     title: "Insufficient performance history",
@@ -353,7 +367,7 @@ struct PortfolioRiskDashboardView: View {
         }
     }
 
-    private func overviewSubtitle(_ report: PortfolioRiskAnalysisReport) -> String {
+    private var overviewSubtitle: String {
         let scope = selectedPortfolioID == nil ? "All active portfolios" : "Selected portfolio"
         return "\(scope) · \(selectedPeriod.rawValue)"
     }
