@@ -480,6 +480,81 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
         XCTAssertEqual(report.returnObservationCount, 20)
     }
 
+    func testInceptionDayUsesPortfolioLocalCalendarDateForBothMergePaths() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let portfolio = makePortfolio(in: persistence.container.viewContext)
+        var londonCalendar = Calendar(identifier: .gregorian)
+        londonCalendar.timeZone = TimeZone(identifier: "Europe/London")!
+        let localMidnight = londonCalendar.date(
+            from: DateComponents(year: 2026, month: 7, day: 1)
+        )!
+        portfolio.startDate = localMidnight
+
+        let expected = utcDate(2026, 7, 1)
+        XCTAssertEqual(
+            PortfolioRiskInceptionDay.inceptionDay(
+                for: portfolio,
+                localCalendar: londonCalendar
+            ),
+            expected
+        )
+        XCTAssertEqual(
+            londonCalendar.component(.hour, from: localMidnight),
+            0
+        )
+        XCTAssertEqual(
+            TimeZone(secondsFromGMT: 0)!.secondsFromGMT(for: localMidnight),
+            0
+        )
+    }
+
+    func testPeriodLimitedTradeFetchExcludesStockSoldBeforePeriod() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let asOf = utcDate(2026, 12, 18)
+        let dates = weekdayDates(starting: utcDate(2026, 11, 18), count: 21)
+        let portfolio = makePortfolio(in: context)
+        portfolio.startDate = utcDate(2026, 10, 1)
+
+        let currentStock = makeStock(in: context, symbol: "CURRENT")
+        let soldStock = makeStock(in: context, symbol: "SOLD")
+        makeHolding(in: context, portfolio: portfolio, stock: currentStock, quantity: 1)
+
+        _ = TradeTransaction(
+            context: context,
+            portfolio: portfolio,
+            stock: soldStock,
+            tradeType: .sell,
+            quantity: 1,
+            pricePerShare: 10,
+            tradeCurrencyCode: "GBP",
+            exchangeRateToGBP: 1,
+            executedAt: dates[0].addingTimeInterval(-86_400),
+            marketPriceAsOf: dates[0].addingTimeInterval(-86_400)
+        )
+
+        for date in dates {
+            makePrice(in: context, stock: currentStock, date: date, close: 10)
+            makeSnapshot(in: context, portfolio: portfolio, date: date, value: 100)
+            let weekday = utcCalendar.component(.weekday, from: date)
+            if weekday == 2 {
+                let sunday = date.addingTimeInterval(-86_400)
+                makePrice(in: context, stock: soldStock, date: sunday, close: 10)
+            }
+        }
+
+        let report = try PortfolioRiskAnalysisService().analyse(
+            portfolios: [portfolio],
+            selectedPortfolioID: portfolio.id,
+            period: .oneMonth,
+            asOf: asOf,
+            in: context
+        )
+
+        XCTAssertEqual(report.returnObservationCount, 20)
+        XCTAssertEqual(report.metrics?.observationCount, 20)
+    }
+
     func testOneMonthAnalysisExcludesOlderSnapshotsAndIncompleteDuplicates() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
@@ -756,6 +831,12 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
             currencyCode: "GBP",
             sourceIdentifier: "risk-service-test"
         )
+    }
+
+    private var utcCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar
     }
 
     private func weekdayDates(starting start: Date, count: Int) -> [Date] {
