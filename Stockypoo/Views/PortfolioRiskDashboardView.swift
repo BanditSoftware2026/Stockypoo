@@ -295,7 +295,7 @@ struct PortfolioRiskDashboardView: View {
         VStack(alignment: .leading, spacing: 12) {
             sectionHeading(
                 "Listing country",
-                subtitle: "Based on each investment's recorded listing country code"
+                subtitle: "Based on each investment's recorded listing country code; cash excluded"
             )
 
             if report.concentration.countryAllocations.isEmpty {
