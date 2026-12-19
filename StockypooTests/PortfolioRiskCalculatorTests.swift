@@ -1,4 +1,5 @@
 import XCTest
+import CoreData
 @testable import Stockypoo
 
 final class PortfolioRiskCalculatorTests: XCTestCase {
@@ -297,7 +298,7 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
         )
 
         XCTAssertEqual(report.includedPortfolioCount, 1)
-        XCTAssertEqual(report.concentration.holdings.map(\.symbol), ["SEL"])
+        XCTAssertEqual(report.concentration.holdings.map { (holding: PortfolioRiskHoldingExposure) in holding.symbol }, ["SEL"])
         XCTAssertEqual(report.concentration.totalValueGBP, 45)
         XCTAssertEqual(report.concentration.cashGBP, 25)
     }
