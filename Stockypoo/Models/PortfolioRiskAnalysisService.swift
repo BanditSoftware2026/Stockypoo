@@ -346,7 +346,7 @@ struct PortfolioRiskAnalysisService {
         UTCDateBoundary.startOfDay(for: date)
     }
 
-remove service duplicate helper    /// Runs Core Data fetches and risk calculations on a private context so
+    /// Runs Core Data fetches and risk calculations on a private context so
     /// refreshing the dashboard does not block SwiftUI's main thread.
     func analyseAsync(
         portfolioObjectIDs: [NSManagedObjectID],
