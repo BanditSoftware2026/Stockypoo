@@ -529,7 +529,7 @@ remove service duplicate helper    /// Runs Core Data fetches and risk calculati
             }
             selectedReturns = returnsByDate.compactMap { date, aggregate in
                 let expectedPortfolioCount = selectedPortfolios.filter { portfolio in
-                    return PortfolioRiskInceptionDay.date(for: portfolio)
+                    return PortfolioRiskInceptionDay.inceptionDay(for: portfolio)
                         < UTCDateBoundary.startOfDay(for: date)
                 }.count
 
@@ -560,7 +560,7 @@ remove service duplicate helper    /// Runs Core Data fetches and risk calculati
             }
             selectedValuationPoints = valuesByDate.compactMap { day, values in
                 let expectedPortfolioCount = selectedPortfolios.filter { portfolio in
-                    return PortfolioRiskInceptionDay.date(for: portfolio) < day
+                    return PortfolioRiskInceptionDay.inceptionDay(for: portfolio) < day
                 }.count
                 guard expectedPortfolioCount > 0,
                       values.count == expectedPortfolioCount else { return nil }
