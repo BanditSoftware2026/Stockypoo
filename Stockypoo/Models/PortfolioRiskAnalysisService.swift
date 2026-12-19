@@ -358,6 +358,7 @@ struct PortfolioRiskAnalysisService {
                 var startingCapitalTotal = 0.0
             }
             var returnsByDate: [Date: WeightedReturn] = [:]
+            var returnCountsByDate: [Date: Int] = [:]
             for portfolioReturns in returnsByPortfolio {
                 for observation in portfolioReturns {
                     var aggregate = returnsByDate[observation.date] ?? WeightedReturn()
@@ -365,10 +366,30 @@ struct PortfolioRiskAnalysisService {
                         observation.dailyReturn * observation.startingValueGBP
                     aggregate.startingCapitalTotal += observation.startingValueGBP
                     returnsByDate[observation.date] = aggregate
+                    returnCountsByDate[observation.date, default: 0] += 1
                 }
             }
             selectedReturns = returnsByDate.compactMap { date, aggregate in
-                guard aggregate.startingCapitalTotal > 0 else { return nil }
+                let expectedPortfolioCount = selectedPortfolios.filter { portfolio in
+                    let inceptionDate: Date
+                    if let startDate = portfolio.startDate {
+                        inceptionDate = UTCDateBoundary.localCalendarDayAsUTC(for: startDate)
+                    } else if let createdAt = portfolio.createdAt {
+                        inceptionDate = UTCDateBoundary.localCalendarDayAsUTC(for: createdAt)
+                    } else {
+                        return true
+                    }
+                    return inceptionDate < UTCDateBoundary.startOfDay(for: date)
+                }.count
+
+                // Do not publish a combined return for a date when an existing
+                // portfolio lacks a complete observation. Newly created
+                // portfolios are excluded until their first baseline exists.
+                guard expectedPortfolioCount > 0,
+                      returnCountsByDate[date] == expectedPortfolioCount,
+                      aggregate.startingCapitalTotal > 0 else {
+                    return nil
+                }
                 return PortfolioRiskReturnObservation(
                     date: date,
                     dailyReturn: aggregate.weightedReturnTotal
