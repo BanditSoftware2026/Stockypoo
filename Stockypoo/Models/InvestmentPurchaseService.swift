@@ -386,7 +386,7 @@ struct InvestmentSaleService {
                 stock: stock,
                 in: context
             )
-            guard updatedHistory.sales.contains(where: {
+            guard let realisedSale = updatedHistory.sales.first(where: {
                 $0.transactionID == transaction.id
             }) else {
                 throw RealisedGainLossError.invalidTransaction(
@@ -426,13 +426,21 @@ struct InvestmentSaleService {
             )
             holding.updatedAt = Date()
 
-            _ = try RealisedGainLossProcessingService().process(
-                updatedHistory,
-                for: portfolio,
-                stock: stock,
-                taxYearDate: executedAt,
+            // A sale can also change how nearby sales are matched (same-day and 30-day
+            // rules), including ones just across a tax-year boundary.
+            for taxDate in try Section104TaxYearResolver().saleDates(
+                for: stock,
+                from: executedAt,
                 in: context
-            )
+            ) {
+                _ = try RealisedGainLossProcessingService().process(
+                    updatedHistory,
+                    for: portfolio,
+                    stock: stock,
+                    taxYearDate: taxDate,
+                    in: context
+                )
+            }
 
             try context.save()
 
