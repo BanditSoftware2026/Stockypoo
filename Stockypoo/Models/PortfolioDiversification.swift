@@ -769,11 +769,14 @@ struct PortfolioDiversificationView: View {
         "\(first.uuidString)|\(second.uuidString)"
     }
 
+    private static let heatmapLabelWidth: CGFloat = 52
+    private static let heatmapCellMaxWidth: CGFloat = 64
+
     private func heatmapGrid(holdings: [PortfolioCorrelationHolding],
                              lookup: [String: PortfolioCorrelationCell]) -> some View {
         VStack(spacing: 3) {
             HStack(spacing: 3) {
-                Color.clear.frame(width: 52, height: 42)
+                Color.clear.frame(width: Self.heatmapLabelWidth, height: 42)
                 ForEach(holdings) { holding in
                     Text(holding.symbol).font(.system(size: 9, weight: .semibold))
                         .lineLimit(1).rotationEffect(.degrees(-45))
@@ -783,7 +786,7 @@ struct PortfolioDiversificationView: View {
             ForEach(holdings) { row in
                 HStack(spacing: 3) {
                     Text(row.symbol).font(.system(size: 9, weight: .semibold))
-                        .lineLimit(1).frame(width: 52, alignment: .trailing)
+                        .lineLimit(1).frame(width: Self.heatmapLabelWidth, alignment: .trailing)
                     ForEach(holdings) { column in
                         let cell = lookup[Self.cellKey(row.stockID, column.stockID)]
                         Button { selectedCell = cell } label: {
@@ -799,6 +802,11 @@ struct PortfolioDiversificationView: View {
                 }
             }
         }
+        // Cap the width so a few holdings do not produce huge cells on iPad.
+        .frame(
+            maxWidth: Self.heatmapLabelWidth + CGFloat(holdings.count) * Self.heatmapCellMaxWidth,
+            alignment: .leading
+        )
     }
 
     private func benchmarkSection(_ report: PortfolioDiversificationReport) -> some View {
@@ -861,7 +869,11 @@ struct PortfolioDiversificationView: View {
             Text("Percentages are based on holdings with an available current valuation.")
                 .font(.caption).foregroundStyle(.secondary)
             if items.isEmpty { Text("No exposure data available.").foregroundStyle(.secondary) }
-            else if unavailable { Text(unavailableMessage).foregroundStyle(.secondary) }
+            else if unavailable {
+                Text(unavailableMessage)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
             else {
                 ForEach(items) { item in
                     VStack(alignment: .leading, spacing: 4) {
