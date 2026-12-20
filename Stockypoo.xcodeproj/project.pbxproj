@@ -333,9 +333,9 @@
                 FD0000000000000000000006 /* PortfolioRiskModels.swift */,
                 FD0000000000000000000008 /* PortfolioSeriesAggregator.swift */,
                 FE0000000000000000000002 /* PortfolioDiversification.swift */,
+                FE2000000000000000000006 /* PortfolioDiversificationDataLoader.swift */,
+                FE2000000000000000000007 /* PortfolioDiversificationReportBuilder.swift */,
 			);
-				FE2000000000000000000006 /* PortfolioDiversificationDataLoader.swift */,
-				FE2000000000000000000007 /* PortfolioDiversificationReportBuilder.swift */,
 			path = Models;
 			sourceTree = "<group>";
 		};
