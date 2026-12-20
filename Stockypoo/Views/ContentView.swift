@@ -2105,7 +2105,7 @@ private struct DividendIncomeView: View {
                     .foregroundColor(.green)
                     .monospacedDigit()
             }
-            Text(dividendClassification(for: event))
+            Text(dividendClassification(for: record, event: event))
                 .font(.caption)
                 .foregroundColor(.secondary)
             HStack {
@@ -2123,21 +2123,41 @@ private struct DividendIncomeView: View {
     }
 
     private func dividendEvent(for record: DividendRecord) -> MarketDividendEvent? {
-        guard let eventID = record.dividendEventID else { return nil }
+        if let eventID = record.dividendEventID {
+            let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+            request.fetchLimit = 1
+            request.predicate = NSPredicate(format: "id == %@", eventID as NSUUID)
+            if let event = try? context.fetch(request).first {
+                return event
+            }
+        }
+
+        // Older payment records may not retain a usable event ID. Fall back
+        // to the same stock and payment date rather than losing the label.
+        guard let stock = record.stock,
+              let paymentDate = record.paymentDate else {
+            return nil
+        }
 
         let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
-        request.fetchLimit = 1
-        request.predicate = NSPredicate(format: "id == %@", eventID as NSUUID)
-        return try? context.fetch(request).first
+        request.predicate = NSPredicate(format: "stock == %@", stock)
+        guard let events = try? context.fetch(request) else { return nil }
+
+        return events.first {
+            DividendPaymentDatePolicy.paymentDate(for: $0) == paymentDate
+        }
     }
 
-    private func dividendClassification(for event: MarketDividendEvent?) -> String {
-        guard let event else { return "Type unavailable" }
+    private func dividendClassification(
+        for record: DividendRecord,
+        event: MarketDividendEvent?
+    ) -> String {
+        let explicitType = (event?.value(forKey: "dividendType") as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let explicitFrequency = (event?.value(forKey: "frequency") as? NSNumber)?.intValue
+        let inferredFrequency = event.flatMap(inferredDividendFrequency)
 
-        let dividendType = event.value(forKey: "dividendType") as? String
-        let type = dividendType?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let frequency = (event.value(forKey: "frequency") as? NSNumber)?.intValue
-
+        let frequency = explicitFrequency ?? inferredFrequency
         let frequencyLabel: String?
         switch frequency {
         case 1: frequencyLabel = "Annual"
@@ -2146,12 +2166,61 @@ private struct DividendIncomeView: View {
         case 12: frequencyLabel = "Monthly"
         case 52: frequencyLabel = "Weekly"
         case let value? where value > 0:
-            frequencyLabel = "\(value) times yearly"
+            frequencyLabel = "(value) times yearly"
         default:
             frequencyLabel = nil
         }
 
-        let parts = [type?.isEmpty == false ? type : nil, frequencyLabel].compactMap { $0 }
-        return parts.isEmpty ? "Type unavailable" : parts.joined(separator: " · ")
+        // Providers such as Alpha Vantage supply cash dividend events without
+        // a type. Only infer "Regular" when several consecutive payment dates
+        // establish a consistent cadence.
+        let type = explicitType?.isEmpty == false
+            ? explicitType
+            : (inferredFrequency == nil ? nil : "Regular")
+
+        let parts = [type, frequencyLabel].compactMap { $0 }
+        return parts.isEmpty ? "Cash dividend" : parts.joined(separator: " · ")
+    }
+
+    private func inferredDividendFrequency(for event: MarketDividendEvent) -> Int? {
+        guard let stock = event.stock else { return nil }
+
+        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        request.predicate = NSPredicate(
+            format: "stock == %@ AND eventTypeRawValue ==[c] %@",
+            stock,
+            "cash"
+        )
+        guard let events = try? context.fetch(request) else { return nil }
+
+        let dates = Array(Set(events.compactMap {
+            DividendPaymentDatePolicy.paymentDate(for: $0) ?? $0.exDate
+        })).sorted()
+        guard let targetDate = DividendPaymentDatePolicy.paymentDate(for: event) ?? event.exDate,
+              let targetIndex = dates.firstIndex(of: targetDate),
+              targetIndex >= 2 else {
+            return nil
+        }
+
+        // Use up to the four intervals immediately preceding this payment.
+        let precedingDates = Array(dates[max(0, targetIndex - 4)...targetIndex])
+        let gaps = zip(precedingDates, precedingDates.dropFirst()).map {
+            $1.timeIntervalSince($0) / 86_400
+        }
+        guard !gaps.isEmpty else { return nil }
+
+        if gaps.count >= 3, gaps.allSatisfy({ (70...110).contains($0) }) {
+            return 4
+        }
+        if gaps.count >= 2, gaps.allSatisfy({ (150...220).contains($0) }) {
+            return 2
+        }
+        if gaps.count >= 2, gaps.allSatisfy({ (330...400).contains($0) }) {
+            return 1
+        }
+        if gaps.count >= 4, gaps.allSatisfy({ (20...40).contains($0) }) {
+            return 12
+        }
+        return nil
     }
 }
