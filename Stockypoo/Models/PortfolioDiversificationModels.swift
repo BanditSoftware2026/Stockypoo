@@ -139,3 +139,36 @@ struct PortfolioHistoryCoverage: Equatable {
         )
     }
 }
+
+// MARK: - Calculation input
+
+/// The stock attributes the diversification report needs, copied out of Core Data.
+struct PortfolioDiversificationStockInfo: Equatable {
+    let symbol: String?
+    let companyName: String?
+    let countryCode: String?
+    let sector: String?
+}
+
+/// A benchmark index with the name shown to the user.
+struct PortfolioDiversificationBenchmarkInfo: Equatable {
+    let indexID: UUID
+    let name: String
+}
+
+/// Everything the report calculation needs, already loaded and converted to
+/// GBP, so the calculation itself has no Core Data dependency.
+struct PortfolioDiversificationInput {
+    let period: PortfolioCorrelationPeriod
+    let requestedStartDate: Date
+    /// Every stock held in the selected portfolios, priced or not.
+    let heldStockIDs: Set<UUID>
+    let stocksByID: [UUID: PortfolioDiversificationStockInfo]
+    /// Current GBP market value per stock, for stocks that have a valuation.
+    let valueByStock: [UUID: Decimal]
+    let pricesByStock: [UUID: [Date: Decimal]]
+    /// In display order.
+    let benchmarks: [PortfolioDiversificationBenchmarkInfo]
+    let benchmarkPrices: [UUID: [Date: Decimal]]
+    let indexDiagnostics: [UUID: PortfolioIndexBarDiagnostics]
+}
