@@ -1062,3 +1062,79 @@ final class PortfolioIndexBarDiagnosticsTests: XCTestCase {
         XCTAssertNil(d.unavailableReason)
     }
 }
+
+
+final class PortfolioHistoryCoverageTests: XCTestCase {
+
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar
+    }
+
+    private func utcDate(_ year: Int, _ month: Int, _ day: Int) -> Date {
+        calendar.date(from: DateComponents(year: year, month: month, day: day))!
+    }
+
+    func testHistoryStartingWithinToleranceIsNotTruncated() {
+        let requested = utcDate(2025, 12, 20)
+        let coverage = PortfolioHistoryCoverage.evaluate(
+            requestedStart: requested,
+            firstPriceDates: [utcDate(2025, 12, 22), utcDate(2025, 12, 24)]
+        )
+        XCTAssertFalse(coverage.isTruncated)
+        XCTAssertNil(coverage.latestLateStart)
+        XCTAssertEqual(coverage.holdingCount, 2)
+    }
+
+    func testHistoryStartingYearsLateIsTruncated() {
+        let requested = utcDate(2023, 12, 20)
+        let coverage = PortfolioHistoryCoverage.evaluate(
+            requestedStart: requested,
+            firstPriceDates: [utcDate(2025, 12, 22)]
+        )
+        XCTAssertTrue(coverage.isTruncated)
+        XCTAssertEqual(coverage.lateHoldingCount, 1)
+        XCTAssertEqual(coverage.latestLateStart, utcDate(2025, 12, 22))
+    }
+
+    func testOnlyLateHoldingsAreCountedAndLatestStartIsReported() {
+        let requested = utcDate(2023, 12, 20)
+        let coverage = PortfolioHistoryCoverage.evaluate(
+            requestedStart: requested,
+            firstPriceDates: [
+                utcDate(2023, 12, 21),
+                utcDate(2025, 1, 6),
+                utcDate(2025, 12, 22)
+            ]
+        )
+        XCTAssertEqual(coverage.holdingCount, 3)
+        XCTAssertEqual(coverage.lateHoldingCount, 2)
+        XCTAssertEqual(coverage.latestLateStart, utcDate(2025, 12, 22))
+    }
+
+    func testToleranceBoundaryIsInclusiveOfSevenDays() {
+        let requested = utcDate(2025, 12, 1)
+        XCTAssertFalse(
+            PortfolioHistoryCoverage.evaluate(
+                requestedStart: requested,
+                firstPriceDates: [utcDate(2025, 12, 8)]
+            ).isTruncated
+        )
+        XCTAssertTrue(
+            PortfolioHistoryCoverage.evaluate(
+                requestedStart: requested,
+                firstPriceDates: [utcDate(2025, 12, 9)]
+            ).isTruncated
+        )
+    }
+
+    func testNoHoldingsIsNotTruncated() {
+        let coverage = PortfolioHistoryCoverage.evaluate(
+            requestedStart: utcDate(2025, 12, 1),
+            firstPriceDates: []
+        )
+        XCTAssertFalse(coverage.isTruncated)
+        XCTAssertEqual(coverage.holdingCount, 0)
+    }
+}
