@@ -82,7 +82,10 @@ struct PortfolioIndexBarDiagnostics {
 
     var unavailableReason: String? {
         guard usable == 0 else { return nil }
-        if fetched == 0 { return "No index prices have been imported for this period." }
+        
+        if fetched == 0 {
+            return "No index prices have been imported for this period. Use the refresh button to import them."
+        }
         if returnTypeMismatch == fetched {
             return "Stored index prices use a different return type from the one selected for this index."
         }
