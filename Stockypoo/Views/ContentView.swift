@@ -2163,7 +2163,7 @@ private struct DividendIncomeView: View {
         case 12: frequencyLabel = "Monthly"
         case 52: frequencyLabel = "Weekly"
         case let value? where value > 0:
-            frequencyLabel = "\\(value) times yearly"
+            frequencyLabel = "\(value) times yearly"
         default:
             frequencyLabel = nil
         }
