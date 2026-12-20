@@ -659,10 +659,8 @@ struct PortfolioDiversificationView: View {
         isSyncingBenchmarks = true
         syncMessage = nil
         syncTask = Task { @MainActor in
-            defer {
-                isSyncingBenchmarks = false
-                syncTask = nil
-            }
+            var message: String?
+            var wasCancelled = false
             do {
                 let result = try await MarketIndexRefreshService().refresh(
                     indices: indices,
@@ -670,12 +668,16 @@ struct PortfolioDiversificationView: View {
                     through: endDate,
                     in: context
                 )
-                syncMessage = result.failureSummary.map { "Not updated: \($0)" }
+                message = result.failureSummary.map { "Not updated: \($0)" }
             } catch is CancellationError {
-                return
+                wasCancelled = true
             } catch {
-                syncMessage = error.localizedDescription
+                message = error.localizedDescription
             }
+            isSyncingBenchmarks = false
+            syncTask = nil
+            guard !wasCancelled else { return }
+            syncMessage = message
             refresh()
         }
     }
