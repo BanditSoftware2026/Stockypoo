@@ -1005,3 +1005,136 @@ extension PortfolioCorrelationCalculatorTests {
         XCTAssertEqual(result.value ?? 0, 1, accuracy: 0.000_001)
     }
 }
+
+
+extension PortfolioCorrelationCalculatorTests {
+    private func makeHolding(symbol: String, prices: [Date: Decimal]) -> PortfolioCorrelationHolding {
+        PortfolioCorrelationHolding(stockID: UUID(), symbol: symbol, companyName: symbol,
+            countryCode: "GB", sector: nil, marketValueGBP: 100, prices: prices)
+    }
+    private func risingPrices(days: Int) -> [Date: Decimal] {
+        var prices: [Date: Decimal] = [:]
+        for day in 0..<days {
+            prices[Date(timeIntervalSince1970: Double(day) * 86_400)] = 100 + Decimal(day) + Decimal(day % 3)
+        }
+        return prices
+    }
+    func testMatrixDiagonalIsOneWhenHoldingHasEnoughReturns() {
+        let holding = makeHolding(symbol: "AAA", prices: risingPrices(days: 30))
+        let cells = PortfolioCorrelationCalculator.matrix(holdings: [holding])
+        XCTAssertEqual(cells.count, 1)
+        XCTAssertEqual(cells[0].coefficient ?? 0, 1, accuracy: 0.000_001)
+        XCTAssertEqual(cells[0].observationCount, 29)
+    }
+    func testMatrixDiagonalIsNilWhenHoldingHasTooFewReturns() {
+        let holding = makeHolding(symbol: "AAA", prices: risingPrices(days: 10))
+        let cells = PortfolioCorrelationCalculator.matrix(holdings: [holding])
+        XCTAssertNil(cells[0].coefficient)
+        XCTAssertEqual(cells[0].observationCount, 9)
+    }
+    func testMatrixPairUsesSharedDatesAndDiagonalIsIndependentOfOtherHolding() {
+        let first = makeHolding(symbol: "AAA", prices: risingPrices(days: 30))
+        let second = makeHolding(symbol: "BBB", prices: risingPrices(days: 10))
+        let cells = PortfolioCorrelationCalculator.matrix(holdings: [first, second])
+        XCTAssertEqual(cells.count, 3)
+        let pair = cells.first { $0.firstSymbol == "AAA" && $0.secondSymbol == "BBB" }
+        XCTAssertNil(pair?.coefficient)
+        let diagonal = cells.first { $0.firstSymbol == "AAA" && $0.secondSymbol == "AAA" }
+        XCTAssertEqual(diagonal?.coefficient ?? 0, 1, accuracy: 0.000_001)
+    }
+}
+
+final class PortfolioIndexBarDiagnosticsTests: XCTestCase {
+    func testNoFetchedBarsExplainsMissingImport() {
+        XCTAssertEqual(PortfolioIndexBarDiagnostics().unavailableReason,
+            "No index prices have been imported for this period. Use the refresh button to import them.")
+    }
+    func testReturnTypeMismatchIsReported() {
+        var d = PortfolioIndexBarDiagnostics(); d.fetched = 5; d.returnTypeMismatch = 5
+        XCTAssertTrue(d.unavailableReason?.contains("return type") == true)
+    }
+    func testMissingExchangeRateIsReported() {
+        var d = PortfolioIndexBarDiagnostics(); d.fetched = 5; d.missingExchangeRate = 5
+        XCTAssertTrue(d.unavailableReason?.contains("Exchange rates") == true)
+    }
+    func testUsableBarsHaveNoReason() {
+        var d = PortfolioIndexBarDiagnostics(); d.fetched = 5; d.usable = 5
+        XCTAssertNil(d.unavailableReason)
+    }
+}
+
+
+final class PortfolioHistoryCoverageTests: XCTestCase {
+
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar
+    }
+
+    private func utcDate(_ year: Int, _ month: Int, _ day: Int) -> Date {
+        calendar.date(from: DateComponents(year: year, month: month, day: day))!
+    }
+
+    func testHistoryStartingWithinToleranceIsNotTruncated() {
+        let requested = utcDate(2025, 12, 20)
+        let coverage = PortfolioHistoryCoverage.evaluate(
+            requestedStart: requested,
+            firstPriceDates: [utcDate(2025, 12, 22), utcDate(2025, 12, 24)]
+        )
+        XCTAssertFalse(coverage.isTruncated)
+        XCTAssertNil(coverage.latestLateStart)
+        XCTAssertEqual(coverage.holdingCount, 2)
+    }
+
+    func testHistoryStartingYearsLateIsTruncated() {
+        let requested = utcDate(2023, 12, 20)
+        let coverage = PortfolioHistoryCoverage.evaluate(
+            requestedStart: requested,
+            firstPriceDates: [utcDate(2025, 12, 22)]
+        )
+        XCTAssertTrue(coverage.isTruncated)
+        XCTAssertEqual(coverage.lateHoldingCount, 1)
+        XCTAssertEqual(coverage.latestLateStart, utcDate(2025, 12, 22))
+    }
+
+    func testOnlyLateHoldingsAreCountedAndLatestStartIsReported() {
+        let requested = utcDate(2023, 12, 20)
+        let coverage = PortfolioHistoryCoverage.evaluate(
+            requestedStart: requested,
+            firstPriceDates: [
+                utcDate(2023, 12, 21),
+                utcDate(2025, 1, 6),
+                utcDate(2025, 12, 22)
+            ]
+        )
+        XCTAssertEqual(coverage.holdingCount, 3)
+        XCTAssertEqual(coverage.lateHoldingCount, 2)
+        XCTAssertEqual(coverage.latestLateStart, utcDate(2025, 12, 22))
+    }
+
+    func testToleranceBoundaryIsInclusiveOfSevenDays() {
+        let requested = utcDate(2025, 12, 1)
+        XCTAssertFalse(
+            PortfolioHistoryCoverage.evaluate(
+                requestedStart: requested,
+                firstPriceDates: [utcDate(2025, 12, 8)]
+            ).isTruncated
+        )
+        XCTAssertTrue(
+            PortfolioHistoryCoverage.evaluate(
+                requestedStart: requested,
+                firstPriceDates: [utcDate(2025, 12, 9)]
+            ).isTruncated
+        )
+    }
+
+    func testNoHoldingsIsNotTruncated() {
+        let coverage = PortfolioHistoryCoverage.evaluate(
+            requestedStart: utcDate(2025, 12, 1),
+            firstPriceDates: []
+        )
+        XCTAssertFalse(coverage.isTruncated)
+        XCTAssertEqual(coverage.holdingCount, 0)
+    }
+}

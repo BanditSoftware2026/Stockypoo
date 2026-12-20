@@ -430,11 +430,33 @@ protocol MarketIndexDataProvider {
     ) async throws -> [MarketIndexPricePoint]
 }
 
+/// One index that could not be updated, with the reason shown to the user.
+struct MarketIndexSyncFailure: Equatable {
+    let indexName: String
+    let message: String
+}
+
+/// The outcome of a sync across several indices. A failing index is recorded
+/// here rather than stopping the indices that follow it.
+struct MarketIndexSyncResult: Equatable {
+    var importedCount = 0
+    var failures: [MarketIndexSyncFailure] = []
+
+    /// Nil when every index updated.
+    var failureSummary: String? {
+        guard !failures.isEmpty else { return nil }
+        return failures
+            .map { "\($0.indexName): \($0.message)" }
+            .joined(separator: " ")
+    }
+}
+
 /// Imports the configured price or genuine total-return series without creating
 /// Stock, Holding or TradeTransaction records.
 struct MarketIndexSyncService {
     private struct Target {
         let objectID: NSManagedObjectID
+        let name: String
         let symbol: String
         let currencyCode: String
         let returnType: IndexReturnType
@@ -447,34 +469,47 @@ struct MarketIndexSyncService {
         using provider: MarketIndexDataProvider,
         in context: NSManagedObjectContext,
         fetchedAt: Date = Date()
-    ) async throws -> Int {
-        guard startDate <= endDate else { return 0 }
+    ) async throws -> MarketIndexSyncResult {
+        var result = MarketIndexSyncResult()
+        guard startDate <= endDate else { return result }
 
         let targets = try await context.perform {
             indices.compactMap { target(for: $0) }
         }
 
-        var importedCount = 0
         for target in targets {
-            let points = try await provider.fetchDailyIndexPrices(
-                symbol: target.symbol,
-                currencyCode: target.currencyCode,
-                from: startDate,
-                through: endDate
-            )
+            do {
+                let points = try await provider.fetchDailyIndexPrices(
+                    symbol: target.symbol,
+                    currencyCode: target.currencyCode,
+                    from: startDate,
+                    through: endDate
+                )
 
-            importedCount += try await context.perform {
-                try store(
-                    points,
-                    for: target,
-                    sourceIdentifier: provider.identifier,
-                    fetchedAt: fetchedAt,
-                    in: context
+                result.importedCount += try await context.perform {
+                    try store(
+                        points,
+                        for: target,
+                        sourceIdentifier: provider.identifier,
+                        fetchedAt: fetchedAt,
+                        in: context
+                    )
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // One index failing (unsupported symbol, no data on the plan,
+                // currency mismatch) must not stop the indices that follow it.
+                result.failures.append(
+                    MarketIndexSyncFailure(
+                        indexName: target.name,
+                        message: error.localizedDescription
+                    )
                 )
             }
         }
 
-        return importedCount
+        return result
     }
 
     private func target(for index: MarketIndex) -> Target? {
@@ -484,6 +519,7 @@ struct MarketIndexSyncService {
         }
         return Target(
             objectID: index.objectID,
+            name: index.name ?? symbol,
             symbol: symbol,
             currencyCode: currencyCode,
             returnType: index.providerReturnType
@@ -574,6 +610,103 @@ struct MarketIndexSyncService {
                 fetchedAt: fetchedAt
             )
         }
+    }
+}
+
+// MARK: - Refresh (index prices + FX)
+
+enum MarketIndexRefreshError: LocalizedError {
+    case missingAPIKey
+
+    var errorDescription: String? {
+        switch self {
+        case .missingAPIKey:
+            return "Save a London Strategic Edge API key in Data settings before refreshing market indices."
+        }
+    }
+}
+
+/// Downloads index prices and the FX history needed to convert them to GBP,
+/// then saves. Shared by every screen that offers a benchmark refresh.
+struct MarketIndexRefreshService {
+    func refresh(
+        indices: [MarketIndex],
+        from startDate: Date,
+        through endDate: Date,
+        in context: NSManagedObjectContext
+    ) async throws -> MarketIndexSyncResult {
+        guard let key = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
+              !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw MarketIndexRefreshError.missingAPIKey
+        }
+
+        let provider = LondonStrategicEdgeProvider(apiKey: key)
+        let result = try await MarketIndexSyncService().synchronise(
+            indices: indices,
+            from: startDate,
+            through: endDate,
+            using: provider,
+            in: context
+        )
+
+        let fxRequests = await context.perform {
+            Self.fxRequests(for: indices, from: startDate, through: endDate)
+        }
+        try await ExchangeRatePreparationService().prepareRates(
+            for: fxRequests,
+            in: context
+        )
+
+        try await context.perform {
+            if context.hasChanges {
+                try context.save()
+            }
+        }
+        return result
+    }
+
+    /// The distinct benchmark indices linked to the given portfolios.
+    static func benchmarkIndices(for portfolios: [Portfolio]) -> [MarketIndex] {
+        var indexByID: [UUID: MarketIndex] = [:]
+        for portfolio in portfolios {
+            let links = portfolio.benchmarks?.allObjects as? [PortfolioBenchmark] ?? []
+            for link in links {
+                guard let index = link.marketIndex, let id = index.id else { continue }
+                indexByID[id] = index
+            }
+        }
+        return indexByID.values.sorted {
+            ($0.name ?? $0.symbol ?? "") < ($1.name ?? $1.symbol ?? "")
+        }
+    }
+
+    /// One FX request per foreign-currency index observation in the window.
+    static func fxRequests(
+        for indices: [MarketIndex],
+        from startDate: Date,
+        through endDate: Date
+    ) -> Set<HistoricalExchangeRateRequest> {
+        var requests = Set<HistoricalExchangeRateRequest>()
+
+        for index in indices {
+            let currency = MarketDataCurrencyCode.normalized(index.currencyCode ?? "GBP")
+            guard currency != "GBP" else { continue }
+
+            let bars = index.priceBars?.allObjects as? [IndexPriceBar] ?? []
+            for bar in bars {
+                guard bar.returnType == index.providerReturnType,
+                      let date = bar.tradingDate,
+                      date >= startDate,
+                      date <= endDate else {
+                    continue
+                }
+                requests.insert(
+                    HistoricalExchangeRateRequest(currencyCode: currency, date: date)
+                )
+            }
+        }
+
+        return requests
     }
 }
 

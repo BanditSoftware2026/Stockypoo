@@ -888,39 +888,19 @@ private struct PortfolioPerformanceView: View {
         defer { isSyncingBenchmarks = false }
 
         do {
-            guard let key = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
-                  !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                benchmarkSyncMessage = "Save a London Strategic Edge API key in Data settings before refreshing market indices."
-                return
-            }
-
-            let startDate = benchmarkStartDate(for: portfolio)
-            let endDate = Date()
-            let provider = LondonStrategicEdgeProvider(apiKey: key)
-            let imported = try await MarketIndexSyncService().synchronise(
+            let syncResult = try await MarketIndexRefreshService().refresh(
                 indices: indices,
-                from: startDate,
-                through: endDate,
-                using: provider,
+                from: benchmarkStartDate(for: portfolio),
+                through: Date(),
                 in: context
             )
-
-            let fxRequests = benchmarkFXRequests(
-                for: indices,
-                from: startDate,
-                through: endDate
-            )
-            try await ExchangeRatePreparationService().prepareRates(
-                for: fxRequests,
-                in: context
-            )
-
-            if context.hasChanges {
-                try context.save()
-            }
 
             refreshBenchmarkSeries()
-            benchmarkSyncMessage = "Updated \(imported) daily index observations from London Strategic Edge. Each benchmark is labelled as price return or total return."
+            var message = "Updated \(syncResult.importedCount) daily index observations from London Strategic Edge. Each benchmark is labelled as price return or total return."
+            if let failureSummary = syncResult.failureSummary {
+                message += " Not updated: \(failureSummary)"
+            }
+            benchmarkSyncMessage = message
         } catch {
             benchmarkSyncMessage = error.localizedDescription
         }

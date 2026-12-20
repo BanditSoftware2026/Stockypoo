@@ -68,7 +68,32 @@ struct PortfolioBenchmarkCorrelation: Identifiable {
     let marketIndexID: UUID
     let name: String
     let cells: [PortfolioCorrelationCell]
+    var availablePriceCount: Int = 0
+    var unavailableReason: String?
     var id: UUID { marketIndexID }
+}
+
+struct PortfolioIndexBarDiagnostics {
+    var fetched = 0
+    var returnTypeMismatch = 0
+    var missingValue = 0
+    var missingExchangeRate = 0
+    var usable = 0
+
+    var unavailableReason: String? {
+        guard usable == 0 else { return nil }
+        
+        if fetched == 0 {
+            return "No index prices have been imported for this period. Use the refresh button to import them."
+        }
+        if returnTypeMismatch == fetched {
+            return "Stored index prices use a different return type from the one selected for this index."
+        }
+        if missingExchangeRate > 0 {
+            return "Exchange rates are missing, so index prices could not be converted to GBP."
+        }
+        return "No usable index prices were found for this period."
+    }
 }
 
 struct PortfolioDiversificationReport {
@@ -83,6 +108,40 @@ struct PortfolioDiversificationReport {
     let priceCoveragePercentage: Double
     let period: PortfolioCorrelationPeriod
     let minimumObservations: Int
+    /// Start of the requested window, used to tell whether stored price
+    /// history actually reaches back that far.
+    var requestedStartDate: Date?
+}
+
+/// Whether stored price history reaches back to the start of the selected
+/// period. Providers and plans can limit history, so a 3Y or 5Y request may
+/// really be calculated over a shorter window.
+struct PortfolioHistoryCoverage: Equatable {
+    let holdingCount: Int
+    /// Holdings whose first price is later than the requested start.
+    let lateHoldingCount: Int
+    /// The latest first-price date among those holdings.
+    let latestLateStart: Date?
+
+    var isTruncated: Bool { lateHoldingCount > 0 }
+
+    /// A first price a few days after the requested start is normal (weekends,
+    /// holidays) and is not treated as missing history.
+    static func evaluate(
+        requestedStart: Date,
+        firstPriceDates: [Date],
+        toleranceDays: Int = 7
+    ) -> PortfolioHistoryCoverage {
+        let tolerance = TimeInterval(toleranceDays) * 86_400
+        let late = firstPriceDates.filter {
+            $0.timeIntervalSince(requestedStart) > tolerance
+        }
+        return PortfolioHistoryCoverage(
+            holdingCount: firstPriceDates.count,
+            lateHoldingCount: late.count,
+            latestLateStart: late.max()
+        )
+    }
 }
 
 // MARK: - Correlation calculator
@@ -205,13 +264,23 @@ enum PortfolioCorrelationCalculator {
             for secondIndex in firstIndex..<holdings.count {
                 let first = holdings[firstIndex]
                 let second = holdings[secondIndex]
-                // Both assets use the same shared price dates, so a missing
-                // quote cannot disguise a multi-day move as a daily return.
-                let result = coefficientFromPrices(
-                    first: first.prices,
-                    second: second.prices,
-                    minimumObservations: minimumObservations
-                )
+                let result: (value: Double?, count: Int)
+                if firstIndex == secondIndex {
+                    let count = returns(from: first.prices).count
+                    result = (count >= minimumObservations ? 1.0 : nil, count)
+                } else {
+                    let result = coefficientFromPrices(
+                        first: first.prices,
+                        second: second.prices,
+                        minimumObservations: minimumObservations
+                    )
+                    cells.append(PortfolioCorrelationCell(
+                        firstStockID: first.stockID, secondStockID: second.stockID,
+                        firstSymbol: first.symbol, secondSymbol: second.symbol,
+                        coefficient: result.value, observationCount: result.count
+                    ))
+                    continue
+                }
                 cells.append(
                     PortfolioCorrelationCell(
                         firstStockID: first.stockID,
@@ -228,6 +297,38 @@ enum PortfolioCorrelationCalculator {
     }
 }
 
+// MARK: - GBP conversion
+
+private final class PortfolioGBPPriceConverter {
+    private struct RateKey: Hashable { let currency: String; let day: Date }
+    private let context: NSManagedObjectContext
+    private let lookup: ExchangeRateLookupService
+    private var rateCache: [RateKey: Decimal?] = [:]
+
+    init(context: NSManagedObjectContext, lookup: ExchangeRateLookupService = ExchangeRateLookupService()) {
+        self.context = context
+        self.lookup = lookup
+    }
+
+    func convert(_ price: Decimal, currencyCode: String, on day: Date) -> Decimal? {
+        guard price > .zero else { return nil }
+        if MarketDataCurrencyCode.isPence(currencyCode) { return price / 100 }
+        let currency = MarketDataCurrencyCode.normalized(currencyCode)
+        guard currency != "GBP" else { return price }
+        let key = RateKey(currency: currency, day: day)
+        let rate: Decimal?
+        if let cached = rateCache[key] { rate = cached }
+        else {
+            let fetched = (try? lookup.rate(from: currency, to: "GBP", on: day, in: context))
+                .flatMap { $0 > .zero ? $0 : nil }
+            rateCache[key] = .some(fetched)
+            rate = fetched
+        }
+        guard let rate else { return nil }
+        return price * rate
+    }
+}
+
 // MARK: - Data service
 
 struct PortfolioDiversificationService {
@@ -238,43 +339,14 @@ struct PortfolioDiversificationService {
         asOf date: Date = Date(),
         persistentStoreCoordinator: NSPersistentStoreCoordinator
     ) async throws -> PortfolioDiversificationReport {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<PortfolioDiversificationReport, Error>) in
-            let context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
-            context.persistentStoreCoordinator = persistentStoreCoordinator
-            context.perform {
-                do {
-                    let portfolios = portfolioObjectIDs.compactMap {
-                        try? context.existingObject(with: $0) as? Portfolio
-                    }.filter { !$0.isArchived }
-                    let report = try self.analyse(portfolios: portfolios, selectedPortfolioID: selectedPortfolioID, period: period, asOf: date, in: context)
-                    continuation.resume(returning: report)
-                } catch {
-                    continuation.resume(throwing: error)
-                }
-            }
+        let context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+        context.persistentStoreCoordinator = persistentStoreCoordinator
+        return try await context.perform {
+            let portfolios = portfolioObjectIDs.compactMap {
+                try? context.existingObject(with: $0) as? Portfolio
+            }.filter { !$0.isArchived }
+            return try self.analyse(portfolios: portfolios, selectedPortfolioID: selectedPortfolioID, period: period, asOf: date, in: context)
         }
-    }
-
-    private static func convertToGBP(
-        _ price: Decimal,
-        currencyCode: String,
-        on date: Date,
-        context: NSManagedObjectContext,
-        lookup: ExchangeRateLookupService
-    ) -> Decimal? {
-        guard price > .zero else { return nil }
-        if MarketDataCurrencyCode.isPence(currencyCode) {
-            return price / 100
-        }
-        let currency = MarketDataCurrencyCode.normalized(currencyCode)
-        guard currency != "GBP" else { return price }
-        guard let rate = try? lookup.rate(
-            from: currency,
-            to: "GBP",
-            on: date,
-            in: context
-        ), rate > .zero else { return nil }
-        return price * rate
     }
 
     func analyse(
@@ -307,25 +379,25 @@ struct PortfolioDiversificationService {
             NSSortDescriptor(key: "fetchedAt", ascending: true)
         ]
         priceRequest.relationshipKeyPathsForPrefetching = ["stock"]
+        priceRequest.returnsObjectsAsFaults = false
+        priceRequest.fetchBatchSize = 500
         let bars = try context.fetch(priceRequest)
-
+        var stockIDsMissingAdjustedClose = Set<UUID>()
+        for bar in bars where bar.adjustedClosePrice == nil {
+            if let id = bar.stock?.id { stockIDsMissingAdjustedClose.insert(id) }
+        }
         var pricesByStock: [UUID: [Date: Decimal]] = [:]
-        let exchangeLookup = ExchangeRateLookupService()
+        let converter = PortfolioGBPPriceConverter(context: context)
         for bar in bars {
-            guard let stock = bar.stock,
-                  let stockID = stock.id,
-                  let date = bar.tradingDate else { continue }
-            let rawPrice = (bar.adjustedClosePrice ?? bar.closePrice)?.decimalValue ?? .zero
+            guard let stock = bar.stock, let stockID = stock.id,
+                  let tradingDate = bar.tradingDate else { continue }
+            let priceValue = stockIDsMissingAdjustedClose.contains(stockID)
+                ? bar.closePrice : (bar.adjustedClosePrice ?? bar.closePrice)
+            let rawPrice = priceValue?.decimalValue ?? .zero
             guard rawPrice > .zero else { continue }
             let currency = bar.currencyCode ?? stock.currencyCode ?? "GBP"
-            let day = UTCDateBoundary.startOfDay(for: date)
-            guard let gbpPrice = Self.convertToGBP(
-                rawPrice,
-                currencyCode: currency,
-                on: day,
-                context: context,
-                lookup: exchangeLookup
-            ) else { continue }
+            let day = UTCDateBoundary.startOfDay(for: tradingDate)
+            guard let gbpPrice = converter.convert(rawPrice, currencyCode: currency, on: day) else { continue }
             pricesByStock[stockID, default: [:]][day] = gbpPrice
         }
 
@@ -337,9 +409,11 @@ struct PortfolioDiversificationService {
                 benchmarkIndexByID[id] = index
             }
         }
-        let benchmarkIndices = Array(benchmarkIndexByID.values)
-
+        let benchmarkIndices = benchmarkIndexByID.values.sorted {
+            ($0.name ?? $0.symbol ?? "") < ($1.name ?? $1.symbol ?? "")
+        }
         var benchmarkPrices: [UUID: [Date: Decimal]] = [:]
+        var indexDiagnostics: [UUID: PortfolioIndexBarDiagnostics] = [:]
         if !benchmarkIndices.isEmpty {
             let indexRequest = NSFetchRequest<IndexPriceBar>(entityName: "IndexPriceBar")
             indexRequest.predicate = NSPredicate(
@@ -352,21 +426,28 @@ struct PortfolioDiversificationService {
                 NSSortDescriptor(key: "tradingDate", ascending: true),
                 NSSortDescriptor(key: "fetchedAt", ascending: true)
             ]
+            indexRequest.relationshipKeyPathsForPrefetching = ["marketIndex"]
+            indexRequest.returnsObjectsAsFaults = false
+            indexRequest.fetchBatchSize = 500
             for bar in try context.fetch(indexRequest) {
-                guard let index = bar.marketIndex,
-                      let indexID = index.id,
-                      bar.returnType == index.providerReturnType,
-                      let tradingDate = bar.tradingDate,
-                      let storedValue = bar.indexValue else { continue }
+                guard let index = bar.marketIndex, let indexID = index.id else { continue }
+                indexDiagnostics[indexID, default: PortfolioIndexBarDiagnostics()].fetched += 1
+                guard bar.returnType == index.providerReturnType else {
+                    indexDiagnostics[indexID, default: PortfolioIndexBarDiagnostics()].returnTypeMismatch += 1
+                    continue
+                }
+                guard let tradingDate = bar.tradingDate, let storedValue = bar.indexValue else {
+                    indexDiagnostics[indexID, default: PortfolioIndexBarDiagnostics()].missingValue += 1
+                    continue
+                }
                 let day = UTCDateBoundary.startOfDay(for: tradingDate)
-                guard let gbpValue = Self.convertToGBP(
-                    storedValue.decimalValue,
-                    currencyCode: index.currencyCode ?? "GBP",
-                    on: day,
-                    context: context,
-                    lookup: exchangeLookup
-                ) else { continue }
+                guard let gbpValue = converter.convert(storedValue.decimalValue,
+                    currencyCode: index.currencyCode ?? "GBP", on: day) else {
+                    indexDiagnostics[indexID, default: PortfolioIndexBarDiagnostics()].missingExchangeRate += 1
+                    continue
+                }
                 benchmarkPrices[indexID, default: [:]][day] = gbpValue
+                indexDiagnostics[indexID, default: PortfolioIndexBarDiagnostics()].usable += 1
             }
         }
 
@@ -392,14 +473,15 @@ struct PortfolioDiversificationService {
                 stockID: stockID,
                 symbol: symbol,
                 companyName: stock.companyName ?? symbol,
-                countryCode: stock.countryCode.flatMap {
-                    Locale.current.localizedString(forRegionCode: $0) ?? $0
-                } ?? "",
+                countryCode: stock.countryCode?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? "",
                 sector: stock.value(forKey: "sectorCategory") as? String,
                 marketValueGBP: valueByStock[stockID] ?? .zero,
                 prices: pricesByStock[stockID] ?? [:]
             )
-        }.sorted { $0.marketValueGBP > $1.marketValueGBP }
+        }.sorted {
+            if $0.marketValueGBP != $1.marketValueGBP { return $0.marketValueGBP > $1.marketValueGBP }
+            return $0.symbol < $1.symbol
+        }
 
         let totalValue = pricedHoldings.reduce(Decimal.zero) { $0 + $1.marketValueGBP }
         let unpricedCount = max(0, heldStockIDs.count - pricedHoldings.count)
@@ -419,7 +501,10 @@ struct PortfolioDiversificationService {
                     valueGBP: value,
                     percentage: NSDecimalNumber(decimal: value / totalValue * 100).doubleValue
                 )
-            }.sorted { $0.valueGBP > $1.valueGBP }
+            }.sorted {
+                if $0.valueGBP != $1.valueGBP { return $0.valueGBP > $1.valueGBP }
+                return $0.name < $1.name
+            }
         }
 
         let benchmarkComparisons = benchmarkIndices.compactMap { index -> PortfolioBenchmarkCorrelation? in
@@ -438,10 +523,13 @@ struct PortfolioDiversificationService {
                     observationCount: result.count
                 )
             }
+            let diagnostics = indexDiagnostics[indexID] ?? PortfolioIndexBarDiagnostics()
             return PortfolioBenchmarkCorrelation(
                 marketIndexID: indexID,
                 name: index.name ?? index.symbol ?? "Benchmark",
-                cells: cells
+                cells: cells,
+                availablePriceCount: diagnostics.usable,
+                unavailableReason: diagnostics.unavailableReason
             )
         }
 
@@ -458,7 +546,8 @@ struct PortfolioDiversificationService {
             unpricedHoldingCount: unpricedCount,
             priceCoveragePercentage: coverage,
             period: period,
-            minimumObservations: PortfolioCorrelationCalculator.minimumObservations
+            minimumObservations: PortfolioCorrelationCalculator.minimumObservations,
+            requestedStartDate: startDate
         )
     }
 }
@@ -477,6 +566,10 @@ struct PortfolioDiversificationView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var refreshRequestID = UUID()
+    @State private var refreshTask: Task<Void, Never>?
+    @State private var syncTask: Task<Void, Never>?
+    @State private var isSyncingBenchmarks = false
+    @State private var syncMessage: String?
 
     private var activePortfolios: [Portfolio] { portfolios.filter { !$0.isArchived && $0.id != nil } }
     private var selectedPortfolios: [Portfolio] {
@@ -504,6 +597,15 @@ struct PortfolioDiversificationView: View {
                 }
                 .pickerStyle(.segmented)
 
+                if isSyncingBenchmarks {
+                    ProgressView("Updating market indices…")
+                        .frame(maxWidth: .infinity)
+                }
+                if let syncMessage {
+                    Text(syncMessage)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 if isLoading {
                     ProgressView("Analysing diversification…")
                         .frame(maxWidth: .infinity)
@@ -526,8 +628,11 @@ struct PortfolioDiversificationView: View {
                     coverageSection(report)
                     correlationSection(report)
                     benchmarkSection(report)
-                    exposureSection(title: "Sector exposure", items: report.sectorExposure)
-                    exposureSection(title: "Geographical exposure", items: report.countryExposure)
+                    exposureSection(title: "Sector exposure", items: report.sectorExposure,
+                        unavailableMessage: "Sector data is not available for these holdings.")
+                    exposureSection(title: "Geographical exposure", items: report.countryExposure,
+                        unavailableMessage: "Country data is not available for these holdings.",
+                        displayName: Self.countryDisplayName)
                 } else if !isLoading {
                     VStack(spacing: 8) {
                         Image(systemName: "chart.xyaxis.line")
@@ -550,25 +655,78 @@ struct PortfolioDiversificationView: View {
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button(action: refresh) {
+                Button(action: synchroniseAndRefresh) {
                     Image(systemName: "arrow.clockwise")
                 }
-                .accessibilityLabel("Refresh diversification")
+                .disabled(isSyncingBenchmarks)
+                .accessibilityLabel("Refresh diversification and market indices")
             }
         }
         .onAppear(perform: refresh)
         .onChange(of: period) { _ in refresh() }
         .onChange(of: selectedPortfolioID) { _ in refresh() }
+        .onDisappear {
+            refreshTask?.cancel()
+            refreshTask = nil
+            syncTask?.cancel()
+            syncTask = nil
+        }
         .onChange(of: activePortfolios.compactMap(\.id)) { _ in
             if let selectedPortfolioID,
                !activePortfolios.contains(where: { $0.id == selectedPortfolioID }) {
                 self.selectedPortfolioID = nil
+            } else { refresh() }
+        }
+    }
+
+    /// The toolbar refresh: downloads index prices and FX for the benchmarks
+    /// of the selected portfolios, then recalculates. Opening the screen or
+    /// changing the period only recalculates from stored data.
+    private func synchroniseAndRefresh() {
+        guard !isSyncingBenchmarks else { return }
+
+        let indices = MarketIndexRefreshService.benchmarkIndices(for: selectedPortfolios)
+        guard !indices.isEmpty else {
+            syncMessage = nil
+            refresh()
+            return
+        }
+
+        let endDate = Date()
+        let startDate = period.startDate(asOf: endDate)
+        isSyncingBenchmarks = true
+        syncMessage = nil
+        syncTask = Task { @MainActor in
+            var message: String?
+            var wasCancelled = false
+            do {
+                let result = try await MarketIndexRefreshService().refresh(
+                    indices: indices,
+                    from: startDate,
+                    through: endDate,
+                    in: context
+                )
+                message = result.failureSummary.map { "Not updated: \($0)" }
+            } catch is CancellationError {
+                wasCancelled = true
+            } catch {
+                message = error.localizedDescription
             }
+            isSyncingBenchmarks = false
+            syncTask = nil
+            guard !wasCancelled else { return }
+            syncMessage = message
             refresh()
         }
     }
 
     private func refresh() {
+        let requestID = UUID()
+        refreshRequestID = requestID
+        refreshTask?.cancel()
+        refreshTask = nil
+        selectedCell = nil
+        errorMessage = nil
         let objectIDs = selectedPortfolios.map(\.objectID)
         let coordinator = context.persistentStoreCoordinator
         guard !objectIDs.isEmpty, let coordinator else {
@@ -576,29 +734,22 @@ struct PortfolioDiversificationView: View {
             isLoading = false
             return
         }
-        let requestID = UUID()
-        refreshRequestID = requestID
+        let selectedID = selectedPortfolioID
+        let selectedPeriod = period
         isLoading = true
-        errorMessage = nil
-        Task {
+        refreshTask = Task { @MainActor in
             do {
                 let result = try await PortfolioDiversificationService().analyseAsync(
-                    portfolioObjectIDs: objectIDs,
-                    selectedPortfolioID: selectedPortfolioID,
-                    period: period,
-                    persistentStoreCoordinator: coordinator
+                    portfolioObjectIDs: objectIDs, selectedPortfolioID: selectedID,
+                    period: selectedPeriod, persistentStoreCoordinator: coordinator
                 )
-                await MainActor.run {
-                    guard refreshRequestID == requestID else { return }
-                    report = result
-                    isLoading = false
-                }
+                guard !Task.isCancelled, refreshRequestID == requestID else { return }
+                report = result
+                isLoading = false
             } catch {
-                await MainActor.run {
-                    guard refreshRequestID == requestID else { return }
-                    errorMessage = error.localizedDescription
-                    isLoading = false
-                }
+                guard !Task.isCancelled, refreshRequestID == requestID else { return }
+                errorMessage = error.localizedDescription
+                isLoading = false
             }
         }
     }
@@ -616,76 +767,108 @@ struct PortfolioDiversificationView: View {
             Text("Historical correlation requires at least \(report.minimumObservations) aligned daily returns for each pair. Current price coverage: \(report.priceCoveragePercentage, specifier: "%.0f")%.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if let notice = historyNotice(for: report) {
+                Label(notice, systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
         }
         .padding()
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
     }
 
+    /// Explains when stored prices start later than the selected period.
+    private func historyNotice(for report: PortfolioDiversificationReport) -> String? {
+        guard let requestedStart = report.requestedStartDate else { return nil }
+        let coverage = PortfolioHistoryCoverage.evaluate(
+            requestedStart: requestedStart,
+            firstPriceDates: report.holdings.compactMap { $0.prices.keys.min() }
+        )
+        guard coverage.isTruncated, let latestStart = coverage.latestLateStart else {
+            return nil
+        }
+        let dateStyle = Date.FormatStyle(
+            date: .abbreviated,
+            time: .omitted,
+            timeZone: TimeZone(secondsFromGMT: 0) ?? .current
+        )
+        let startText = latestStart.formatted(dateStyle)
+        let holdings = coverage.lateHoldingCount == coverage.holdingCount
+            ? "Stored price history"
+            : "Stored price history for \\(coverage.lateHoldingCount) of \\(coverage.holdingCount) holdings"
+        return "\\(holdings) starts after the beginning of this period (as late as \\(startText)), so these figures cover less than the selected \\(report.period.rawValue). Import longer price history to cover the full period."
+    }
+
     private func correlationSection(_ report: PortfolioDiversificationReport) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let holdings = Array(report.holdings.prefix(12))
+        var lookup: [String: PortfolioCorrelationCell] = [:]
+        for cell in report.correlations {
+            lookup[Self.cellKey(cell.firstStockID, cell.secondStockID)] = cell
+            lookup[Self.cellKey(cell.secondStockID, cell.firstStockID)] = cell
+        }
+        let hasPairValue = report.correlations.contains { $0.firstStockID != $0.secondStockID && $0.coefficient != nil }
+        return VStack(alignment: .leading, spacing: 10) {
             Text("Correlation heatmap").font(.headline)
-            if report.holdings.isEmpty {
-                Text("No priced holdings are available.")
-                    .foregroundStyle(.secondary)
-            } else if report.holdings.count > 12 {
-                Text("The heatmap is limited to the 12 largest priced holdings. Exposure calculations include all priced holdings.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            if holdings.isEmpty { Text("No priced holdings are available.").foregroundStyle(.secondary) }
+            if holdings.count > 1 && !hasPairValue {
+                Text("No pair has \(report.minimumObservations) aligned daily returns in this period. Try a longer period.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            let visibleHoldings = Array(report.holdings.prefix(12))
-            let visibleIDs = Set(visibleHoldings.map(\.stockID))
-            let cells = report.correlations.filter {
-                visibleIDs.contains($0.firstStockID) && visibleIDs.contains($0.secondStockID)
+            heatmapGrid(holdings: holdings, lookup: lookup)
+            if let selectedCell {
+                Text("\(selectedCell.firstSymbol) / \(selectedCell.secondSymbol): \(selectedCell.coefficient.map { String(format: "%.3f", $0) } ?? "Insufficient data") · \(selectedCell.observationCount) aligned observations")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: visibleHoldings.count + 1), spacing: 3) {
-                Text("")
-                ForEach(visibleHoldings) { holding in
-                    Text(holding.symbol)
-                        .font(.system(size: 9, weight: .semibold))
-                        .lineLimit(1)
-                        .rotationEffect(.degrees(-45))
-                        .frame(height: 42)
+            HStack {
+                Text("−1 Strong negative"); Spacer(); Text("0"); Spacer(); Text("+1 Strong positive")
+            }.font(.caption2).foregroundStyle(.secondary)
+            Text("Markets that close at different times, such as the US and the UK, show lower correlations than the underlying assets would.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+
+    private static func cellKey(_ first: UUID, _ second: UUID) -> String {
+        "\(first.uuidString)|\(second.uuidString)"
+    }
+
+    private static let heatmapLabelWidth: CGFloat = 52
+    private static let heatmapCellMaxWidth: CGFloat = 64
+
+    private func heatmapGrid(holdings: [PortfolioCorrelationHolding],
+                             lookup: [String: PortfolioCorrelationCell]) -> some View {
+        VStack(spacing: 3) {
+            HStack(spacing: 3) {
+                Color.clear.frame(width: Self.heatmapLabelWidth, height: 42)
+                ForEach(holdings) { holding in
+                    Text(holding.symbol).font(.system(size: 9, weight: .semibold))
+                        .lineLimit(1).rotationEffect(.degrees(-45))
+                        .frame(maxWidth: .infinity).frame(height: 42)
                 }
-                ForEach(visibleHoldings) { rowHolding in
-                    Text(rowHolding.symbol)
-                        .font(.system(size: 9, weight: .semibold))
-                        .lineLimit(1)
-                    ForEach(visibleHoldings) { columnHolding in
-                        let cell = cells.first {
-                            ($0.firstStockID == rowHolding.stockID && $0.secondStockID == columnHolding.stockID)
-                            || ($0.firstStockID == columnHolding.stockID && $0.secondStockID == rowHolding.stockID)
-                        }
-                        Button {
-                            selectedCell = cell
-                        } label: {
+            }
+            ForEach(holdings) { row in
+                HStack(spacing: 3) {
+                    Text(row.symbol).font(.system(size: 9, weight: .semibold))
+                        .lineLimit(1).frame(width: Self.heatmapLabelWidth, alignment: .trailing)
+                    ForEach(holdings) { column in
+                        let cell = lookup[Self.cellKey(row.stockID, column.stockID)]
+                        Button { selectedCell = cell } label: {
                             Text(cell?.coefficient.map { String(format: "%.2f", $0) } ?? "—")
                                 .font(.system(size: 9, weight: .medium, design: .rounded))
-                                .foregroundStyle(.primary)
-                                .frame(maxWidth: .infinity, minHeight: 30)
+                                .foregroundStyle(.primary).frame(maxWidth: .infinity, minHeight: 30)
                                 .background(correlationColour(cell?.coefficient))
                                 .clipShape(RoundedRectangle(cornerRadius: 4))
                         }
-                        .buttonStyle(.plain)
-                        .disabled(cell == nil)
-                        .accessibilityLabel("\(rowHolding.symbol) and \(columnHolding.symbol), \(cell?.coefficient.map { String(format: "%.2f", $0) } ?? "insufficient data"), \(cell?.observationCount ?? 0) observations")
+                        .buttonStyle(.plain).disabled(cell == nil)
+                        .accessibilityLabel("\(row.symbol) and \(column.symbol), \(cell?.coefficient.map { String(format: "%.2f", $0) } ?? "insufficient data"), \(cell?.observationCount ?? 0) observations")
                     }
                 }
             }
-            if let selectedCell {
-                Text("\(selectedCell.firstSymbol) / \(selectedCell.secondSymbol): \(selectedCell.coefficient.map { String(format: "%.3f", $0) } ?? "Insufficient data") · \(selectedCell.observationCount) aligned observations")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            HStack {
-                Text("−1 Strong negative")
-                Spacer()
-                Text("0")
-                Spacer()
-                Text("+1 Strong positive")
-            }
-            .font(.caption2)
-            .foregroundStyle(.secondary)
         }
+        // Cap the width so a few holdings do not produce huge cells on iPad.
+        .frame(
+            maxWidth: Self.heatmapLabelWidth + CGFloat(holdings.count) * Self.heatmapCellMaxWidth,
+            alignment: .leading
+        )
     }
 
     private func benchmarkSection(_ report: PortfolioDiversificationReport) -> some View {
@@ -699,6 +882,9 @@ struct PortfolioDiversificationView: View {
                 ForEach(report.benchmarkCorrelations) { benchmark in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(benchmark.name).font(.subheadline.weight(.semibold))
+                        if let reason = benchmark.unavailableReason {
+                            Text(reason).font(.caption).foregroundStyle(.secondary)
+                        }
                         ForEach(benchmark.cells.sorted {
                             ($0.coefficient ?? -2) > ($1.coefficient ?? -2)
                         }) { cell in
@@ -716,7 +902,7 @@ struct PortfolioDiversificationView: View {
                     .padding(.vertical, 4)
                 }
             }
-            Text("Benchmark correlations use the selected index return series and GBP-converted prices where exchange-rate history is available. Missing FX or index observations reduce coverage.")
+            Text("Benchmark correlations use the selected index return series and GBP-converted prices where exchange-rate history is available. Missing FX or index observations reduce coverage. Markets that close at different times, such as the US and the UK, show lower correlations than the underlying assets would.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -733,20 +919,28 @@ struct PortfolioDiversificationView: View {
         return Color.gray.opacity(0.12)
     }
 
-    private func exposureSection(title: String, items: [PortfolioExposureItem]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private static func countryDisplayName(_ code: String) -> String {
+        Locale.current.localizedString(forRegionCode: code) ?? code
+    }
+
+    private func exposureSection(title: String, items: [PortfolioExposureItem],
+                                 unavailableMessage: String,displayName: @escaping (String) -> String = { $0 }) -> some View {
+        let unavailable = items.allSatisfy { $0.name == "Unknown" }
+        return VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.headline)
             Text("Percentages are based on holdings with an available current valuation.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            if items.isEmpty {
-                Text("No exposure data available.")
+                .font(.caption).foregroundStyle(.secondary)
+            if items.isEmpty { Text("No exposure data available.").foregroundStyle(.secondary) }
+            else if unavailable {
+                Text(unavailableMessage)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
-            } else {
+            }
+            else {
                 ForEach(items) { item in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text(item.name)
+                            Text(item.name == "Unknown" ? item.name : displayName(item.name))
                             Spacer()
                             Text(item.percentage.formatted(.number.precision(.fractionLength(1))) + "%")
                                 .monospacedDigit()
