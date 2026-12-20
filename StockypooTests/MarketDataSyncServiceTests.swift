@@ -334,3 +334,118 @@ private final class StubMarketDataProvider: MarketDataProvider {
         []
     }
 }
+
+
+
+@MainActor
+final class MarketIndexSyncServiceTests: XCTestCase {
+
+    private struct StubIndexProvider: MarketIndexDataProvider {
+        let identifier = "stub"
+        let pointsBySymbol: [String: [MarketIndexPricePoint]]
+
+        func fetchDailyIndexPrices(
+            symbol: String,
+            currencyCode: String,
+            from startDate: Date,
+            through endDate: Date
+        ) async throws -> [MarketIndexPricePoint] {
+            guard let points = pointsBySymbol[symbol] else {
+                throw LondonStrategicEdgeError.noPriceData
+            }
+            return points
+        }
+    }
+
+    private func makeIndex(
+        _ name: String,
+        symbol: String,
+        currency: String,
+        in context: NSManagedObjectContext
+    ) -> MarketIndex {
+        MarketIndex(
+            context: context,
+            name: name,
+            symbol: symbol,
+            market: "Test",
+            countryCode: "GB",
+            currencyCode: currency,
+            providerSymbol: symbol
+        )
+    }
+
+    private func points(currency: String) -> [MarketIndexPricePoint] {
+        [
+            MarketIndexPricePoint(
+                tradingDate: Date(timeIntervalSince1970: 86_400),
+                indexValue: 100,
+                currencyCode: currency
+            ),
+            MarketIndexPricePoint(
+                tradingDate: Date(timeIntervalSince1970: 2 * 86_400),
+                indexValue: 101,
+                currencyCode: currency
+            )
+        ]
+    }
+
+    private func barCount(in context: NSManagedObjectContext) throws -> Int {
+        try context.count(for: NSFetchRequest<IndexPriceBar>(entityName: "IndexPriceBar"))
+    }
+
+    func testFailingIndexDoesNotStopLaterIndices() async throws {
+        let context = PersistenceController(inMemory: true).container.viewContext
+        let failing = makeIndex("Alpha", symbol: "AAA", currency: "GBP", in: context)
+        let working = makeIndex("Beta", symbol: "BBB", currency: "GBP", in: context)
+        try context.save()
+
+        let result = try await MarketIndexSyncService().synchronise(
+            indices: [failing, working],
+            from: Date(timeIntervalSince1970: 0),
+            through: Date(timeIntervalSince1970: 10 * 86_400),
+            using: StubIndexProvider(pointsBySymbol: ["BBB": points(currency: "GBP")]),
+            in: context
+        )
+
+        XCTAssertEqual(result.importedCount, 2)
+        XCTAssertEqual(result.failures.map(\.indexName), ["Alpha"])
+        XCTAssertEqual(try barCount(in: context), 2)
+        XCTAssertNotNil(result.failureSummary)
+    }
+
+    func testCurrencyMismatchIsReportedAndImportsNothingForThatIndex() async throws {
+        let context = PersistenceController(inMemory: true).container.viewContext
+        let mismatched = makeIndex("Gamma", symbol: "GGG", currency: "USD", in: context)
+        try context.save()
+
+        let result = try await MarketIndexSyncService().synchronise(
+            indices: [mismatched],
+            from: Date(timeIntervalSince1970: 0),
+            through: Date(timeIntervalSince1970: 10 * 86_400),
+            using: StubIndexProvider(pointsBySymbol: ["GGG": points(currency: "GBP")]),
+            in: context
+        )
+
+        XCTAssertEqual(result.importedCount, 0)
+        XCTAssertEqual(result.failures.count, 1)
+        XCTAssertEqual(try barCount(in: context), 0)
+    }
+
+    func testSuccessfulSyncHasNoFailureSummary() async throws {
+        let context = PersistenceController(inMemory: true).container.viewContext
+        let index = makeIndex("Delta", symbol: "DDD", currency: "GBP", in: context)
+        try context.save()
+
+        let result = try await MarketIndexSyncService().synchronise(
+            indices: [index],
+            from: Date(timeIntervalSince1970: 0),
+            through: Date(timeIntervalSince1970: 10 * 86_400),
+            using: StubIndexProvider(pointsBySymbol: ["DDD": points(currency: "GBP")]),
+            in: context
+        )
+
+        XCTAssertEqual(result.importedCount, 2)
+        XCTAssertTrue(result.failures.isEmpty)
+        XCTAssertNil(result.failureSummary)
+    }
+}
