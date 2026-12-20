@@ -888,36 +888,13 @@ private struct PortfolioPerformanceView: View {
         defer { isSyncingBenchmarks = false }
 
         do {
-            guard let key = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
-                  !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                benchmarkSyncMessage = "Save a London Strategic Edge API key in Data settings before refreshing market indices."
-                return
-            }
-
-            let startDate = benchmarkStartDate(for: portfolio)
-            let endDate = Date()
-            let provider = LondonStrategicEdgeProvider(apiKey: key)
-            let syncResult = try await MarketIndexSyncService().synchronise(
+            let syncResult = try await MarketIndexRefreshService().refresh(
                 indices: indices,
-                from: startDate,
-                through: endDate,
-                using: provider,
+                from: benchmarkStartDate(for: portfolio),
+                through: Date(),
                 in: context
             )
 
-            let fxRequests = benchmarkFXRequests(
-                for: indices,
-                from: startDate,
-                through: endDate
-            )
-            try await ExchangeRatePreparationService().prepareRates(
-                for: fxRequests,
-                in: context
-            )
-
-            if context.hasChanges {
-                try context.save()
-            }
 
             refreshBenchmarkSeries()
             var message = "Updated \(syncResult.importedCount) daily index observations from London Strategic Edge. Each benchmark is labelled as price return or total return."
@@ -944,38 +921,6 @@ private struct PortfolioPerformanceView: View {
         }
 
         return selectedPeriod.startDate(relativeTo: Date())
-    }
-
-    private func benchmarkFXRequests(
-        for indices: [MarketIndex],
-        from startDate: Date,
-        through endDate: Date
-    ) -> Set<HistoricalExchangeRateRequest> {
-        var requests = Set<HistoricalExchangeRateRequest>()
-
-        for index in indices {
-            let currency = MarketDataCurrencyCode.normalized(index.currencyCode ?? "GBP")
-            guard currency != "GBP" else { continue }
-
-            let bars = index.priceBars?.allObjects as? [IndexPriceBar] ?? []
-            for bar in bars {
-                guard bar.returnType == index.providerReturnType,
-                      let date = bar.tradingDate,
-                      date >= startDate,
-                      date <= endDate else {
-                    continue
-                }
-
-                requests.insert(
-                    HistoricalExchangeRateRequest(
-                        currencyCode: currency,
-                        date: date
-                    )
-                )
-            }
-        }
-
-        return requests
     }
 
     private var periodStartDate: Date {
