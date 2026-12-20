@@ -183,6 +183,15 @@ struct DividendForecastService {
                     $0 + $1.amountPerShare
                 } / Decimal(samples.count)
 
+                guard let lastPayment = history.last?.paymentDate else { continue }
+
+                // Don't project a payer whose last payment is far older than
+                // its cadence: it has probably stopped paying, or the provider
+                // history is incomplete. Announced events are unaffected.
+                let daysSinceLastPayment = startDate.timeIntervalSince(lastPayment) / 86_400
+                let maximumStaleDays = Double(frequency.months) * 30.4375 * 1.5
+                guard daysSinceLastPayment <= maximumStaleDays else { continue }
+
                 guard let fx = exchangeRateToGBP(
                     for: averageCurrency,
                     on: startDate,
@@ -192,68 +201,66 @@ struct DividendForecastService {
                 }
 
                 let lagDays = medianPaymentLag(in: history)
-                guard var nextPaymentDate = calendar.date(
+                let currencyKey = MarketDataCurrencyCode.normalized(averageCurrency)
+
+                // Step from the last real payment by whole multiples of the
+                // cadence, rather than from the previous estimate, so that
+                // end-of-month clamping cannot accumulate.
+                var step = 1
+                while let nextPaymentDate = calendar.date(
                     byAdding: .month,
-                    value: frequency.months,
-                    to: history.last!.paymentDate
-                ) else {
-                    continue
-                }
+                    value: frequency.months * step,
+                    to: lastPayment
+                ), nextPaymentDate <= endDate {
+                    step += 1
+                    if nextPaymentDate < startDate { continue }
 
-                while nextPaymentDate < startDate {
-                    guard let next = calendar.date(
-                        byAdding: .month,
-                        value: frequency.months,
-                        to: nextPaymentDate
-                    ) else { break }
-                    nextPaymentDate = next
-                }
-
-                while nextPaymentDate <= endDate {
                     let overlapsAnnouncement = announcedEvents.contains {
                         abs($0.paymentDate.timeIntervalSince(nextPaymentDate)) <= 45.0 * 86_400.0
                     }
+                    if overlapsAnnouncement { continue }
 
-                    if !overlapsAnnouncement {
-                        let estimatedExDate = calendar.date(
-                            byAdding: .day,
-                            value: -(lagDays ?? 30),
-                            to: nextPaymentDate
-                        ) ?? nextPaymentDate
+                    let estimatedExDate = calendar.date(
+                        byAdding: .day,
+                        value: -(lagDays ?? 30),
+                        to: nextPaymentDate
+                    ) ?? nextPaymentDate
 
-                        if let shares = try? InvestmentShareHistory().sharesHeld(
-                            by: portfolio,
-                            in: stock,
-                            before: estimatedExDate,
-                            in: context
-                        ), shares > .zero {
-                            result.append(
-                                DividendForecastItem(
-                                    id: UUID(),
-                                    portfolioID: portfolioID,
-                                    portfolioName: portfolio.name ?? "Untitled Portfolio",
-                                    stockID: stockID,
-                                    symbol: symbol,
-                                    companyName: stock.companyName ?? symbol,
-                                    paymentDate: nextPaymentDate,
-                                    sharesHeld: shares,
-                                    amountPerShare: averageAmount,
-                                    currencyCode: averageCurrency,
-                                    grossAmountGBP: shares * averageAmount * fx,
-                                    status: .estimated,
-                                    frequencyDescription: frequency.description,
-                                    historicalPaymentsUsed: samples.count
-                                )
-                            )
-                        }
+                    guard let shares = try? InvestmentShareHistory().sharesHeld(
+                        by: portfolio,
+                        in: stock,
+                        before: estimatedExDate,
+                        in: context
+                    ), shares > .zero else {
+                        continue
                     }
 
-                    guard let next = calendar.date(
-                        byAdding: .month,
-                        value: frequency.months,
-                        to: nextPaymentDate
-                    ) else { break }
-                    nextPaymentDate = next
+                    let amount = estimatedAmount(
+                        for: nextPaymentDate,
+                        frequency: frequency,
+                        history: history,
+                        currencyKey: currencyKey,
+                        fallback: averageAmount
+                    )
+
+                    result.append(
+                        DividendForecastItem(
+                            id: UUID(),
+                            portfolioID: portfolioID,
+                            portfolioName: portfolio.name ?? "Untitled Portfolio",
+                            stockID: stockID,
+                            symbol: symbol,
+                            companyName: stock.companyName ?? symbol,
+                            paymentDate: nextPaymentDate,
+                            sharesHeld: shares,
+                            amountPerShare: amount,
+                            currencyCode: averageCurrency,
+                            grossAmountGBP: shares * amount * fx,
+                            status: .estimated,
+                            frequencyDescription: frequency.description,
+                            historicalPaymentsUsed: samples.count
+                        )
+                    )
                 }
             }
         }
@@ -339,6 +346,35 @@ struct DividendForecastService {
 
         guard !lags.isEmpty else { return nil }
         return lags[lags.count / 2]
+    }
+
+    /// Half-yearly payers often split interim and final unevenly, so prefer the
+    /// payment from the same slot a year earlier. Every other cadence, and any
+    /// miss, uses the supplied average.
+    private func estimatedAmount(
+        for paymentDate: Date,
+        frequency: Frequency,
+        history: [HistoricalPayment],
+        currencyKey: String,
+        fallback: Decimal
+    ) -> Decimal {
+        guard frequency == .halfYearly,
+              let priorYear = calendar.date(byAdding: .year, value: -1, to: paymentDate) else {
+            return fallback
+        }
+
+        let match = history
+            .filter { MarketDataCurrencyCode.normalized($0.currencyCode) == currencyKey }
+            .min {
+                abs($0.paymentDate.timeIntervalSince(priorYear))
+                    < abs($1.paymentDate.timeIntervalSince(priorYear))
+            }
+
+        guard let match,
+              abs(match.paymentDate.timeIntervalSince(priorYear)) <= 45.0 * 86_400.0 else {
+            return fallback
+        }
+        return match.amountPerShare
     }
 
     private func exchangeRateToGBP(
