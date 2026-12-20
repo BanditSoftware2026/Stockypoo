@@ -446,7 +446,7 @@ struct MarketIndexSyncResult: Equatable {
     var failureSummary: String? {
         guard !failures.isEmpty else { return nil }
         return failures
-            .map { "\\($0.indexName): \\($0.message)" }
+            .map { "\($0.indexName): \($0.message)" }
             .joined(separator: " ")
     }
 }
