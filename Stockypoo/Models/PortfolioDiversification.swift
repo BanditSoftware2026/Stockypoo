@@ -108,6 +108,40 @@ struct PortfolioDiversificationReport {
     let priceCoveragePercentage: Double
     let period: PortfolioCorrelationPeriod
     let minimumObservations: Int
+    /// Start of the requested window, used to tell whether stored price
+    /// history actually reaches back that far.
+    var requestedStartDate: Date?
+}
+
+/// Whether stored price history reaches back to the start of the selected
+/// period. Providers and plans can limit history, so a 3Y or 5Y request may
+/// really be calculated over a shorter window.
+struct PortfolioHistoryCoverage: Equatable {
+    let holdingCount: Int
+    /// Holdings whose first price is later than the requested start.
+    let lateHoldingCount: Int
+    /// The latest first-price date among those holdings.
+    let latestLateStart: Date?
+
+    var isTruncated: Bool { lateHoldingCount > 0 }
+
+    /// A first price a few days after the requested start is normal (weekends,
+    /// holidays) and is not treated as missing history.
+    static func evaluate(
+        requestedStart: Date,
+        firstPriceDates: [Date],
+        toleranceDays: Int = 7
+    ) -> PortfolioHistoryCoverage {
+        let tolerance = TimeInterval(toleranceDays) * 86_400
+        let late = firstPriceDates.filter {
+            $0.timeIntervalSince(requestedStart) > tolerance
+        }
+        return PortfolioHistoryCoverage(
+            holdingCount: firstPriceDates.count,
+            lateHoldingCount: late.count,
+            latestLateStart: late.max()
+        )
+    }
 }
 
 // MARK: - Correlation calculator
@@ -512,7 +546,8 @@ struct PortfolioDiversificationService {
             unpricedHoldingCount: unpricedCount,
             priceCoveragePercentage: coverage,
             period: period,
-            minimumObservations: PortfolioCorrelationCalculator.minimumObservations
+            minimumObservations: PortfolioCorrelationCalculator.minimumObservations,
+            requestedStartDate: startDate
         )
     }
 }
@@ -732,9 +767,36 @@ struct PortfolioDiversificationView: View {
             Text("Historical correlation requires at least \(report.minimumObservations) aligned daily returns for each pair. Current price coverage: \(report.priceCoveragePercentage, specifier: "%.0f")%.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            if let notice = historyNotice(for: report) {
+                Label(notice, systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
         }
         .padding()
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    /// Explains when stored prices start later than the selected period.
+    private func historyNotice(for report: PortfolioDiversificationReport) -> String? {
+        guard let requestedStart = report.requestedStartDate else { return nil }
+        let coverage = PortfolioHistoryCoverage.evaluate(
+            requestedStart: requestedStart,
+            firstPriceDates: report.holdings.compactMap { $0.prices.keys.min() }
+        )
+        guard coverage.isTruncated, let latestStart = coverage.latestLateStart else {
+            return nil
+        }
+        let dateStyle = Date.FormatStyle(
+            date: .abbreviated,
+            time: .omitted,
+            timeZone: TimeZone(secondsFromGMT: 0) ?? .current
+        )
+        let startText = latestStart.formatted(dateStyle)
+        let holdings = coverage.lateHoldingCount == coverage.holdingCount
+            ? "Stored price history"
+            : "Stored price history for \\(coverage.lateHoldingCount) of \\(coverage.holdingCount) holdings"
+        return "\\(holdings) starts after the beginning of this period (as late as \\(startText)), so these figures cover less than the selected \\(report.period.rawValue). Import longer price history to cover the full period."
     }
 
     private func correlationSection(_ report: PortfolioDiversificationReport) -> some View {
