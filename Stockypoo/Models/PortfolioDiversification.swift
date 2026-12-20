@@ -126,6 +126,18 @@ enum PortfolioCorrelationCalculator {
         let count = Double(pairs.count)
         let meanX = pairs.reduce(0) { $0 + $1.0 } / count
         let meanY = pairs.reduce(0) { $0 + $1.1 } / count
+
+        // Floating-point averaging can leave tiny residual variance for a
+        // mathematically constant series. Treat variation below this relative
+        // precision threshold as zero rather than reporting a spurious value.
+        let rangeX = (pairs.map(\\.0).max() ?? meanX) - (pairs.map(\\.0).min() ?? meanX)
+        let rangeY = (pairs.map(\\.1).max() ?? meanY) - (pairs.map(\\.1).min() ?? meanY)
+        let toleranceX = max(1, abs(meanX)) * 1e-12
+        let toleranceY = max(1, abs(meanY)) * 1e-12
+        guard rangeX > toleranceX, rangeY > toleranceY else {
+            return (nil, pairs.count)
+        }
+
         var covariance = 0.0
         var varianceX = 0.0
         var varianceY = 0.0
