@@ -108,7 +108,7 @@ final class DividendForecastServiceTests: XCTestCase {
         })
     }
 
-    func testHalfYearlyForecastUsesAverageOfTwoPayments() throws {
+    func testHalfYearlyForecastRepeatsTheSameSlotAmountFromTheYearBefore() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
         let portfolio = Portfolio(context: context, name: "Income")
@@ -154,9 +154,66 @@ final class DividendForecastServiceTests: XCTestCase {
             $0.status == .estimated
                 && $0.frequencyDescription == "Half-yearly"
                 && $0.historicalPaymentsUsed == 2
-                && $0.amountPerShare == Decimal(string: "0.30")!
-                && $0.grossAmountGBP == Decimal(6)
         })
+        // Interim and final payments are often uneven, so June 2026 repeats
+        // June 2025 and December 2026 repeats December 2025, not their average.
+        XCTAssertEqual(
+            items.map(\.amountPerShare),
+            [Decimal(string: "0.20")!, Decimal(string: "0.40")!]
+        )
+        XCTAssertEqual(items.map(\.grossAmountGBP), [Decimal(4), Decimal(8)])
+    }
+
+    func testHalfYearlyForecastFallsBackToAverageWhenNoPaymentMatchesTheSameSlot() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = Portfolio(context: context, name: "Income")
+        let stock = makeStock(in: context)
+
+        _ = Holding(
+            context: context,
+            portfolio: portfolio,
+            stock: stock,
+            quantity: 20,
+            averageCostPerShareGBP: 5,
+            openingBalanceAsOf: date(2024, 1, 1)
+        )
+
+        // The nearest payment to 15 June 2025 is 1 April 2025: 75 days away,
+        // outside the 45-day same-slot tolerance, so June 2026 uses the average.
+        _ = makeEvent(
+            in: context,
+            stock: stock,
+            exDate: date(2025, 3, 10),
+            paymentDate: date(2025, 4, 1),
+            amount: Decimal(string: "0.20")!,
+            dividendType: "Regular",
+            frequency: 2
+        )
+        _ = makeEvent(
+            in: context,
+            stock: stock,
+            exDate: date(2025, 11, 25),
+            paymentDate: date(2025, 12, 15),
+            amount: Decimal(string: "0.40")!,
+            dividendType: "Regular",
+            frequency: 2
+        )
+
+        let items = try DividendForecastService().forecast(
+            for: [portfolio],
+            from: date(2026, 1, 1),
+            months: 12,
+            in: context
+        )
+
+        XCTAssertEqual(items.count, 2)
+        // June 2026: no same-slot payment, so the average of the two samples.
+        XCTAssertEqual(items[0].amountPerShare, Decimal(string: "0.30")!)
+        XCTAssertEqual(items[0].grossAmountGBP, Decimal(6))
+        // December 2026: matches December 2025 exactly.
+        XCTAssertEqual(items[1].amountPerShare, Decimal(string: "0.40")!)
+        XCTAssertEqual(items[1].grossAmountGBP, Decimal(8))
     }
 
     func testFrequencyFallsBackToHistoricalPaymentDatesWhenMetadataIsMissing() throws {
