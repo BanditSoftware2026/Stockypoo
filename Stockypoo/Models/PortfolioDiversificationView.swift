@@ -312,11 +312,12 @@ struct PortfolioDiversificationView: View {
                 }
             }
         }
-        // Cap the width so a few holdings do not produce huge cells on iPad.
+        // Cap the width so a few holdings do not produce huge cells on iPad,
+        // then centre the grid so it sits above the legend's "0" marker.
         .frame(
-            maxWidth: Self.heatmapLabelWidth + CGFloat(holdings.count) * Self.heatmapCellMaxWidth,
-            alignment: .leading
+            maxWidth: Self.heatmapLabelWidth + CGFloat(holdings.count) * Self.heatmapCellMaxWidth
         )
+        .frame(maxWidth: .infinity)
     }
 
     private func benchmarkSection(_ report: PortfolioDiversificationReport) -> some View {
