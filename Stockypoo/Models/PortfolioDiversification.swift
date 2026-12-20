@@ -24,7 +24,9 @@ enum PortfolioCorrelationPeriod: String, CaseIterable, Identifiable {
         case .threeYears: months = 36
         case .fiveYears: months = 60
         }
-        return Calendar(identifier: .gregorian).date(
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar.date(
             byAdding: .month,
             value: -months,
             to: UTCDateBoundary.startOfDay(for: date)
