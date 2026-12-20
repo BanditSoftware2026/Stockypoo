@@ -890,3 +890,118 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
         return calendar.date(from: DateComponents(year: year, month: month, day: day))!
     }
 }
+
+
+final class PortfolioCorrelationCalculatorTests: XCTestCase {
+
+    func testPerfectPositiveCorrelationUsesAlignedDates() {
+        let dates = (0..<25).map { Date(timeIntervalSince1970: Double($0) * 86_400) }
+        let first = Dictionary(uniqueKeysWithValues: dates.map { ($0, Double(dates.firstIndex(of: $0)!)) })
+        let second = Dictionary(uniqueKeysWithValues: dates.map { ($0, Double(dates.firstIndex(of: $0)!) * 3 + 7) })
+
+        let result = PortfolioCorrelationCalculator.coefficient(
+            first: first,
+            second: second
+        )
+
+        XCTAssertEqual(result.value ?? 0, 1, accuracy: 0.000_001)
+        XCTAssertEqual(result.count, 25)
+    }
+
+    func testCorrelationUsesOnlySharedTradingDates() {
+        let first = [
+            Date(timeIntervalSince1970: 1): 0.01,
+            Date(timeIntervalSince1970: 2): 0.02,
+            Date(timeIntervalSince1970: 3): -0.01
+        ]
+        let second = [
+            Date(timeIntervalSince1970: 2): 0.04,
+            Date(timeIntervalSince1970: 3): -0.02,
+            Date(timeIntervalSince1970: 4): 0.01
+        ]
+
+        let result = PortfolioCorrelationCalculator.coefficient(
+            first: first,
+            second: second,
+            minimumObservations: 2
+        )
+
+        XCTAssertEqual(result.count, 2)
+        XCTAssertNotNil(result.value)
+    }
+
+    func testInsufficientAlignedObservationsReturnNil() {
+        let dates = (0..<19).map { Date(timeIntervalSince1970: Double($0) * 86_400) }
+        let series = Dictionary(uniqueKeysWithValues: dates.enumerated().map {
+            ($0.element, Double($0.offset))
+        })
+
+        let result = PortfolioCorrelationCalculator.coefficient(
+            first: series,
+            second: series
+        )
+
+        XCTAssertNil(result.value)
+        XCTAssertEqual(result.count, 19)
+    }
+
+    func testConstantSeriesHasUndefinedCorrelation() {
+        let dates = (0..<25).map { Date(timeIntervalSince1970: Double($0) * 86_400) }
+        let first = Dictionary(uniqueKeysWithValues: dates.map { ($0, 0.01) })
+        let second = Dictionary(uniqueKeysWithValues: dates.map { ($0, 0.02) })
+
+        let result = PortfolioCorrelationCalculator.coefficient(
+            first: first,
+            second: second
+        )
+
+        XCTAssertNil(result.value)
+        XCTAssertEqual(result.count, 25)
+    }
+
+    func testPriceReturnsAreChronologicalAndIgnoreNonPositivePrices() {
+        let dates = (0..<3).map { Date(timeIntervalSince1970: Double($0) * 86_400) }
+        let prices = [
+            dates[2]: Decimal(121),
+            dates[0]: Decimal(100),
+            dates[1]: Decimal(110),
+            Date(timeIntervalSince1970: 4 * 86_400): Decimal.zero
+        ]
+
+        let returns = PortfolioCorrelationCalculator.returns(from: prices)
+
+        XCTAssertEqual(returns[dates[1]] ?? 0, 0.1, accuracy: 0.000_001)
+        XCTAssertEqual(returns[dates[2]] ?? 0, 0.1, accuracy: 0.000_001)
+        XCTAssertNil(returns[Date(timeIntervalSince1970: 4 * 86_400)])
+    }
+}
+
+
+extension PortfolioCorrelationCalculatorTests {
+
+    func testPriceCorrelationUsesSharedDatesBeforeCalculatingReturns() {
+        let dates = (0..<5).map { Date(timeIntervalSince1970: Double($0) * 86_400) }
+        let first: [Date: Decimal] = [
+            dates[0]: 100,
+            dates[1]: 110,
+            dates[2]: 121,
+            dates[3]: 133.1,
+            dates[4]: 146.41
+        ]
+        let second: [Date: Decimal] = [
+            dates[0]: 200,
+            dates[1]: 220,
+            dates[3]: 266.2,
+            dates[4]: 292.82
+        ]
+
+        let result = PortfolioCorrelationCalculator.coefficientFromPrices(
+            first: first,
+            second: second,
+            minimumObservations: 3
+        )
+
+        XCTAssertEqual(result.count, 3)
+        XCTAssertEqual(result.value ?? 0, 1, accuracy: 0.000_001)
+    }
+}
