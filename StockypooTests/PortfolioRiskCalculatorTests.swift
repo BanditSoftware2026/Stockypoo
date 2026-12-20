@@ -1005,3 +1005,60 @@ extension PortfolioCorrelationCalculatorTests {
         XCTAssertEqual(result.value ?? 0, 1, accuracy: 0.000_001)
     }
 }
+
+
+extension PortfolioCorrelationCalculatorTests {
+    private func makeHolding(symbol: String, prices: [Date: Decimal]) -> PortfolioCorrelationHolding {
+        PortfolioCorrelationHolding(stockID: UUID(), symbol: symbol, companyName: symbol,
+            countryCode: "GB", sector: nil, marketValueGBP: 100, prices: prices)
+    }
+    private func risingPrices(days: Int) -> [Date: Decimal] {
+        var prices: [Date: Decimal] = [:]
+        for day in 0..<days {
+            prices[Date(timeIntervalSince1970: Double(day) * 86_400)] = 100 + Decimal(day) + Decimal(day % 3)
+        }
+        return prices
+    }
+    func testMatrixDiagonalIsOneWhenHoldingHasEnoughReturns() {
+        let holding = makeHolding(symbol: "AAA", prices: risingPrices(days: 30))
+        let cells = PortfolioCorrelationCalculator.matrix(holdings: [holding])
+        XCTAssertEqual(cells.count, 1)
+        XCTAssertEqual(cells[0].coefficient ?? 0, 1, accuracy: 0.000_001)
+        XCTAssertEqual(cells[0].observationCount, 29)
+    }
+    func testMatrixDiagonalIsNilWhenHoldingHasTooFewReturns() {
+        let holding = makeHolding(symbol: "AAA", prices: risingPrices(days: 10))
+        let cells = PortfolioCorrelationCalculator.matrix(holdings: [holding])
+        XCTAssertNil(cells[0].coefficient)
+        XCTAssertEqual(cells[0].observationCount, 9)
+    }
+    func testMatrixPairUsesSharedDatesAndDiagonalIsIndependentOfOtherHolding() {
+        let first = makeHolding(symbol: "AAA", prices: risingPrices(days: 30))
+        let second = makeHolding(symbol: "BBB", prices: risingPrices(days: 10))
+        let cells = PortfolioCorrelationCalculator.matrix(holdings: [first, second])
+        XCTAssertEqual(cells.count, 3)
+        let pair = cells.first { $0.firstSymbol == "AAA" && $0.secondSymbol == "BBB" }
+        XCTAssertNil(pair?.coefficient)
+        let diagonal = cells.first { $0.firstSymbol == "AAA" && $0.secondSymbol == "AAA" }
+        XCTAssertEqual(diagonal?.coefficient ?? 0, 1, accuracy: 0.000_001)
+    }
+}
+
+final class PortfolioIndexBarDiagnosticsTests: XCTestCase {
+    func testNoFetchedBarsExplainsMissingImport() {
+        XCTAssertEqual(PortfolioIndexBarDiagnostics().unavailableReason,
+            "No index prices have been imported for this period.")
+    }
+    func testReturnTypeMismatchIsReported() {
+        var d = PortfolioIndexBarDiagnostics(); d.fetched = 5; d.returnTypeMismatch = 5
+        XCTAssertTrue(d.unavailableReason?.contains("return type") == true)
+    }
+    func testMissingExchangeRateIsReported() {
+        var d = PortfolioIndexBarDiagnostics(); d.fetched = 5; d.missingExchangeRate = 5
+        XCTAssertTrue(d.unavailableReason?.contains("Exchange rates") == true)
+    }
+    func testUsableBarsHaveNoReason() {
+        var d = PortfolioIndexBarDiagnostics(); d.fetched = 5; d.usable = 5
+        XCTAssertNil(d.unavailableReason)
+    }
+}
