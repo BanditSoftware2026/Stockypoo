@@ -1,5 +1,6 @@
 import Foundation
 import CoreData
+import CryptoKit
 
 enum DividendForecastStatus: String, CaseIterable {
     case announced = "Announced"
@@ -98,6 +99,36 @@ struct DividendForecastService {
         }
 
         var result: [DividendForecastItem] = []
+        let shareHistory = InvestmentShareHistory()
+
+        // The same stock is often held in several portfolios, so fetch its
+        // cash events once per run.
+        var eventsByStock: [NSManagedObjectID: [MarketDividendEvent]] = [:]
+        func cashEvents(for stock: Stock) throws -> [MarketDividendEvent] {
+            if let cached = eventsByStock[stock.objectID] { return cached }
+            let request = NSFetchRequest<MarketDividendEvent>(
+                entityName: "MarketDividendEvent"
+            )
+            request.predicate = NSPredicate(format: "stock == %@", stock)
+            request.sortDescriptors = [
+                NSSortDescriptor(key: "paymentDate", ascending: true)
+            ]
+            let events = try context.fetch(request)
+                .filter { ($0.eventTypeRawValue ?? "cash").lowercased() == "cash" }
+            eventsByStock[stock.objectID] = events
+            return events
+        }
+
+        // Every rate is looked up as of startDate, so one lookup per currency
+        // is enough. A missing rate (nil) is cached too.
+        var fxCache: [String: Decimal?] = [:]
+        func fxRate(for currencyCode: String) throws -> Decimal? {
+            let key = MarketDataCurrencyCode.normalized(currencyCode)
+            if let cached = fxCache[key] { return cached }
+            let rate = try exchangeRateToGBP(for: currencyCode, on: startDate, in: context)
+            fxCache[key] = .some(rate)
+            return rate
+        }
 
         for portfolio in portfolios where !portfolio.isArchived {
             let holdingsRequest = NSFetchRequest<Holding>(entityName: "Holding")
@@ -113,17 +144,9 @@ struct DividendForecastService {
                     continue
                 }
 
-                let eventRequest = NSFetchRequest<MarketDividendEvent>(
-                    entityName: "MarketDividendEvent"
-                )
-                eventRequest.predicate = NSPredicate(format: "stock == %@", stock)
-                eventRequest.sortDescriptors = [
-                    NSSortDescriptor(key: "paymentDate", ascending: true)
-                ]
-                let events = try context.fetch(eventRequest)
-                    .filter { ($0.eventTypeRawValue ?? "cash").lowercased() == "cash" }
+                let events = try cashEvents(for: stock)
 
-                let announcedEvents = events.compactMap { event -> DividendForecastItem? in
+                let announcedEvents = try events.compactMap { event -> DividendForecastItem? in
                     guard let exDate = event.exDate,
                           let paymentDate = DividendPaymentDatePolicy.paymentDate(for: event),
                           paymentDate >= startDate,
@@ -131,19 +154,28 @@ struct DividendForecastService {
                           let amount = event.amountPerShare?.decimalValue,
                           amount > .zero,
                           let currency = event.currencyCode,
-                          let fx = exchangeRateToGBP(for: currency, on: startDate, in: context),
-                          let shares = try? InvestmentShareHistory().sharesHeld(
-                            by: portfolio,
-                            in: stock,
-                            before: exDate,
-                            in: context
-                          ),
-                          shares > .zero else {
+                          let fx = try fxRate(for: currency) else {
                         return nil
                     }
 
+                    let shares = try shareHistory.sharesHeld(
+                        by: portfolio,
+                        in: stock,
+                        before: exDate,
+                        in: context
+                    )
+                    guard shares > .zero else { return nil }
+
                     return DividendForecastItem(
-                        id: event.id ?? UUID(),
+                        // Not event.id: the same event appears once per
+                        // portfolio holding the stock, so it is not unique here.
+                        id: stableID(
+                            portfolioID: portfolioID,
+                            stockID: stockID,
+                            status: .announced,
+                            paymentDate: paymentDate,
+                            discriminator: "\(exDate.timeIntervalSince1970)|\(amount)"
+                        ),
                         portfolioID: portfolioID,
                         portfolioName: portfolio.name ?? "Untitled Portfolio",
                         stockID: stockID,
@@ -183,77 +215,84 @@ struct DividendForecastService {
                     $0 + $1.amountPerShare
                 } / Decimal(samples.count)
 
-                guard let fx = exchangeRateToGBP(
-                    for: averageCurrency,
-                    on: startDate,
-                    in: context
-                ) else {
+                guard let lastPayment = history.last?.paymentDate else { continue }
+
+                // Don't project a payer whose last payment is far older than
+                // its cadence: it has probably stopped paying, or the provider
+                // history is incomplete. Announced events are unaffected.
+                let daysSinceLastPayment = startDate.timeIntervalSince(lastPayment) / 86_400
+                let maximumStaleDays = Double(frequency.months) * 30.4375 * 1.5
+                guard daysSinceLastPayment <= maximumStaleDays else { continue }
+
+                guard let fx = try fxRate(for: averageCurrency) else {
                     continue
                 }
 
                 let lagDays = medianPaymentLag(in: history)
-                guard var nextPaymentDate = calendar.date(
+                let currencyKey = MarketDataCurrencyCode.normalized(averageCurrency)
+
+                // Step from the last real payment by whole multiples of the
+                // cadence, rather than from the previous estimate, so that
+                // end-of-month clamping cannot accumulate.
+                var step = 1
+                while let nextPaymentDate = calendar.date(
                     byAdding: .month,
-                    value: frequency.months,
-                    to: history.last!.paymentDate
-                ) else {
-                    continue
-                }
+                    value: frequency.months * step,
+                    to: lastPayment
+                ), nextPaymentDate <= endDate {
+                    step += 1
+                    if nextPaymentDate < startDate { continue }
 
-                while nextPaymentDate < startDate {
-                    guard let next = calendar.date(
-                        byAdding: .month,
-                        value: frequency.months,
-                        to: nextPaymentDate
-                    ) else { break }
-                    nextPaymentDate = next
-                }
-
-                while nextPaymentDate <= endDate {
                     let overlapsAnnouncement = announcedEvents.contains {
                         abs($0.paymentDate.timeIntervalSince(nextPaymentDate)) <= 45.0 * 86_400.0
                     }
+                    if overlapsAnnouncement { continue }
 
-                    if !overlapsAnnouncement {
-                        let estimatedExDate = calendar.date(
-                            byAdding: .day,
-                            value: -(lagDays ?? 30),
-                            to: nextPaymentDate
-                        ) ?? nextPaymentDate
-
-                        if let shares = try? InvestmentShareHistory().sharesHeld(
-                            by: portfolio,
-                            in: stock,
-                            before: estimatedExDate,
-                            in: context
-                        ), shares > .zero {
-                            result.append(
-                                DividendForecastItem(
-                                    id: UUID(),
-                                    portfolioID: portfolioID,
-                                    portfolioName: portfolio.name ?? "Untitled Portfolio",
-                                    stockID: stockID,
-                                    symbol: symbol,
-                                    companyName: stock.companyName ?? symbol,
-                                    paymentDate: nextPaymentDate,
-                                    sharesHeld: shares,
-                                    amountPerShare: averageAmount,
-                                    currencyCode: averageCurrency,
-                                    grossAmountGBP: shares * averageAmount * fx,
-                                    status: .estimated,
-                                    frequencyDescription: frequency.description,
-                                    historicalPaymentsUsed: samples.count
-                                )
-                            )
-                        }
-                    }
-
-                    guard let next = calendar.date(
-                        byAdding: .month,
-                        value: frequency.months,
+                    let estimatedExDate = calendar.date(
+                        byAdding: .day,
+                        value: -(lagDays ?? 30),
                         to: nextPaymentDate
-                    ) else { break }
-                    nextPaymentDate = next
+                    ) ?? nextPaymentDate
+
+                    let shares = try shareHistory.sharesHeld(
+                        by: portfolio,
+                        in: stock,
+                        before: estimatedExDate,
+                        in: context
+                    )
+                    guard shares > .zero else { continue }
+
+                    let amount = estimatedAmount(
+                        for: nextPaymentDate,
+                        frequency: frequency,
+                        history: history,
+                        currencyKey: currencyKey,
+                        fallback: averageAmount
+                    )
+
+                    result.append(
+                        DividendForecastItem(
+                            id: stableID(
+                                portfolioID: portfolioID,
+                                stockID: stockID,
+                                status: .estimated,
+                                paymentDate: nextPaymentDate
+                            ),
+                            portfolioID: portfolioID,
+                            portfolioName: portfolio.name ?? "Untitled Portfolio",
+                            stockID: stockID,
+                            symbol: symbol,
+                            companyName: stock.companyName ?? symbol,
+                            paymentDate: nextPaymentDate,
+                            sharesHeld: shares,
+                            amountPerShare: amount,
+                            currencyCode: averageCurrency,
+                            grossAmountGBP: shares * amount * fx,
+                            status: .estimated,
+                            frequencyDescription: frequency.description,
+                            historicalPaymentsUsed: samples.count
+                        )
+                    )
                 }
             }
         }
@@ -341,11 +380,66 @@ struct DividendForecastService {
         return lags[lags.count / 2]
     }
 
+    /// Half-yearly payers often split interim and final unevenly, so prefer the
+    /// payment from the same slot a year earlier. Every other cadence, and any
+    /// miss, uses the supplied average.
+    private func estimatedAmount(
+        for paymentDate: Date,
+        frequency: Frequency,
+        history: [HistoricalPayment],
+        currencyKey: String,
+        fallback: Decimal
+    ) -> Decimal {
+        guard frequency == .halfYearly,
+              let priorYear = calendar.date(byAdding: .year, value: -1, to: paymentDate) else {
+            return fallback
+        }
+
+        let match = history
+            .filter { MarketDataCurrencyCode.normalized($0.currencyCode) == currencyKey }
+            .min {
+                abs($0.paymentDate.timeIntervalSince(priorYear))
+                    < abs($1.paymentDate.timeIntervalSince(priorYear))
+            }
+
+        guard let match,
+              abs(match.paymentDate.timeIntervalSince(priorYear)) <= 45.0 * 86_400.0 else {
+            return fallback
+        }
+        return match.amountPerShare
+    }
+
+    /// A deterministic ID, so a row keeps its identity across refreshes
+    /// and SwiftUI does not rebuild the list every time the forecast reruns.
+    private func stableID(
+        portfolioID: UUID,
+        stockID: UUID,
+        status: DividendForecastStatus,
+        paymentDate: Date,
+        discriminator: String = ""
+    ) -> UUID {
+        let day = calendar.dateComponents([.year, .month, .day], from: paymentDate)
+        let key = [
+            portfolioID.uuidString,
+            stockID.uuidString,
+            status.rawValue,
+            "\(day.year ?? 0)-\(day.month ?? 0)-\(day.day ?? 0)",
+            discriminator
+        ].joined(separator: "|")
+
+        var bytes = Array(SHA256.hash(data: Data(key.utf8)).prefix(16))
+        bytes[6] = (bytes[6] & 0x0F) | 0x50
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        return bytes.withUnsafeBytes { UUID(uuid: $0.load(as: uuid_t.self)) }
+    }
+
+    /// Returns nil when no usable rate exists. Genuine failures, such as a
+    /// Core Data fetch error, are thrown rather than hidden.
     private func exchangeRateToGBP(
         for currencyCode: String,
         on date: Date,
         in context: NSManagedObjectContext
-    ) -> Decimal? {
+    ) throws -> Decimal? {
         if MarketDataCurrencyCode.isPence(currencyCode) {
             return Decimal(string: "0.01")
         }
@@ -354,11 +448,16 @@ struct DividendForecastService {
         guard !currency.isEmpty else { return nil }
         if currency == "GBP" { return 1 }
 
-        return try? ExchangeRateLookupService(maximumAgeInDays: 7).rate(
-            from: currency,
-            to: "GBP",
-            on: date,
-            in: context
-        )
+        do {
+            return try ExchangeRateLookupService(maximumAgeInDays: 7).rate(
+                from: currency,
+                to: "GBP",
+                on: date,
+                in: context
+            )
+        } catch ExchangeRateLookupError.rateNotFound,
+                ExchangeRateLookupError.invalidCurrencyCode {
+            return nil
+        }
     }
 }
