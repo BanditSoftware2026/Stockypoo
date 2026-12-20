@@ -897,7 +897,7 @@ private struct PortfolioPerformanceView: View {
             let startDate = benchmarkStartDate(for: portfolio)
             let endDate = Date()
             let provider = LondonStrategicEdgeProvider(apiKey: key)
-            let imported = try await MarketIndexSyncService().synchronise(
+            let syncResult = try await MarketIndexSyncService().synchronise(
                 indices: indices,
                 from: startDate,
                 through: endDate,
@@ -920,7 +920,11 @@ private struct PortfolioPerformanceView: View {
             }
 
             refreshBenchmarkSeries()
-            benchmarkSyncMessage = "Updated \(imported) daily index observations from London Strategic Edge. Each benchmark is labelled as price return or total return."
+            var message = "Updated \(syncResult.importedCount) daily index observations from London Strategic Edge. Each benchmark is labelled as price return or total return."
+            if let failureSummary = syncResult.failureSummary {
+                message += " Not updated: \(failureSummary)"
+            }
+            benchmarkSyncMessage = message
         } catch {
             benchmarkSyncMessage = error.localizedDescription
         }
