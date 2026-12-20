@@ -1138,3 +1138,157 @@ final class PortfolioHistoryCoverageTests: XCTestCase {
         XCTAssertEqual(coverage.holdingCount, 0)
     }
 }
+
+
+final class PortfolioDiversificationReportBuilderTests: XCTestCase {
+
+    private let stockA = UUID()
+    private let stockB = UUID()
+    private let stockC = UUID()
+    private let stockD = UUID()
+    private let indexID = UUID()
+    private let requestedStart = Date(timeIntervalSince1970: 0)
+
+    private func input(
+        heldStockIDs: Set<UUID>,
+        stocks: [UUID: PortfolioDiversificationStockInfo],
+        values: [UUID: Decimal],
+        prices: [UUID: [Date: Decimal]] = [:],
+        benchmarks: [PortfolioDiversificationBenchmarkInfo] = [],
+        benchmarkPrices: [UUID: [Date: Decimal]] = [:],
+        diagnostics: [UUID: PortfolioIndexBarDiagnostics] = [:]
+    ) -> PortfolioDiversificationInput {
+        PortfolioDiversificationInput(
+            period: .oneYear,
+            requestedStartDate: requestedStart,
+            heldStockIDs: heldStockIDs,
+            stocksByID: stocks,
+            valueByStock: values,
+            pricesByStock: prices,
+            benchmarks: benchmarks,
+            benchmarkPrices: benchmarkPrices,
+            indexDiagnostics: diagnostics
+        )
+    }
+
+    private func stock(
+        _ symbol: String?,
+        country: String? = nil,
+        sector: String? = nil
+    ) -> PortfolioDiversificationStockInfo {
+        PortfolioDiversificationStockInfo(
+            symbol: symbol,
+            companyName: nil,
+            countryCode: country,
+            sector: sector
+        )
+    }
+
+    private func risingPrices(days: Int) -> [Date: Decimal] {
+        var prices: [Date: Decimal] = [:]
+        for day in 0..<days {
+            prices[Date(timeIntervalSince1970: Double(day) * 86_400)] = 100 + Decimal(day)
+        }
+        return prices
+    }
+
+    func testExposureCoverageAndOrdering() {
+        let report = PortfolioDiversificationReportBuilder.build(from: input(
+            heldStockIDs: [stockA, stockB, stockC, stockD],
+            stocks: [
+                stockA: stock("AAA", country: " gb ", sector: "Technology"),
+                stockB: stock("BBB", country: nil, sector: nil),
+                stockC: stock(nil, country: "US", sector: "Energy"),   // no symbol: dropped
+                stockD: stock("DDD", country: "US")                    // held, no valuation
+            ],
+            values: [stockA: 300, stockB: 100, stockC: 50]
+        ))
+
+        XCTAssertEqual(report.holdings.map(\.symbol), ["AAA", "BBB"])
+        XCTAssertEqual(report.holdings[0].countryCode, "GB")
+        XCTAssertEqual(report.holdings[1].countryCode, "")
+        XCTAssertEqual(report.totalMarketValueGBP, 400)
+        XCTAssertEqual(report.pricedHoldingCount, 2)
+        XCTAssertEqual(report.unpricedHoldingCount, 2)
+        XCTAssertEqual(report.priceCoveragePercentage, 50, accuracy: 0.000_001)
+
+        XCTAssertEqual(report.countryExposure.map(\.name), ["GB", "Unknown"])
+        XCTAssertEqual(report.countryExposure.map(\.percentage), [75, 25])
+        XCTAssertEqual(report.sectorExposure.map(\.name), ["Technology", "Unknown"])
+        XCTAssertEqual(report.sectorExposure.map(\.valueGBP), [300, 100])
+
+        XCTAssertEqual(report.period, .oneYear)
+        XCTAssertEqual(report.requestedStartDate, requestedStart)
+        XCTAssertEqual(report.minimumObservations, PortfolioCorrelationCalculator.minimumObservations)
+    }
+
+    func testEqualValuesSortBySymbolForStableOrder() {
+        let report = PortfolioDiversificationReportBuilder.build(from: input(
+            heldStockIDs: [stockA, stockB],
+            stocks: [stockA: stock("ZZZ"), stockB: stock("AAA")],
+            values: [stockA: 100, stockB: 100]
+        ))
+
+        XCTAssertEqual(report.holdings.map(\.symbol), ["AAA", "ZZZ"])
+    }
+
+    func testNothingValuedGivesEmptyExposureAndZeroCoverage() {
+        let report = PortfolioDiversificationReportBuilder.build(from: input(
+            heldStockIDs: [stockA, stockB],
+            stocks: [stockA: stock("AAA"), stockB: stock("BBB")],
+            values: [:]
+        ))
+
+        XCTAssertTrue(report.holdings.isEmpty)
+        XCTAssertTrue(report.countryExposure.isEmpty)
+        XCTAssertTrue(report.sectorExposure.isEmpty)
+        XCTAssertEqual(report.unpricedHoldingCount, 2)
+        XCTAssertEqual(report.priceCoveragePercentage, 0, accuracy: 0.000_001)
+    }
+
+    func testNoHeldStocksReportsFullCoverage() {
+        let report = PortfolioDiversificationReportBuilder.build(from: input(
+            heldStockIDs: [],
+            stocks: [:],
+            values: [:]
+        ))
+
+        XCTAssertEqual(report.priceCoveragePercentage, 100, accuracy: 0.000_001)
+        XCTAssertEqual(report.unpricedHoldingCount, 0)
+    }
+
+    func testBenchmarkCorrelationUsesSharedPricesAndExplainsMissingIndex() {
+        let emptyIndexID = UUID()
+        var usableDiagnostics = PortfolioIndexBarDiagnostics()
+        usableDiagnostics.fetched = 30
+        usableDiagnostics.usable = 30
+        let report = PortfolioDiversificationReportBuilder.build(from: input(
+            heldStockIDs: [stockA],
+            stocks: [stockA: stock("AAA")],
+            values: [stockA: 100],
+            prices: [stockA: risingPrices(days: 30)],
+            benchmarks: [
+                PortfolioDiversificationBenchmarkInfo(indexID: indexID, name: "World"),
+                PortfolioDiversificationBenchmarkInfo(indexID: emptyIndexID, name: "Empty")
+            ],
+            benchmarkPrices: [indexID: risingPrices(days: 30)],
+            diagnostics: [indexID: usableDiagnostics]
+        ))
+
+        XCTAssertEqual(report.benchmarkCorrelations.map(\.name), ["World", "Empty"])
+
+        let world = report.benchmarkCorrelations[0]
+        XCTAssertEqual(world.cells.count, 1)
+        XCTAssertEqual(world.cells[0].coefficient ?? 0, 1, accuracy: 0.000_000_001)
+        XCTAssertEqual(world.cells[0].observationCount, 29)
+        XCTAssertEqual(world.cells[0].secondSymbol, "World")
+        XCTAssertEqual(world.availablePriceCount, 30)
+        XCTAssertNil(world.unavailableReason)
+
+        let empty = report.benchmarkCorrelations[1]
+        XCTAssertNil(empty.cells[0].coefficient)
+        XCTAssertEqual(empty.cells[0].observationCount, 0)
+        XCTAssertEqual(empty.availablePriceCount, 0)
+        XCTAssertEqual(empty.unavailableReason, PortfolioIndexBarDiagnostics().unavailableReason)
+    }
+}
