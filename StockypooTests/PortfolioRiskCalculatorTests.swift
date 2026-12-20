@@ -1047,7 +1047,7 @@ extension PortfolioCorrelationCalculatorTests {
 final class PortfolioIndexBarDiagnosticsTests: XCTestCase {
     func testNoFetchedBarsExplainsMissingImport() {
         XCTAssertEqual(PortfolioIndexBarDiagnostics().unavailableReason,
-            "No index prices have been imported for this period.")
+            "No index prices have been imported for this period. Use the refresh button to import them.")
     }
     func testReturnTypeMismatchIsReported() {
         var d = PortfolioIndexBarDiagnostics(); d.fetched = 5; d.returnTypeMismatch = 5
