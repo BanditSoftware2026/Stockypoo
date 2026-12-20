@@ -430,11 +430,33 @@ protocol MarketIndexDataProvider {
     ) async throws -> [MarketIndexPricePoint]
 }
 
+/// One index that could not be updated, with the reason shown to the user.
+struct MarketIndexSyncFailure: Equatable {
+    let indexName: String
+    let message: String
+}
+
+/// The outcome of a sync across several indices. A failing index is recorded
+/// here rather than stopping the indices that follow it.
+struct MarketIndexSyncResult: Equatable {
+    var importedCount = 0
+    var failures: [MarketIndexSyncFailure] = []
+
+    /// Nil when every index updated.
+    var failureSummary: String? {
+        guard !failures.isEmpty else { return nil }
+        return failures
+            .map { "\\($0.indexName): \\($0.message)" }
+            .joined(separator: " ")
+    }
+}
+
 /// Imports the configured price or genuine total-return series without creating
 /// Stock, Holding or TradeTransaction records.
 struct MarketIndexSyncService {
     private struct Target {
         let objectID: NSManagedObjectID
+        let name: String
         let symbol: String
         let currencyCode: String
         let returnType: IndexReturnType
@@ -447,34 +469,47 @@ struct MarketIndexSyncService {
         using provider: MarketIndexDataProvider,
         in context: NSManagedObjectContext,
         fetchedAt: Date = Date()
-    ) async throws -> Int {
-        guard startDate <= endDate else { return 0 }
+    ) async throws -> MarketIndexSyncResult {
+        var result = MarketIndexSyncResult()
+        guard startDate <= endDate else { return result }
 
         let targets = try await context.perform {
             indices.compactMap { target(for: $0) }
         }
 
-        var importedCount = 0
         for target in targets {
-            let points = try await provider.fetchDailyIndexPrices(
-                symbol: target.symbol,
-                currencyCode: target.currencyCode,
-                from: startDate,
-                through: endDate
-            )
+            do {
+                let points = try await provider.fetchDailyIndexPrices(
+                    symbol: target.symbol,
+                    currencyCode: target.currencyCode,
+                    from: startDate,
+                    through: endDate
+                )
 
-            importedCount += try await context.perform {
-                try store(
-                    points,
-                    for: target,
-                    sourceIdentifier: provider.identifier,
-                    fetchedAt: fetchedAt,
-                    in: context
+                result.importedCount += try await context.perform {
+                    try store(
+                        points,
+                        for: target,
+                        sourceIdentifier: provider.identifier,
+                        fetchedAt: fetchedAt,
+                        in: context
+                    )
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // One index failing (unsupported symbol, no data on the plan,
+                // currency mismatch) must not stop the indices that follow it.
+                result.failures.append(
+                    MarketIndexSyncFailure(
+                        indexName: target.name,
+                        message: error.localizedDescription
+                    )
                 )
             }
         }
 
-        return importedCount
+        return result
     }
 
     private func target(for index: MarketIndex) -> Target? {
@@ -484,6 +519,7 @@ struct MarketIndexSyncService {
         }
         return Target(
             objectID: index.objectID,
+            name: index.name ?? symbol,
             symbol: symbol,
             currencyCode: currencyCode,
             returnType: index.providerReturnType
