@@ -445,7 +445,9 @@ struct PortfolioDiversificationService {
 
         return PortfolioDiversificationReport(
             holdings: pricedHoldings,
-            correlations: PortfolioCorrelationCalculator.matrix(holdings: pricedHoldings),
+            correlations: PortfolioCorrelationCalculator.matrix(
+                holdings: Array(pricedHoldings.prefix(12))
+            ),
             benchmarkCorrelations: benchmarkComparisons,
             countryExposure: exposure(\.countryCode),
             sectorExposure: exposure { $0.sector ?? "Unknown" },
@@ -732,6 +734,9 @@ struct PortfolioDiversificationView: View {
     private func exposureSection(title: String, items: [PortfolioExposureItem]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.headline)
+            Text("Percentages are based on holdings with an available current valuation.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             if items.isEmpty {
                 Text("No exposure data available.")
                     .foregroundStyle(.secondary)
