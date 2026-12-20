@@ -677,10 +677,11 @@ struct PortfolioDiversificationView: View {
 
     private func correlationSection(_ report: PortfolioDiversificationReport) -> some View {
         let holdings = Array(report.holdings.prefix(12))
-        let lookup = Dictionary(report.correlations.flatMap { cell in
-            [(Self.cellKey(cell.firstStockID, cell.secondStockID), cell),
-             (Self.cellKey(cell.secondStockID, cell.firstStockID), cell)]
-        }, uniquingKeysWith: { first, _ in first })
+        var lookup: [String: PortfolioCorrelationCell] = [:]
+        for cell in report.correlations {
+            lookup[Self.cellKey(cell.firstStockID, cell.secondStockID)] = cell
+            lookup[Self.cellKey(cell.secondStockID, cell.firstStockID)] = cell
+        }
         let hasPairValue = report.correlations.contains { $0.firstStockID != $0.secondStockID && $0.coefficient != nil }
         return VStack(alignment: .leading, spacing: 10) {
             Text("Correlation heatmap").font(.headline)
