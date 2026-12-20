@@ -448,4 +448,40 @@ final class MarketIndexSyncServiceTests: XCTestCase {
         XCTAssertTrue(result.failures.isEmpty)
         XCTAssertNil(result.failureSummary)
     }
+
+    func testFXRequestsCoverOnlyForeignIndexBarsInWindowWithMatchingReturnType() {
+        let context = PersistenceController(inMemory: true).container.viewContext
+        let usd = makeIndex("World", symbol: "WWW", currency: "USD", in: context)
+        let gbp = makeIndex("UK", symbol: "UUU", currency: "GBP", in: context)
+
+        func addBar(
+            _ index: MarketIndex,
+            day: Int,
+            returnType: IndexReturnType = .price
+        ) {
+            _ = IndexPriceBar(
+                context: context,
+                marketIndex: index,
+                tradingDate: Date(timeIntervalSince1970: Double(day) * 86_400),
+                indexValue: 100,
+                returnType: returnType,
+                sourceIdentifier: "test"
+            )
+        }
+        addBar(usd, day: 1)
+        addBar(usd, day: 5)
+        addBar(usd, day: 20)
+        addBar(usd, day: 2, returnType: .totalReturn)
+        addBar(gbp, day: 3)
+
+        let requests = MarketIndexRefreshService.fxRequests(
+            for: [usd, gbp],
+            from: Date(timeIntervalSince1970: 0),
+            through: Date(timeIntervalSince1970: 10 * 86_400)
+        )
+
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(Set(requests.map(\.currencyCode)), ["USD"])
+    }
+
 }
