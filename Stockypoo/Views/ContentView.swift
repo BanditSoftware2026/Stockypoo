@@ -2105,7 +2105,7 @@ private struct DividendIncomeView: View {
                     .foregroundColor(.green)
                     .monospacedDigit()
             }
-            Text(dividendClassification(for: record, event: event))
+            Text(dividendClassification(for: event))
                 .font(.caption)
                 .foregroundColor(.secondary)
             HStack {
@@ -2148,14 +2148,11 @@ private struct DividendIncomeView: View {
         }
     }
 
-    private func dividendClassification(
-        for record: DividendRecord,
-        event: MarketDividendEvent?
-    ) -> String {
+    private func dividendClassification(for event: MarketDividendEvent?) -> String {
         let explicitType = (event?.value(forKey: "dividendType") as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let explicitFrequency = (event?.value(forKey: "frequency") as? NSNumber)?.intValue
-        let inferredFrequency = event.flatMap(inferredDividendFrequency)
+        let inferredFrequency = event.flatMap { inferredDividendFrequency(for: $0) }
 
         let frequency = explicitFrequency ?? inferredFrequency
         let frequencyLabel: String?
@@ -2166,7 +2163,7 @@ private struct DividendIncomeView: View {
         case 12: frequencyLabel = "Monthly"
         case 52: frequencyLabel = "Weekly"
         case let value? where value > 0:
-            frequencyLabel = "(value) times yearly"
+            frequencyLabel = "\\(value) times yearly"
         default:
             frequencyLabel = nil
         }
