@@ -529,6 +529,9 @@ struct PortfolioDiversificationView: View {
     @State private var errorMessage: String?
     @State private var refreshRequestID = UUID()
     @State private var refreshTask: Task<Void, Never>?
+    @State private var syncTask: Task<Void, Never>?
+    @State private var isSyncingBenchmarks = false
+    @State private var syncMessage: String?
 
     private var activePortfolios: [Portfolio] { portfolios.filter { !$0.isArchived && $0.id != nil } }
     private var selectedPortfolios: [Portfolio] {
@@ -556,6 +559,15 @@ struct PortfolioDiversificationView: View {
                 }
                 .pickerStyle(.segmented)
 
+                if isSyncingBenchmarks {
+                    ProgressView("Updating market indices…")
+                        .frame(maxWidth: .infinity)
+                }
+                if let syncMessage {
+                    Text(syncMessage)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 if isLoading {
                     ProgressView("Analysing diversification…")
                         .frame(maxWidth: .infinity)
@@ -605,21 +617,66 @@ struct PortfolioDiversificationView: View {
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button(action: refresh) {
+                Button(action: synchroniseAndRefresh) {
                     Image(systemName: "arrow.clockwise")
                 }
-                .accessibilityLabel("Refresh diversification")
+                .disabled(isSyncingBenchmarks)
+                .accessibilityLabel("Refresh diversification and market indices")
             }
         }
         .onAppear(perform: refresh)
         .onChange(of: period) { _ in refresh() }
         .onChange(of: selectedPortfolioID) { _ in refresh() }
-        .onDisappear { refreshTask?.cancel(); refreshTask = nil }
+        .onDisappear {
+            refreshTask?.cancel()
+            refreshTask = nil
+            syncTask?.cancel()
+            syncTask = nil
+        }
         .onChange(of: activePortfolios.compactMap(\.id)) { _ in
             if let selectedPortfolioID,
                !activePortfolios.contains(where: { $0.id == selectedPortfolioID }) {
                 self.selectedPortfolioID = nil
             } else { refresh() }
+        }
+    }
+
+    /// The toolbar refresh: downloads index prices and FX for the benchmarks
+    /// of the selected portfolios, then recalculates. Opening the screen or
+    /// changing the period only recalculates from stored data.
+    private func synchroniseAndRefresh() {
+        guard !isSyncingBenchmarks else { return }
+
+        let indices = MarketIndexRefreshService.benchmarkIndices(for: selectedPortfolios)
+        guard !indices.isEmpty else {
+            syncMessage = nil
+            refresh()
+            return
+        }
+
+        let endDate = Date()
+        let startDate = period.startDate(asOf: endDate)
+        isSyncingBenchmarks = true
+        syncMessage = nil
+        syncTask = Task { @MainActor in
+            defer {
+                isSyncingBenchmarks = false
+                syncTask = nil
+            }
+            do {
+                let result = try await MarketIndexRefreshService().refresh(
+                    indices: indices,
+                    from: startDate,
+                    through: endDate,
+                    in: context
+                )
+                syncMessage = result.failureSummary.map { "Not updated: \($0)" }
+            } catch is CancellationError {
+                return
+            } catch {
+                syncMessage = error.localizedDescription
+            }
+            refresh()
         }
     }
 
