@@ -176,10 +176,15 @@ enum PortfolioCorrelationCalculator {
                   let secondPrevious = second[previousDate],
                   let secondCurrent = second[currentDate] else { continue }
             let firstBase = NSDecimalNumber(decimal: firstPrevious).doubleValue
+            let firstValue = NSDecimalNumber(decimal: firstCurrent).doubleValue
             let secondBase = NSDecimalNumber(decimal: secondPrevious).doubleValue
-            guard firstBase > 0, secondBase > 0 else { continue }
-            firstReturns[currentDate] = NSDecimalNumber(decimal: firstCurrent).doubleValue / firstBase - 1
-            secondReturns[currentDate] = NSDecimalNumber(decimal: secondCurrent).doubleValue / secondBase - 1
+            let secondValue = NSDecimalNumber(decimal: secondCurrent).doubleValue
+            guard firstBase.isFinite, firstValue.isFinite,
+                  secondBase.isFinite, secondValue.isFinite,
+                  firstBase > 0, firstValue > 0,
+                  secondBase > 0, secondValue > 0 else { continue }
+            firstReturns[currentDate] = firstValue / firstBase - 1
+            secondReturns[currentDate] = secondValue / secondBase - 1
         }
         return coefficient(
             first: firstReturns,
@@ -385,7 +390,9 @@ struct PortfolioDiversificationService {
                 stockID: stockID,
                 symbol: symbol,
                 companyName: stock.companyName ?? symbol,
-                countryCode: stock.countryCode ?? "",
+                countryCode: stock.countryCode.flatMap {
+                    Locale.current.localizedString(forRegionCode: $0) ?? $0
+                } ?? "",
                 sector: stock.value(forKey: "sectorCategory") as? String,
                 marketValueGBP: valueByStock[stockID] ?? .zero,
                 prices: pricesByStock[stockID] ?? [:]
