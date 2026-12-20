@@ -130,8 +130,8 @@ enum PortfolioCorrelationCalculator {
         // Floating-point averaging can leave tiny residual variance for a
         // mathematically constant series. Treat variation below this relative
         // precision threshold as zero rather than reporting a spurious value.
-        let rangeX = (pairs.map(\\.0).max() ?? meanX) - (pairs.map(\\.0).min() ?? meanX)
-        let rangeY = (pairs.map(\\.1).max() ?? meanY) - (pairs.map(\\.1).min() ?? meanY)
+        let rangeX = (pairs.map(\.0).max() ?? meanX) - (pairs.map(\.0).min() ?? meanX)
+        let rangeY = (pairs.map(\.1).max() ?? meanY) - (pairs.map(\.1).min() ?? meanY)
         let toleranceX = max(1, abs(meanX)) * 1e-12
         let toleranceY = max(1, abs(meanY)) * 1e-12
         guard rangeX > toleranceX, rangeY > toleranceY else {
