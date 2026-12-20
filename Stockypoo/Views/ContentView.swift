@@ -2084,7 +2084,9 @@ private struct DividendIncomeView: View {
     }
 
     private func dividendPaymentRow(_ record: DividendRecord) -> some View {
-        let isManual = isManualDividend(record)
+        let event = dividendEvent(for: record)
+        let isManual = event?.sourceIdentifier == ManualDividendService.sourceIdentifier
+
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
                 Text(record.stock?.symbol ?? "Dividend")
@@ -2103,6 +2105,9 @@ private struct DividendIncomeView: View {
                     .foregroundColor(.green)
                     .monospacedDigit()
             }
+            Text(dividendClassification(for: event))
+                .font(.caption)
+                .foregroundColor(.secondary)
             HStack {
                 Text(record.paymentDate?.formatted(date: .abbreviated, time: .omitted) ?? "—")
                 Spacer()
@@ -2117,11 +2122,36 @@ private struct DividendIncomeView: View {
         .padding(.vertical, 5)
     }
 
-    private func isManualDividend(_ record: DividendRecord) -> Bool {
-        guard let eventID = record.dividendEventID else { return false }
+    private func dividendEvent(for record: DividendRecord) -> MarketDividendEvent? {
+        guard let eventID = record.dividendEventID else { return nil }
+
         let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
         request.fetchLimit = 1
         request.predicate = NSPredicate(format: "id == %@", eventID as NSUUID)
-        return (try? context.fetch(request).first?.sourceIdentifier) == ManualDividendService.sourceIdentifier
+        return try? context.fetch(request).first
+    }
+
+    private func dividendClassification(for event: MarketDividendEvent?) -> String {
+        guard let event else { return "Type unavailable" }
+
+        let dividendType = event.value(forKey: "dividendType") as? String
+        let type = dividendType?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let frequency = (event.value(forKey: "frequency") as? NSNumber)?.intValue
+
+        let frequencyLabel: String?
+        switch frequency {
+        case 1: frequencyLabel = "Annual"
+        case 2: frequencyLabel = "Semi-annual"
+        case 4: frequencyLabel = "Quarterly"
+        case 12: frequencyLabel = "Monthly"
+        case 52: frequencyLabel = "Weekly"
+        case let value? where value > 0:
+            frequencyLabel = "\(value) times yearly"
+        default:
+            frequencyLabel = nil
+        }
+
+        let parts = [type?.isEmpty == false ? type : nil, frequencyLabel].compactMap { $0 }
+        return parts.isEmpty ? "Type unavailable" : parts.joined(separator: " · ")
     }
 }
