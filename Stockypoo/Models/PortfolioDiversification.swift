@@ -792,7 +792,7 @@ struct PortfolioDiversificationView: View {
     }
 
     private func exposureSection(title: String, items: [PortfolioExposureItem],
-        unavailableMessage: String, displayName: (String) -> String = { $0 }) -> some View {
+                                 unavailableMessage: String,displayName: @escaping (String) -> String = { $0 }) -> some View {
         let unavailable = items.allSatisfy { $0.name == "Unknown" }
         return VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.headline)
