@@ -613,6 +613,103 @@ struct MarketIndexSyncService {
     }
 }
 
+// MARK: - Refresh (index prices + FX)
+
+enum MarketIndexRefreshError: LocalizedError {
+    case missingAPIKey
+
+    var errorDescription: String? {
+        switch self {
+        case .missingAPIKey:
+            return "Save a London Strategic Edge API key in Data settings before refreshing market indices."
+        }
+    }
+}
+
+/// Downloads index prices and the FX history needed to convert them to GBP,
+/// then saves. Shared by every screen that offers a benchmark refresh.
+struct MarketIndexRefreshService {
+    func refresh(
+        indices: [MarketIndex],
+        from startDate: Date,
+        through endDate: Date,
+        in context: NSManagedObjectContext
+    ) async throws -> MarketIndexSyncResult {
+        guard let key = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
+              !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw MarketIndexRefreshError.missingAPIKey
+        }
+
+        let provider = LondonStrategicEdgeProvider(apiKey: key)
+        let result = try await MarketIndexSyncService().synchronise(
+            indices: indices,
+            from: startDate,
+            through: endDate,
+            using: provider,
+            in: context
+        )
+
+        let fxRequests = await context.perform {
+            Self.fxRequests(for: indices, from: startDate, through: endDate)
+        }
+        try await ExchangeRatePreparationService().prepareRates(
+            for: fxRequests,
+            in: context
+        )
+
+        try await context.perform {
+            if context.hasChanges {
+                try context.save()
+            }
+        }
+        return result
+    }
+
+    /// The distinct benchmark indices linked to the given portfolios.
+    static func benchmarkIndices(for portfolios: [Portfolio]) -> [MarketIndex] {
+        var indexByID: [UUID: MarketIndex] = [:]
+        for portfolio in portfolios {
+            let links = portfolio.benchmarks?.allObjects as? [PortfolioBenchmark] ?? []
+            for link in links {
+                guard let index = link.marketIndex, let id = index.id else { continue }
+                indexByID[id] = index
+            }
+        }
+        return indexByID.values.sorted {
+            ($0.name ?? $0.symbol ?? "") < ($1.name ?? $1.symbol ?? "")
+        }
+    }
+
+    /// One FX request per foreign-currency index observation in the window.
+    static func fxRequests(
+        for indices: [MarketIndex],
+        from startDate: Date,
+        through endDate: Date
+    ) -> Set<HistoricalExchangeRateRequest> {
+        var requests = Set<HistoricalExchangeRateRequest>()
+
+        for index in indices {
+            let currency = MarketDataCurrencyCode.normalized(index.currencyCode ?? "GBP")
+            guard currency != "GBP" else { continue }
+
+            let bars = index.priceBars?.allObjects as? [IndexPriceBar] ?? []
+            for bar in bars {
+                guard bar.returnType == index.providerReturnType,
+                      let date = bar.tradingDate,
+                      date >= startDate,
+                      date <= endDate else {
+                    continue
+                }
+                requests.insert(
+                    HistoricalExchangeRateRequest(currencyCode: currency, date: date)
+                )
+            }
+        }
+
+        return requests
+    }
+}
+
 // MARK: - GBP chart series
 
 struct MarketIndexChartPoint: Identifiable {
