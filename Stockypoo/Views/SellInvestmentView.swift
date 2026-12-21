@@ -351,7 +351,7 @@ struct SellInvestmentView: View {
             do {
                 if forceRefresh || latestStoredPrice(for: stock) == nil {
                     let provider: MarketDataProvider
-                    if Int64(stock.providerInstrumentID ?? "") != nil {
+                    if stock.londonStrategicEdgeMarket != nil {
                         guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
                               !apiKey.isEmpty else {
                             throw MarketPriceLoadError.missingCredential
