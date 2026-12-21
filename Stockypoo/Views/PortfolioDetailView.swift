@@ -885,8 +885,7 @@ struct PortfolioDetailView: View {
                         AxisTick()
                         AxisValueLabel(
                             format: .currency(code: "GBP")
-                                .notation(.compactName)
-                                .precision(.fractionLength(0...1))
+                                .precision(.fractionLength(0))
                         )
                     }
                 }
