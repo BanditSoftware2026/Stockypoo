@@ -880,18 +880,14 @@ struct PortfolioDetailView: View {
                     }
                 }
                 .chartYAxis {
-                    AxisMarks(values: .automatic(desiredCount: 5)) { value in
+                    AxisMarks(values: .automatic(desiredCount: 5)) { _ in
                         AxisGridLine()
                         AxisTick()
-                        AxisValueLabel {
-                            guard let amount = value.as(Double.self) else { return }
-                            Text(
-                                amount,
-                                format: .currency(code: "GBP")
-                                    .notation(.compactName)
-                                    .precision(.fractionLength(0...1))
-                            )
-                        }
+                        AxisValueLabel(
+                            format: .currency(code: "GBP")
+                                .notation(.compactName)
+                                .precision(.fractionLength(0...1))
+                        )
                     }
                 }
                 .accessibilityLabel("Portfolio value history")
