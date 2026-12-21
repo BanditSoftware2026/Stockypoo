@@ -4,7 +4,7 @@ import CoreData
 /// Sector and industry for one catalogue stock: provider values, manual
 /// overrides and an explicit provider refresh.
 struct StockClassificationSection: View {
-    @Environment(\.managedObjectContext) private var context
+    @Environment(\\.managedObjectContext) private var context
     @ObservedObject var stock: Stock
     @FetchRequest(sortDescriptors: []) private var catalogue: FetchedResults<Stock>
 
@@ -26,8 +26,8 @@ struct StockClassificationSection: View {
                 }
             }
 
-            field("Manual sector", text: $sectorDraft, suggestions: suggestions(\.sector))
-            field("Manual industry", text: $industryDraft, suggestions: suggestions(\.industry))
+            field("Manual sector", text: $sectorDraft, suggestions: suggestions(\\.sector))
+            field("Manual industry", text: $industryDraft, suggestions: suggestions(\\.industry))
             Button("Save manual classification") {
                 saveManual(sector: sectorDraft, industry: industryDraft)
             }
@@ -62,13 +62,13 @@ struct StockClassificationSection: View {
                 .autocorrectionDisabled()
             if !suggestions.isEmpty {
                 Menu {
-                    ForEach(suggestions, id: \.self) { value in
+                    ForEach(suggestions, id: \\.self) { value in
                         Button(value) { text.wrappedValue = value }
                     }
                 } label: {
                     Image(systemName: "chevron.up.chevron.down")
                 }
-                .accessibilityLabel("Choose \(title.lowercased())")
+                .accessibilityLabel("Choose \\(title.lowercased())")
             }
         }
     }
@@ -89,7 +89,7 @@ struct StockClassificationSection: View {
                 .saveManual(sector: sector, industry: industry, for: stock)
             message = "Classification saved."
         } catch {
-            message = "Unable to save: \(error.localizedDescription)"
+            message = "Unable to save: \\(error.localizedDescription)"
         }
     }
 
@@ -97,21 +97,26 @@ struct StockClassificationSection: View {
         isRefreshing = true
         message = nil
         Task { @MainActor in
-            defer { isRefreshing = false }
-            do {
-                guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
-                      !apiKey.isEmpty else {
-                    message = LondonStrategicEdgeError.invalidAPIKey.localizedDescription
-                    return
-                }
-                let found = try await StockClassificationService(context: context)
-                    .refresh(stock, using: LondonStrategicEdgeProvider(apiKey: apiKey))
-                message = found
-                    ? "Provider data updated."
-                    : "London Strategic Edge has no classification for this stock."
-            } catch {
-                message = error.localizedDescription
+            message = await refreshedMessage()
+            isRefreshing = false
+        }
+    }
+
+    /// Refreshes the stock from the provider and returns the message to show.
+    @MainActor
+    private func refreshedMessage() async -> String {
+        do {
+            guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
+                  !apiKey.isEmpty else {
+                return LondonStrategicEdgeError.invalidAPIKey.localizedDescription
             }
+            let found = try await StockClassificationService(context: context)
+                .refresh(stock, using: LondonStrategicEdgeProvider(apiKey: apiKey))
+            return found
+                ? "Provider data updated."
+                : "London Strategic Edge has no classification for this stock."
+        } catch {
+            return error.localizedDescription
         }
     }
 }
