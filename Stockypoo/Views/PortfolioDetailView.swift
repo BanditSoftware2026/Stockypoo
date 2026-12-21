@@ -813,6 +813,16 @@ struct PortfolioDetailView: View {
         }
     }
 
+    private func formattedPortfolioAxisValue(_ value: Double) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.currencyCode = "GBP"
+        formatter.maximumFractionDigits = 0
+        formatter.minimumFractionDigits = 0
+        formatter.usesGroupingSeparator = true
+        return formatter.string(from: NSNumber(value: value)) ?? "£\\(value)"
+    }
+
     private var completePerformanceSnapshots: [PortfolioPerformanceSnapshot] {
         performanceSnapshots.filter {
             $0.isValuationComplete && $0.totalPortfolioValueGBP != nil
@@ -880,13 +890,14 @@ struct PortfolioDetailView: View {
                     }
                 }
                 .chartYAxis {
-                    AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+                    AxisMarks(values: .automatic(desiredCount: 5)) { value in
                         AxisGridLine()
                         AxisTick()
-                        AxisValueLabel(
-                            format: .currency(code: "GBP")
-                                .precision(.fractionLength(0))
-                        )
+                        AxisValueLabel {
+                            if let amount = value.as(Double.self) {
+                                Text(formattedPortfolioAxisValue(amount))
+                            }
+                        }
                     }
                 }
                 .accessibilityLabel("Portfolio value history")
