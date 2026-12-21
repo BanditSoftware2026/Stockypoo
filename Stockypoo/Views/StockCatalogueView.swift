@@ -249,6 +249,7 @@ private struct StockDetailView: View {
     var body: some View {
         Form {
             investmentSection
+            StockClassificationSection(stock: stock)
             marketPriceSection
             priceHistorySection
             dividendsSection
@@ -745,7 +746,7 @@ private struct AddStockView: View {
                 return
             }
 
-            _ = Stock(
+            let stock = Stock(
                 context: context,
                 symbol: instrument.symbol,
                 companyName: instrument.name,
@@ -758,10 +759,26 @@ private struct AddStockView: View {
             )
 
             try context.save()
+            classify(stock)
             dismiss()
         } catch {
             context.rollback()
             errorMessage = error.localizedDescription
+        }
+    }
+}
+
+
+private extension AddStockView {
+    /// Best effort: a failure leaves the stock unclassified, and the detail
+    /// screen's refresh reports any error.
+    func classify(_ stock: Stock) {
+        let context = context
+        Task { @MainActor in
+            guard let apiKey = try? MarketDataCredentialStore.credential(for: .londonStrategicEdge),
+                  !apiKey.isEmpty else { return }
+            _ = try? await StockClassificationService(context: context)
+                .refresh(stock, using: LondonStrategicEdgeProvider(apiKey: apiKey))
         }
     }
 }
