@@ -584,7 +584,7 @@ private struct AddStockView: View {
             } header: {
                 Text("Find an investment")
             } footer: {
-                Text("Searches London Strategic Edge. UK prices are quoted in pence, US prices in dollars.")
+                Text("Searches London Strategic Edge. UK prices are in pence, US and Canadian prices in their local dollars.")
             }
 
             if !results.isEmpty {
