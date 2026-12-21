@@ -193,6 +193,7 @@ struct MarketDataInstrument {
     let exchangeCode: String
     let currencyCode: String
     let providerInstrumentID: String
+    var marketCode: String? = nil
 }
 
 /// A normalized daily price returned by any market-data provider.
