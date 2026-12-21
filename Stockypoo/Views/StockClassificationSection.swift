@@ -68,7 +68,7 @@ struct StockClassificationSection: View {
                 } label: {
                     Image(systemName: "chevron.up.chevron.down")
                 }
-                .accessibilityLabel("Choose \\(title.lowercased())")
+                .accessibilityLabel("Choose \(title.lowercased())")
             }
         }
     }
@@ -89,7 +89,7 @@ struct StockClassificationSection: View {
                 .saveManual(sector: sector, industry: industry, for: stock)
             message = "Classification saved."
         } catch {
-            message = "Unable to save: \\(error.localizedDescription)"
+            message = "Unable to save: \(error.localizedDescription)"
         }
     }
 
