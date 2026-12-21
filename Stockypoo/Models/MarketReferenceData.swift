@@ -82,7 +82,7 @@ enum LondonStrategicEdgeMarket: String, CaseIterable, Identifiable {
         }
     }
 }
-}
+
 
 extension Stock {
 
