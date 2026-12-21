@@ -197,4 +197,12 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
         )
         XCTAssertEqual(points.first?.currencyCode, "USD")
     }
+    
+    func testDirectForexPairIsNotInverted() {
+        let points = LondonStrategicEdgeProvider.parseForexCSV(
+            "date,close\n2026-12-18,0.5\n", base: "CAD", quote: "GBP", inverted: false
+        )
+        XCTAssertEqual(points.first?.rate, Decimal(string: "0.5"))
+        XCTAssertEqual(points.first?.baseCurrencyCode, "CAD")
+    }
 }
