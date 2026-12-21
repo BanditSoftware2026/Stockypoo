@@ -98,6 +98,10 @@
         FD0000000000000000000005 /* PortfolioRiskModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000006 /* PortfolioRiskModels.swift */; };
         FD0000000000000000000007 /* PortfolioSeriesAggregator.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000008 /* PortfolioSeriesAggregator.swift */; };
         FD0000000000000000000009 /* PortfolioRiskSeriesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000010 /* PortfolioRiskSeriesTests.swift */; };
+		AB1000000000000000000003 /* StockClassificationSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000003 /* StockClassificationSection.swift */; };
+		AB1000000000000000000004 /* StockClassificationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000004 /* StockClassificationTests.swift */; };
+		AB1000000000000000000002 /* StockClassificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000002 /* StockClassificationService.swift */; };
+		AB1000000000000000000001 /* StockClassificationModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000001 /* StockClassificationModels.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -215,6 +219,11 @@
         FD0000000000000000000010 /* PortfolioRiskSeriesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskSeriesTests.swift; sourceTree = "<group>"; };
         FE2000000000000000000006 /* PortfolioDiversificationDataLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioDiversificationDataLoader.swift; sourceTree = "<group>"; };
         FE2000000000000000000007 /* PortfolioDiversificationReportBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioDiversificationReportBuilder.swift; sourceTree = "<group>"; };
+		AB2000000000000000000003 /* StockClassificationSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockClassificationSection.swift; sourceTree = "<group>"; };
+		AB2000000000000000000004 /* StockClassificationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockClassificationTests.swift; sourceTree = "<group>"; };
+		AB2000000000000000000002 /* StockClassificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockClassificationService.swift; sourceTree = "<group>"; };
+		AB2000000000000000000001 /* StockClassificationModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockClassificationModels.swift; sourceTree = "<group>"; };
+		AB2000000000000000000009 /* StockypooV13.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV13.xcdatamodel; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -340,6 +349,8 @@
                 FE2000000000000000000005 /* PortfolioGBPPriceConverter.swift */,
                 FE2000000000000000000006 /* PortfolioDiversificationDataLoader.swift */,
                 FE2000000000000000000007 /* PortfolioDiversificationReportBuilder.swift */,
+				AB2000000000000000000002 /* StockClassificationService.swift */,
+				AB2000000000000000000001 /* StockClassificationModels.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -352,6 +363,7 @@
 				A10000000000000000000002 /* PortfolioDetailView.swift */,
 				F60000000000000000000002 /* InvestmentDetailView.swift */,
 				A20000000000000000000002 /* StockCatalogueView.swift */,
+				AB2000000000000000000003 /* StockClassificationSection.swift */,
 				D20000000000000000000002 /* ProviderSettingsView.swift */,
 				D90000000000000000000002 /* CorporateActionsSyncView.swift */,
 				A80000000000000000000002 /* BuyInvestmentView.swift */,
@@ -395,6 +407,7 @@
 				FB0000000000000000000002 /* DividendForecastServiceTests.swift */,
 				FC0000000000000000000006 /* PortfolioRiskCalculatorTests.swift */,
                 FD0000000000000000000010 /* PortfolioRiskSeriesTests.swift */,
+				AB2000000000000000000004 /* StockClassificationTests.swift */,
 			);
 			path = StockypooTests;
 			sourceTree = "<group>";
@@ -521,6 +534,7 @@
 				A10000000000000000000001 /* PortfolioDetailView.swift in Sources */,
 				F60000000000000000000001 /* InvestmentDetailView.swift in Sources */,
 				A20000000000000000000001 /* StockCatalogueView.swift in Sources */,
+				AB1000000000000000000003 /* StockClassificationSection.swift in Sources */,
 				95BD440D30CAB86700C6662A /* InvestmentTypes.swift in Sources */,
 				95BD440F30CAB86700C6662A /* DividendRecord.swift in Sources */,
 				9587C2AB30D4599300D6C4A8 /*  LondonStrategicEdgeMCPSession .swift in Sources */,
@@ -564,6 +578,8 @@
 				FC0000000000000000000003 /* PortfolioRiskDashboardView.swift in Sources */,
                 FE1000000000000000000006 /* PortfolioDiversificationDataLoader.swift in Sources */,
                 FE1000000000000000000007 /* PortfolioDiversificationReportBuilder.swift in Sources */,
+				AB1000000000000000000002 /* StockClassificationService.swift in Sources */,
+				AB1000000000000000000001 /* StockClassificationModels.swift in Sources */,
                 FD0000000000000000000001 /* PortfolioRiskCalculator.swift in Sources */,
                 FD0000000000000000000003 /* PortfolioRiskConcentrationCalculator.swift in Sources */,
                 FD0000000000000000000005 /* PortfolioRiskModels.swift in Sources */,
@@ -595,6 +611,7 @@
 				D70000000000000000000001 /* MarketDataStockSplitSyncServiceTests.swift in Sources */,
 				95E0FEEE30CAE6CF00F7251E /* StockypooTests.swift in Sources */,
                 FD0000000000000000000009 /* PortfolioRiskSeriesTests.swift in Sources */,
+				AB1000000000000000000004 /* StockClassificationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -867,8 +884,9 @@
 				F92000000000000000000002 /* StockypooV10.xcdatamodel */,
 				F92000000000000000000003 /* StockypooV11.xcdatamodel */,
 				FE0000000000000000000003 /* StockypooV12.xcdatamodel */,
+				AB2000000000000000000009 /* StockypooV13.xcdatamodel */,
 			);
-			currentVersion = FE0000000000000000000003 /* StockypooV12.xcdatamodel */;
+			currentVersion = AB2000000000000000000009 /* StockypooV13.xcdatamodel */;
 			path = Stockypoo.xcdatamodeld;
 			sourceTree = "<group>";
 			versionGroupType = wrapper.xcdatamodel;
