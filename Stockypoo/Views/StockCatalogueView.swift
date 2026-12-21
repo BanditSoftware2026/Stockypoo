@@ -717,15 +717,11 @@ private struct AddStockView: View {
 
     private func save(_ instrument: StockSearchResult) {
         let request = NSFetchRequest<Stock>(entityName: "Stock")
-        request.fetchLimit = 1
-        request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
-            NSPredicate(format: "symbol ==[c] %@", instrument.symbol),
-            NSPredicate(format: "exchangeCode ==[c] %@", instrument.exchangeCode)
-        ])
+        request.predicate = NSPredicate(format: "symbol ==[c] %@", instrument.symbol)
 
         do {
-            if try context.count(for: request) > 0 {
-                errorMessage = "\(instrument.symbol) on \(instrument.exchangeName) is already in your Stockypoo catalogue."
+            if try context.fetch(request).contains(where: { $0.londonStrategicEdgeMarket == instrument.market }) {
+                errorMessage = "\(instrument.symbol) (\(instrument.market.displayName)) is already in your Stockypoo catalogue."
                 return
             }
 
@@ -738,7 +734,8 @@ private struct AddStockView: View {
                 currencyCode: instrument.currencyCode,
                 providerInstrumentID: instrument.providerInstrumentID,
                 assetType: instrument.assetType,
-                isWatchlisted: addToWatchlist
+                isWatchlisted: addToWatchlist,
+                marketCode: instrument.market.rawValue
             )
 
             try context.save()
