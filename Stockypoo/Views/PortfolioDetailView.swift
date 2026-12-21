@@ -845,7 +845,7 @@ struct PortfolioDetailView: View {
         let amount = formatter.string(from: NSNumber(value: scaledValue))
             ?? String(format: maximumFractionDigits == 1 ? "%.1f" : "%.0f", scaledValue)
         let sign = value < 0 ? "-£" : "£"
-        return "\\(sign)\\(amount)\\(suffix)"
+        return "\(sign)\(amount)\(suffix)"
     }
 
     private var completePerformanceSnapshots: [PortfolioPerformanceSnapshot] {

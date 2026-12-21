@@ -153,12 +153,12 @@ final class ExchangeRateLookupServiceTests: XCTestCase {
             )
         ) { error in
             guard let lookupError = error as? ExchangeRateLookupError else {
-                return XCTFail("Expected ExchangeRateLookupError, received \\(error)")
+                return XCTFail("Expected ExchangeRateLookupError, received \(error)")
             }
             if case .invalidCurrencyCode = lookupError {
                 return
             }
-            XCTFail("Expected invalidCurrencyCode, received \\(lookupError)")
+            XCTFail("Expected invalidCurrencyCode, received \(lookupError)")
         }
     }
 

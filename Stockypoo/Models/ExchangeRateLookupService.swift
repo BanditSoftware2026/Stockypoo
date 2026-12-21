@@ -225,7 +225,7 @@ struct ExchangeRatePreparationService {
                 return currencies.sorted().map { RequiredRate(currencyCode: $0) }
             }
         } catch {
-            exchangeRateLogger.error("Finding required exchange rates failed: \\(error.localizedDescription, privacy: .public)")
+            exchangeRateLogger.error("Finding required exchange rates failed: \(error.localizedDescription, privacy: .public)")
             return
         }
 
@@ -300,7 +300,7 @@ struct ExchangeRatePreparationService {
             } catch {
                 // Keep valuation available. It will report this holding as
                 // missing FX rather than failing the entire portfolio screen.
-                exchangeRateLogger.error("Fetching \\(currency, privacy: .public)/GBP failed: \\(error.localizedDescription, privacy: .public)")
+                exchangeRateLogger.error("Fetching \(currency, privacy: .public)/GBP failed: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
@@ -400,7 +400,7 @@ struct ExchangeRatePreparationService {
                 }
             } catch {
                 // Fall back to the existing per-date provider lookup below.
-                exchangeRateLogger.error("Fetching historical USD exchange rates failed: \\(error.localizedDescription, privacy: .public)")
+                exchangeRateLogger.error("Fetching historical USD exchange rates failed: \(error.localizedDescription, privacy: .public)")
             }
         }
 

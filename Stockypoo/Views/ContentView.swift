@@ -177,7 +177,7 @@ struct ContentView: View {
                 }
                 UserDefaults.standard.set(dayNumber, forKey: dailySnapshotKey)
             } catch {
-                portfolioViewLogger.error("Recording daily snapshots failed: \\(error.localizedDescription, privacy: .public)")
+                portfolioViewLogger.error("Recording daily snapshots failed: \(error.localizedDescription, privacy: .public)")
             }
 
             isRecordingDailySnapshots = false
@@ -563,7 +563,7 @@ private struct PortfolioRow: View {
                     ? "Includes closing prices older than seven days for \(valuation.staleHoldingCount) holding\(valuation.staleHoldingCount == 1 ? "" : "s")."
                     : nil
             } catch {
-                portfolioViewLogger.error("Refreshing portfolio valuation failed: \\(error.localizedDescription, privacy: .public)")
+                portfolioViewLogger.error("Refreshing portfolio valuation failed: \(error.localizedDescription, privacy: .public)")
                 valuationMessage = "Unable to recalculate the valuation. The last calculated value is retained where available."
             }
         }
@@ -1187,7 +1187,7 @@ private struct PortfolioPerformanceView: View {
                 UserDefaults.standard.set(true, forKey: key)
             }
         } catch {
-            portfolioViewLogger.error("Backfilling performance history failed: \\(error.localizedDescription, privacy: .public)")
+            portfolioViewLogger.error("Backfilling performance history failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 

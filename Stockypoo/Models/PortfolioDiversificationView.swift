@@ -243,8 +243,8 @@ struct PortfolioDiversificationView: View {
         let startText = latestStart.formatted(dateStyle)
         let holdings = coverage.lateHoldingCount == coverage.holdingCount
             ? "Stored price history"
-            : "Stored price history for \\(coverage.lateHoldingCount) of \\(coverage.holdingCount) holdings"
-        return "\\(holdings) starts after the beginning of this period (as late as \\(startText)), so these figures cover less than the selected \\(report.period.rawValue). Import longer price history to cover the full period."
+            : "Stored price history for \(coverage.lateHoldingCount) of \(coverage.holdingCount) holdings"
+        return "\(holdings) starts after the beginning of this period (as late as \(startText)), so these figures cover less than the selected \(report.period.rawValue). Import longer price history to cover the full period."
     }
 
     private func correlationSection(_ report: PortfolioDiversificationReport) -> some View {
