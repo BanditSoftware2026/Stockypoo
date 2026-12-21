@@ -764,19 +764,12 @@ private extension AddStockView {
 }
 
 private enum AddInvestmentSearchError: LocalizedError {
-    case missingCredential(MarketDataProviderOption)
-    case unsupportedProvider
+    case missingCredential
 
     var errorDescription: String? {
-        switch self {
-        case .missingCredential(let provider):
-            return "Save your \(provider.displayName) API key in Provider Settings before searching."
-        case .unsupportedProvider:
-            return "Alpha Vantage does not provide an investment search catalogue."
-        }
+        "Save your London Strategic Edge API key in Provider Settings before searching."
     }
 }
-
 struct StockCatalogueView_Previews: PreviewProvider {
     static var previews: some View {
         NavigationStack { StockCatalogueView() }
