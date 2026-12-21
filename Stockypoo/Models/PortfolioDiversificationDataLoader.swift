@@ -51,7 +51,7 @@ struct PortfolioDiversificationDataLoader {
                     symbol: stock.symbol,
                     companyName: stock.companyName,
                     countryCode: stock.countryCode,
-                    sector: stock.value(forKey: "sectorCategory") as? String
+                    sector: stock.classification.sector
                 )
             },
             valueByStock: valueByStock,
