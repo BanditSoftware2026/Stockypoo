@@ -692,28 +692,19 @@ private struct AddStockView: View {
         errorMessage = nil
         results = []
 
+        let searchedMarket = market
+        let query = cleanedSearchText
+
         Task {
             do {
-                switch market {
-                case .londonStrategicEdge:
-                    guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
-                          !apiKey.isEmpty else {
-                        throw AddInvestmentSearchError.missingCredential(.londonStrategicEdge)
-                    }
-                    let provider = LondonStrategicEdgeProvider(apiKey: apiKey)
-                    results = try await provider.searchInstruments(matching: cleanedSearchText).map(StockSearchResult.init)
-                case .twelveData:
-                    guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
-                          !apiKey.isEmpty else {
-                        throw AddInvestmentSearchError.missingCredential(.twelveData)
-                    }
-                    let provider = TwelveDataProvider(apiKey: apiKey)
-                    results = try await provider.searchInstruments(matching: cleanedSearchText).map(StockSearchResult.init)
-                case .alphaVantage:
-                    throw AddInvestmentSearchError.unsupportedProvider
+                guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
+                      !apiKey.isEmpty else {
+                    throw AddInvestmentSearchError.missingCredential
                 }
-                if results.isEmpty {
-                    errorMessage = nil
+                let found = try await LondonStrategicEdgeProvider(apiKey: apiKey)
+                    .searchInstruments(matching: query, market: searchedMarket)
+                if searchedMarket == market && query == cleanedSearchText {
+                    results = found.map(StockSearchResult.init)
                 }
             } catch {
                 hasSearched = false
