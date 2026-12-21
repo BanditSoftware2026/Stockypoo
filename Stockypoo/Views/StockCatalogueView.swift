@@ -516,32 +516,23 @@ private struct StockSearchResult: Identifiable {
     let providerInstrumentID: String
     let assetType: AssetType
     let isActive: Bool
+    let market: LondonStrategicEdgeMarket
 
     var id: String { "\(exchangeCode):\(symbol):\(providerInstrumentID)" }
 
     init(_ instrument: LondonStrategicEdgeInstrument) {
         symbol = instrument.symbol
         name = instrument.name
-        exchangeName = "London Stock Exchange"
+        exchangeName = instrument.market.displayName
         exchangeCode = instrument.exchangeCode
         countryCode = instrument.countryCode
         currencyCode = instrument.currencyCode
         providerInstrumentID = instrument.providerInstrumentID
         assetType = instrument.assetType
         isActive = instrument.isActive
+        market = instrument.market
     }
 
-    init(_ instrument: TwelveDataInstrument) {
-        symbol = instrument.symbol
-        name = instrument.name
-        exchangeName = instrument.stockExchange?.displayName ?? instrument.exchange
-        exchangeCode = instrument.stockExchange?.rawValue ?? instrument.exchange
-        countryCode = instrument.countryCode?.rawValue ?? ""
-        currencyCode = instrument.currencyCode
-        providerInstrumentID = instrument.providerInstrumentID
-        assetType = instrument.assetType
-        isActive = instrument.isSupportedByStockypoo
-    }
 }
 
 private struct AddStockView: View {
@@ -550,7 +541,7 @@ private struct AddStockView: View {
 
     @State private var searchText = ""
     @State private var results: [StockSearchResult] = []
-    @State private var searchProvider: MarketDataProviderOption = .londonStrategicEdge
+    @State private var market: LondonStrategicEdgeMarket = .ukStocks
     @State private var addToWatchlist = true
     @State private var isSearching = false
     @State private var errorMessage: String?
@@ -563,9 +554,10 @@ private struct AddStockView: View {
     var body: some View {
         Form {
             Section {
-                Picker("Market-data provider", selection: $searchProvider) {
-                    Text("London Strategic Edge").tag(MarketDataProviderOption.londonStrategicEdge)
-                    Text("Twelve Data").tag(MarketDataProviderOption.twelveData)
+                Picker("Market", selection: $market) {
+                    ForEach(LondonStrategicEdgeMarket.allCases) { market in
+                        Text(market.displayName).tag(market)
+                    }
                 }
                 .pickerStyle(.segmented)
 
@@ -583,7 +575,7 @@ private struct AddStockView: View {
                 if isSearching {
                     HStack {
                         ProgressView()
-                        Text("Searching \(searchProvider.displayName)…")
+                        Text("Searching \(market.displayName)…")
                             .font(.footnote)
                             .foregroundColor(.secondary)
                     }
@@ -592,7 +584,7 @@ private struct AddStockView: View {
             } header: {
                 Text("Find an investment")
             } footer: {
-                Text(searchProvider == .londonStrategicEdge ? "Searches London-listed shares. Prices are quoted in pence." : "Searches the Twelve Data catalogue for supported UK and US instruments.")
+                Text("Searches London Strategic Edge. UK prices are quoted in pence, US prices in dollars.")
             }
 
             if !results.isEmpty {
@@ -613,7 +605,7 @@ private struct AddStockView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Label("No matching investments found", systemImage: "magnifyingglass")
                             .font(.headline)
-                        Text("\(searchProvider.displayName) did not find an instrument matching “\(cleanedSearchText)”. Check the spelling or try its ticker symbol.")
+                        Text("\(market.displayName) did not find an instrument matching “\(cleanedSearchText)”. Check the spelling or try its ticker symbol.")
                             .font(.footnote)
                             .foregroundColor(.secondary)
                     }
@@ -624,7 +616,7 @@ private struct AddStockView: View {
             Section {
                 Toggle("Add to watchlist", isOn: $addToWatchlist)
             } footer: {
-                Text("Search results are supplied by the selected provider. Choose London Strategic Edge for London-listed shares or Twelve Data for its supported UK and US catalogue.")
+                Text("Watchlist investments are easy to find without adding them to a portfolio.")
             }
         }
         .navigationTitle("Add Investment")
@@ -638,7 +630,7 @@ private struct AddStockView: View {
             hasSearched = false
             results = []
         }
-        .onChange(of: searchProvider) { _ in
+        .onChange(of: market) { _ in
             hasSearched = false
             results = []
         }
@@ -702,7 +694,7 @@ private struct AddStockView: View {
 
         Task {
             do {
-                switch searchProvider {
+                switch market {
                 case .londonStrategicEdge:
                     guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
                           !apiKey.isEmpty else {
