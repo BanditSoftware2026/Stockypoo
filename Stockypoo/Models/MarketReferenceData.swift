@@ -53,7 +53,32 @@ enum StockExchange: String, CaseIterable, Identifiable {
 
 }
 
+/// London Strategic Edge markets that Stockypoo can price and value in GBP.
+enum LondonStrategicEdgeMarket: String, CaseIterable, Identifiable {
+    case ukStocks = "uk_stocks"
+    case usStocks = "us_stocks"
+
+    var id: String { rawValue }
+    var displayName: String { self == .ukStocks ? "UK shares" : "US shares" }
+    var currencyCode: String { self == .ukStocks ? "GBX" : "USD" }
+    var countryCode: CountryCode { self == .ukStocks ? .unitedKingdom : .unitedStates }
+    var exchangeCode: String { self == .ukStocks ? StockExchange.londonStockExchange.rawValue : "US" }
+
+    init?(exchangeCode: String) {
+        switch exchangeCode.uppercased() {
+        case "LSE", "AIM": self = .ukStocks
+        case "US", "NYSE", "NASDAQ", "NYSE AMERICAN": self = .usStocks
+        default: return nil
+        }
+    }
+}
+
 extension Stock {
+
+    var londonStrategicEdgeMarket: LondonStrategicEdgeMarket? {
+        marketCode.flatMap(LondonStrategicEdgeMarket.init(rawValue:))
+            ?? LondonStrategicEdgeMarket(exchangeCode: exchangeCode ?? "")
+    }
 
     var country: CountryCode? {
         get { countryCode.flatMap { CountryCode(rawValue: $0) } }
