@@ -311,6 +311,38 @@ final class Section104GainCalculatorTests: XCTestCase {
         XCTAssertEqual(preview.gainGBP, Decimal(string: "-7.5")!)
     }
 
+    func testSaleTaxEstimateOnlyTaxesGainAboveTheExemption() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        defer { withExtendedLifetime(persistence) {} }
+        let a = makePortfolio(in: context, name: "A")
+        let stock = makeStock(in: context)
+        makeTrade(in: context, portfolio: a, stock: stock, type: .buy, quantity: 1000, price: 10, day: 1)
+        makeTrade(in: context, portfolio: a, stock: stock, type: .sell, quantity: 100, price: 50, day: 2)
+
+        let estimate = try XCTUnwrap(try RealisedGainLossProcessingService().estimateTax(
+            forSaleOf: 100,
+            of: stock,
+            netProceedsGBP: 4000,
+            executedAt: utcDate(day: 3),
+            in: context
+        ))
+
+        XCTAssertEqual(estimate.yearGainBeforeGBP, 4000)
+        XCTAssertEqual(estimate.yearGainAfterGBP, 7000)
+        XCTAssertEqual(estimate.estimatedTaxGBP, 800)
+    }
+
+    func testSaleTaxEstimateIsNegativeWhenALossGivesTaxBack() {
+        let estimate = SaleTaxEstimate(
+            yearGainBeforeGBP: 8000,
+            yearGainAfterGBP: 6000,
+            annualExemptionGBP: 5000,
+            taxRate: Decimal(string: "0.4")!
+        )
+        XCTAssertEqual(estimate.estimatedTaxGBP, -800)
+    }
+
     func testPreviewIsNilWhenTheLedgerCannotCoverTheSale() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
