@@ -4,7 +4,7 @@ import CoreData
 /// Sector and industry for one catalogue stock: provider values, manual
 /// overrides and an explicit provider refresh.
 struct StockClassificationSection: View {
-    @Environment(\\.managedObjectContext) private var context
+    @Environment(\.managedObjectContext) private var context
     @ObservedObject var stock: Stock
     @FetchRequest(sortDescriptors: []) private var catalogue: FetchedResults<Stock>
 
@@ -26,8 +26,8 @@ struct StockClassificationSection: View {
                 }
             }
 
-            field("Manual sector", text: $sectorDraft, suggestions: suggestions(\\.sector))
-            field("Manual industry", text: $industryDraft, suggestions: suggestions(\\.industry))
+            field("Manual sector", text: $sectorDraft, suggestions: suggestions(\.sector))
+            field("Manual industry", text: $industryDraft, suggestions: suggestions(\.industry))
             Button("Save manual classification") {
                 saveManual(sector: sectorDraft, industry: industryDraft)
             }
@@ -62,7 +62,7 @@ struct StockClassificationSection: View {
                 .autocorrectionDisabled()
             if !suggestions.isEmpty {
                 Menu {
-                    ForEach(suggestions, id: \\.self) { value in
+                    ForEach(suggestions, id: \.self) { value in
                         Button(value) { text.wrappedValue = value }
                     }
                 } label: {
