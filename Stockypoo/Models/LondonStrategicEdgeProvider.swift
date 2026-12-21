@@ -62,11 +62,12 @@ struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
     let name: String
     let pairID: Int64
     let isActive: Bool
+    var market: LondonStrategicEdgeMarket = .ukStocks
 
-    var id: String { String(pairID) }
-    var exchangeCode: String { StockExchange.londonStockExchange.rawValue }
-    var countryCode: String { CountryCode.unitedKingdom.rawValue }
-    var currencyCode: String { "GBX" }
+    var id: String { "\(market.rawValue):\(pairID)" }
+    var exchangeCode: String { market.exchangeCode }
+    var countryCode: String { market.countryCode.rawValue }
+    var currencyCode: String { market.currencyCode }
     var assetType: AssetType { .stock }
     var providerInstrumentID: String { String(pairID) }
 }
@@ -123,12 +124,15 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         return first
     }
 
-    func searchInstruments(matching query: String) async throws -> [LondonStrategicEdgeInstrument] {
+    func searchInstruments(
+        matching query: String,
+        market: LondonStrategicEdgeMarket = .ukStocks
+    ) async throws -> [LondonStrategicEdgeInstrument] {
         let cleanedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanedQuery.isEmpty else { return [] }
 
         let searchItems = [
-            URLQueryItem(name: "market", value: "uk_stocks"),
+            URLQueryItem(name: "market", value: market.rawValue),
             URLQueryItem(name: "q", value: cleanedQuery),
             URLQueryItem(name: "limit", value: "50")
         ]
@@ -137,7 +141,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
             queryItems: searchItems
         )
 
-        let instruments = (response.pairs ?? []).compactMap(Self.instrument(from:))
+        let instruments = (response.pairs ?? []).compactMap { Self.instrument(from: $0, market: market) }
         guard instruments.isEmpty, !cleanedQuery.contains(where: { $0.isWhitespace }) else {
             return instruments
         }
@@ -154,7 +158,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
             ]
         )
 
-        return (exactResponse.pairs ?? []).compactMap(Self.instrument(from:))
+        return (exactResponse.pairs ?? []).compactMap { Self.instrument(from: $0, market: market) }
     }
 
     // MARK: Market data
@@ -166,9 +170,16 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
     ) async throws -> [MarketDataPricePoint] {
         guard startDate <= endDate else { return [] }
 
+        let market = instrument.marketCode.flatMap(LondonStrategicEdgeMarket.init(rawValue:))
+            ?? LondonStrategicEdgeMarket(exchangeCode: instrument.exchangeCode)
+            ?? .ukStocks
+        let selector = Int64(instrument.providerInstrumentID) != nil
+            ? URLQueryItem(name: "pair_id", value: instrument.providerInstrumentID)
+            : URLQueryItem(name: "symbol", value: instrument.symbol)
+
         let csv = try await requestDailyCSV(
-            market: "uk_stocks",
-            selector: URLQueryItem(name: "pair_id", value: instrument.providerInstrumentID),
+            market: market.rawValue,
+            selector: selector,
             from: Self.londonDateFormatter.string(from: startDate),
             to: Self.londonDateFormatter.string(from: endDate),
             // Keep historical quotes unadjusted. Split events adjust holding
@@ -177,7 +188,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
             additionalQueryItems: [URLQueryItem(name: "adjusted", value: "0")]
         )
 
-        let points = try Self.parsePriceCSV(csv)
+        let points = try Self.parsePriceCSV(csv, currencyCode: market.currencyCode)
         guard !points.isEmpty else { throw LondonStrategicEdgeError.noPriceData }
         return points
     }
@@ -745,7 +756,10 @@ extension LondonStrategicEdgeProvider {
     }
 
     /// Parses a daily share-price export into price points, oldest first.
-    static func parsePriceCSV(_ text: String) throws -> [MarketDataPricePoint] {
+    static func parsePriceCSV(
+        _ text: String,
+        currencyCode: String = "GBX"
+    ) throws -> [MarketDataPricePoint] {
         guard let table = CSVTable(text) else {
             throw LondonStrategicEdgeError.noPriceData
         }
@@ -775,14 +789,17 @@ extension LondonStrategicEdgeProvider {
                 closePrice: close,
                 adjustedClosePrice: nil,
                 volume: volume,
-                currencyCode: "GBX"
+                currencyCode: currencyCode
             )
         }
 
         return points.sorted { $0.tradingDate < $1.tradingDate }
     }
 
-    private static func instrument(from pair: Pair) -> LondonStrategicEdgeInstrument? {
+    private static func instrument(
+        from pair: Pair,
+        market: LondonStrategicEdgeMarket
+    ) -> LondonStrategicEdgeInstrument? {
         guard
             let symbol = pair.symbol?.trimmingCharacters(in: .whitespacesAndNewlines),
             !symbol.isEmpty,
@@ -795,7 +812,8 @@ extension LondonStrategicEdgeProvider {
             symbol: symbol,
             name: name,
             pairID: pairID,
-            isActive: pair.active ?? true
+            isActive: pair.active ?? true,
+            market: market
         )
     }
 }
