@@ -12,7 +12,7 @@ extension Stock {
         exchangeCode: String,
         countryCode: String,
         currencyCode: String,
-        sectorCategory: String? = nil,
+        manualSector: String? = nil,
         providerInstrumentID: String = "",
         assetType: AssetType = .stock,
         isWatchlisted: Bool = false
@@ -24,7 +24,7 @@ extension Stock {
         self.exchangeCode = exchangeCode
         self.countryCode = countryCode
         self.currencyCode = currencyCode
-        self.setValue(sectorCategory, forKey: "sectorCategory")
+        self.manualSector = manualSector
         self.providerInstrumentID = providerInstrumentID
         assetTypeRawValue = assetType.rawValue
         isActive = true
