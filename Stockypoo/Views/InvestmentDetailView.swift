@@ -389,13 +389,18 @@ struct InvestmentDetailView: View {
                 .chartXAxis {
                     AxisMarks(values: .automatic(desiredCount: 4)) { _ in
                         AxisGridLine()
-                        AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+                        AxisTick()
+                        AxisValueLabel(format: .dateTime.month(.abbreviated).year())
                     }
                 }
                 .chartYAxis {
-                    AxisMarks { _ in
+                    AxisMarks(values: .automatic(desiredCount: 5)) { _ in
                         AxisGridLine()
-                        AxisValueLabel()
+                        AxisTick()
+                        AxisValueLabel(
+                            format: .currency(code: "GBP")
+                                .precision(.fractionLength(0))
+                        )
                     }
                 }
                 .chartYScale(domain: .automatic(includesZero: false))
