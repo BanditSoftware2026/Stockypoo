@@ -1,0 +1,122 @@
+import SwiftUI
+import CoreData
+
+/// Sector and industry for one catalogue stock: provider values, manual
+/// overrides and an explicit provider refresh.
+struct StockClassificationSection: View {
+    @Environment(\.managedObjectContext) private var context
+    @ObservedObject var stock: Stock
+    @FetchRequest(sortDescriptors: []) private var catalogue: FetchedResults<Stock>
+
+    @State private var sectorDraft = ""
+    @State private var industryDraft = ""
+    @State private var message: String?
+    @State private var isRefreshing = false
+    @State private var showingReplaceConfirmation = false
+
+    var body: some View {
+        Section {
+            LabeledContent("Sector", value: stock.classification.sector ?? "Unclassified")
+            LabeledContent("Industry", value: stock.classification.industry ?? "Unclassified")
+            if let fetchedAt = stock.providerClassificationFetchedAt {
+                LabeledContent("Provider", value: stock.classificationProvider ?? "—")
+                LabeledContent("Fetched", value: fetchedAt.formatted(date: .abbreviated, time: .shortened))
+                if let updatedAt = stock.providerClassificationUpdatedAt {
+                    LabeledContent("Provider updated", value: updatedAt.formatted(date: .abbreviated, time: .omitted))
+                }
+            }
+
+            field("Manual sector", text: $sectorDraft, suggestions: suggestions(\.sector))
+            field("Manual industry", text: $industryDraft, suggestions: suggestions(\.industry))
+            Button("Save manual classification") {
+                saveManual(sector: sectorDraft, industry: industryDraft)
+            }
+
+            Button(isRefreshing ? "Refreshing…" : "Refresh from London Strategic Edge", action: refresh)
+                .disabled(isRefreshing)
+            if stock.classification.hasManualOverride {
+                Button("Replace manual entries with provider data", role: .destructive) {
+                    showingReplaceConfirmation = true
+                }
+                .disabled(stock.providerSector == nil && stock.providerIndustry == nil)
+            }
+        } header: {
+            Text("Classification")
+        } footer: {
+            Text(message ?? "A manual entry overrides the provider. Leave it blank to use the provider's value.")
+        }
+        .onAppear(perform: loadDrafts)
+        .confirmationDialog("Remove your manual entries?", isPresented: $showingReplaceConfirmation,
+                            titleVisibility: .visible) {
+            Button("Replace", role: .destructive) {
+                saveManual(sector: "", industry: "")
+                loadDrafts()
+            }
+        }
+    }
+
+    private func field(_ title: String, text: Binding<String>, suggestions: [String]) -> some View {
+        HStack {
+            TextField(title, text: text)
+                .textInputAutocapitalization(.words)
+                .autocorrectionDisabled()
+            if !suggestions.isEmpty {
+                Menu {
+                    ForEach(suggestions, id: \.self) { value in
+                        Button(value) { text.wrappedValue = value }
+                    }
+                } label: {
+                    Image(systemName: "chevron.up.chevron.down")
+                }
+                .accessibilityLabel("Choose \(title.lowercased())")
+            }
+        }
+    }
+
+    /// Names already used in the catalogue, to keep spellings consistent.
+    private func suggestions(_ value: KeyPath<StockClassification, String?>) -> [String] {
+        Set(catalogue.compactMap { $0.classification[keyPath: value] }).sorted()
+    }
+
+    private func loadDrafts() {
+        sectorDraft = stock.manualSector ?? ""
+        industryDraft = stock.manualIndustry ?? ""
+    }
+
+    private func saveManual(sector: String, industry: String) {
+        do {
+            try StockClassificationService(context: context)
+                .saveManual(sector: sector, industry: industry, for: stock)
+            message = "Classification saved."
+        } catch {
+            message = "Unable to save: \(error.localizedDescription)"
+        }
+    }
+
+    private func refresh() {
+        isRefreshing = true
+        message = nil
+        Task { @MainActor in
+            message = await refreshedMessage()
+            isRefreshing = false
+        }
+    }
+
+    /// Refreshes the stock from the provider and returns the message to show.
+    @MainActor
+    private func refreshedMessage() async -> String {
+        do {
+            guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
+                  !apiKey.isEmpty else {
+                return LondonStrategicEdgeError.invalidAPIKey.localizedDescription
+            }
+            let found = try await StockClassificationService(context: context)
+                .refresh(stock, using: LondonStrategicEdgeProvider(apiKey: apiKey))
+            return found
+                ? "Provider data updated."
+                : "London Strategic Edge has no classification for this stock."
+        } catch {
+            return error.localizedDescription
+        }
+    }
+}

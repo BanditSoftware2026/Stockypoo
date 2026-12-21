@@ -75,7 +75,7 @@ struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
 
 /// London Strategic Edge adapter for UK shares and daily candles.
 /// London prices are quoted in pence and are represented internally as GBX.
-struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProvider, MarketDataFullHistoryCorporateActionsProvider, MarketDataExchangeRateProvider, MarketIndexDataProvider {
+struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProvider, MarketDataFullHistoryCorporateActionsProvider, MarketDataExchangeRateProvider, MarketIndexDataProvider, CompanyProfileProvider {
     let identifier = "london-strategic-edge"
 
     private let apiKey: String
@@ -302,6 +302,57 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         }
     }
 
+    // MARK: Company profile
+
+    func fetchCompanyProfile(
+        symbol: String,
+        countryCode: String,
+        companyName: String
+    ) async throws -> CompanyProfileClassification? {
+        // Profile symbols don't follow the price symbols (Lloyds is LLOY.L,
+        // Shell is also SHEL), so take the symbol from the dataset's catalogue.
+        // Two words narrow common names; one word is the fallback.
+        let words = Self.nameWords(companyName)
+        var queries = [words.prefix(2).joined(separator: " "), words.first ?? ""]
+        if words.isEmpty { queries = [symbol] }
+        if words.count < 2 { queries = Array(queries.prefix(1)) }
+
+        for query in queries {
+            let catalogue: CompanyProfileCatalogue = try await requestJSON(
+                path: "/v3/reference",
+                queryItems: [
+                    URLQueryItem(name: "dataset", value: "company_profiles"),
+                    URLQueryItem(name: "q", value: query)
+                ]
+            )
+            if let profileSymbol = Self.profileSymbol(
+                in: catalogue.series,
+                symbol: symbol,
+                countryCode: countryCode,
+                companyName: companyName
+            ) {
+                return try await companyProfile(catalogueSymbol: profileSymbol)
+            }
+        }
+        return nil
+    }
+
+    private func companyProfile(catalogueSymbol: String) async throws -> CompanyProfileClassification? {
+        do {
+            let csv = try await requestReferenceCSV(
+                dataset: "company_profiles",
+                symbol: catalogueSymbol,
+                country: nil,
+                from: nil,
+                to: nil
+            )
+            return try Self.parseCompanyProfileCSV(csv)
+        } catch LondonStrategicEdgeError.httpStatus(404, let message)
+                    where message.contains("data-unavailable") {
+            return nil
+        }
+    }
+
     func fetchStockSplits(
         for instrument: MarketDataInstrument,
         from startDate: Date,
@@ -367,16 +418,20 @@ private extension LondonStrategicEdgeProvider {
         dataset: String,
         symbol: String,
         country: String?,
-        from startDay: String,
-        to endDay: String
+        from startDay: String?,
+        to endDay: String?
     ) async throws -> String {
         var queryItems = [
             URLQueryItem(name: "dataset", value: dataset),
             URLQueryItem(name: "symbol", value: symbol),
-            URLQueryItem(name: "from", value: startDay),
-            URLQueryItem(name: "to", value: endDay),
             URLQueryItem(name: "format", value: "csv")
         ]
+        if let startDay {
+            queryItems.append(URLQueryItem(name: "from", value: startDay))
+        }
+        if let endDay {
+            queryItems.append(URLQueryItem(name: "to", value: endDay))
+        }
         if let country {
             queryItems.append(URLQueryItem(name: "country", value: country))
         }
@@ -567,6 +622,52 @@ extension LondonStrategicEdgeProvider {
                 eventTypeRawValue: normalizedType
             )
         }.sorted { $0.exDate < $1.exDate }
+    }
+
+    /// Picks this listing's symbol from catalogue search results. The country
+    /// and company name must match, so an ADR or leveraged ETP isn't chosen.
+    static func profileSymbol(
+        in series: [CompanyProfileSeries],
+        symbol: String,
+        countryCode: String,
+        companyName: String
+    ) -> String? {
+        func base(_ value: String) -> String {
+            var text = value.uppercased()
+            if text.hasSuffix(".L") { text.removeLast(2) }
+            return text.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        }
+
+        let country = countryCode.uppercased() == "UK" ? "GB" : countryCode.uppercased()
+        let firstWord = nameWords(companyName).first
+        let candidates = series.filter {
+            (country.isEmpty || $0.country?.uppercased() == country)
+                && (firstWord == nil || nameWords($0.name ?? "").first == firstWord)
+        }
+        let exact = candidates.first { $0.symbol.uppercased() == symbol.uppercased() }
+        return (exact ?? candidates.first { base($0.symbol) == base(symbol) })?.symbol
+    }
+
+    private static func nameWords(_ name: String) -> [String] {
+        name.lowercased()
+            .split { !$0.isLetter && !$0.isNumber }
+            .map(String.init)
+            .filter { $0 != "the" }
+    }
+
+    /// Parses a company profile export for one catalogue symbol.
+    static func parseCompanyProfileCSV(_ text: String) throws -> CompanyProfileClassification? {
+        guard let table = CSVTable(text) else { return nil }
+        guard table.hasColumns(["sector"]) else {
+            throw LondonStrategicEdgeError.invalidResponse
+        }
+        guard let row = table.rows.first else { return nil }
+
+        return CompanyProfileClassification(
+            sector: StockClassification.cleaned(table.value("sector", in: row)),
+            industry: StockClassification.cleaned(table.value("industry", in: row)),
+            providerUpdatedAt: table.date("updated_at", in: row, using: utcTimestampFormatter)
+        )
     }
 
     /// Parses LSE split rows. split_from and split_to describe old and new

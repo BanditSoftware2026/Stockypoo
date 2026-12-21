@@ -210,8 +210,6 @@ struct InvestmentDetailView: View {
     @State private var selectedRange: InvestmentHistoryRange = .month
     @State private var history: [InvestmentHistoryPoint] = []
     @State private var historyError: String?
-    @State private var sectorDraft = ""
-    @State private var sectorSaveMessage: String?
 
     private var stock: Stock? { holding.stock }
 
@@ -278,7 +276,6 @@ struct InvestmentDetailView: View {
                 valuationHeader
                 performanceChart
                 holdingBreakdown
-                sectorClassification
                 transactionHistory
                 dividendHistory
             }
@@ -289,9 +286,6 @@ struct InvestmentDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(id: selectedRange) {
             loadHistory()
-        }
-        .onAppear {
-            sectorDraft = stock?.value(forKey: "sectorCategory") as? String ?? ""
         }
     }
 
@@ -464,47 +458,6 @@ struct InvestmentDetailView: View {
         .padding(16)
         .background(Color(.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 16))
-    }
-
-    private var sectorClassification: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Sector classification")
-                .font(.headline)
-            TextField("e.g. Technology, Healthcare, Financials", text: $sectorDraft)
-                .textInputAutocapitalization(.words)
-                .autocorrectionDisabled()
-                .submitLabel(.done)
-                .onSubmit(saveSectorClassification)
-            Button("Save sector") {
-                saveSectorClassification()
-            }
-            .buttonStyle(.bordered)
-            .disabled(stock == nil)
-            if let sectorSaveMessage {
-                Text(sectorSaveMessage)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-            Text("Sector is entered manually. Leave blank when the classification is unknown; Stockypoo will not guess.")
-                .font(.caption)
-                .foregroundColor(.secondary)
-        }
-        .padding(16)
-        .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-    }
-
-    private func saveSectorClassification() {
-        guard let stock else { return }
-        let value = sectorDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        stock.setValue(value.isEmpty ? nil : value, forKey: "sectorCategory")
-        do {
-            try context.save()
-            sectorSaveMessage = value.isEmpty ? "Sector cleared." : "Sector saved."
-        } catch {
-            context.rollback()
-            sectorSaveMessage = "Unable to save sector: \\(error.localizedDescription)"
-        }
     }
 
     private var transactionHistory: some View {
