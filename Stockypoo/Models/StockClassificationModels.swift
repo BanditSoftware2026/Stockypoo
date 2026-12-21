@@ -31,6 +31,17 @@ struct CompanyProfileClassification: Equatable {
     let providerUpdatedAt: Date?
 }
 
+/// One entry in a provider's company profile catalogue.
+struct CompanyProfileSeries: Decodable, Equatable {
+    let symbol: String
+    let name: String?
+    let country: String?
+}
+
+struct CompanyProfileCatalogue: Decodable {
+    let series: [CompanyProfileSeries]
+}
+
 /// A source of company profiles.
 protocol CompanyProfileProvider {
     var identifier: String { get }

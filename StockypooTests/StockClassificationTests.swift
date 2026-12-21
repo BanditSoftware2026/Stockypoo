@@ -35,13 +35,36 @@ final class StockClassificationTests: XCTestCase {
         XCTAssertNil(stock.providerClassificationFetchedAt)
     }
 
-    func testParserReadsNullIndustryAndRejectsOtherCompany() throws {
-        let csv = "symbol,name,sector,industry\nLLOY,Lloyds Banking Group plc,Financial Services,\\N\n"
-        let profile = try LondonStrategicEdgeProvider.parseCompanyProfileCSV(csv, matchingName: "Lloyds Banking Group")
-        let other = try LondonStrategicEdgeProvider.parseCompanyProfileCSV(csv, matchingName: "Barclays PLC")
+    func testParserReadsNullIndustry() throws {
+        let csv = "symbol,company_name,sector,industry\nLLOY.L,Lloyds Banking Group plc,Financial Services,\\N\n"
+
+        let profile = try LondonStrategicEdgeProvider.parseCompanyProfileCSV(csv)
+
         XCTAssertEqual(profile?.sector, "Financial Services")
         XCTAssertNil(profile?.industry)
-        XCTAssertNil(other)
+    }
+
+    func testProfileSymbolComesFromCatalogue() {
+        let series = [
+            CompanyProfileSeries(symbol: "LYG", name: "Lloyds Banking Group plc", country: "GB"),
+            CompanyProfileSeries(symbol: "LLOY.L", name: "Lloyds Banking Group plc", country: "GB"),
+            CompanyProfileSeries(symbol: "SHEL.L", name: "Shell plc", country: "GB"),
+            CompanyProfileSeries(symbol: "SHEL", name: "Shell plc", country: "GB")
+        ]
+
+        let lloyds = LondonStrategicEdgeProvider.profileSymbol(
+            in: series, symbol: "LLOY", countryCode: "GB", companyName: "Lloyds Banking Group"
+        )
+        let shell = LondonStrategicEdgeProvider.profileSymbol(
+            in: series, symbol: "SHEL", countryCode: "GB", companyName: "Shell plc"
+        )
+        let missing = LondonStrategicEdgeProvider.profileSymbol(
+            in: series, symbol: "BARC", countryCode: "GB", companyName: "Barclays"
+        )
+
+        XCTAssertEqual(lloyds, "LLOY.L")
+        XCTAssertEqual(shell, "SHEL")
+        XCTAssertNil(missing)
     }
 
     func testMigrationMovesV12SectorIntoManualSector() throws {

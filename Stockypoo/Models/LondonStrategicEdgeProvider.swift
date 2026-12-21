@@ -309,29 +309,44 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         countryCode: String,
         companyName: String
     ) async throws -> CompanyProfileClassification? {
-        let country = countryCode.uppercased() == "UK" ? "GB" : countryCode.uppercased()
+        // Profile symbols don't follow the price symbols (Lloyds is LLOY.L,
+        // Shell is also SHEL), so take the symbol from the dataset's catalogue.
+        // Two words narrow common names; one word is the fallback.
+        let words = Self.nameWords(companyName)
+        var queries = [words.prefix(2).joined(separator: " "), words.first ?? ""]
+        if words.isEmpty { queries = [symbol] }
+        if words.count < 2 { queries = Array(queries.prefix(1)) }
 
-        if !country.isEmpty,
-           let csv = try await companyProfileCSV(symbol: symbol, country: country),
-           let profile = try Self.parseCompanyProfileCSV(csv) {
-            return profile
+        for query in queries {
+            let catalogue: CompanyProfileCatalogue = try await requestJSON(
+                path: "/v3/reference",
+                queryItems: [
+                    URLQueryItem(name: "dataset", value: "company_profiles"),
+                    URLQueryItem(name: "q", value: query)
+                ]
+            )
+            if let profileSymbol = Self.profileSymbol(
+                in: catalogue.series,
+                symbol: symbol,
+                countryCode: countryCode,
+                companyName: companyName
+            ) {
+                return try await companyProfile(catalogueSymbol: profileSymbol)
+            }
         }
-
-        // Some London rows carry no country (as with dividends). Without the
-        // filter, only accept a row whose company name matches.
-        guard let csv = try await companyProfileCSV(symbol: symbol, country: nil) else { return nil }
-        return try Self.parseCompanyProfileCSV(csv, matchingName: companyName)
+        return nil
     }
 
-    private func companyProfileCSV(symbol: String, country: String?) async throws -> String? {
+    private func companyProfile(catalogueSymbol: String) async throws -> CompanyProfileClassification? {
         do {
-            return try await requestReferenceCSV(
+            let csv = try await requestReferenceCSV(
                 dataset: "company_profiles",
-                symbol: symbol,
-                country: country,
+                symbol: catalogueSymbol,
+                country: nil,
                 from: nil,
                 to: nil
             )
+            return try Self.parseCompanyProfileCSV(csv)
         } catch LondonStrategicEdgeError.httpStatus(404, let message)
                     where message.contains("data-unavailable") {
             return nil
@@ -609,36 +624,49 @@ extension LondonStrategicEdgeProvider {
         }.sorted { $0.exDate < $1.exDate }
     }
 
-    /// Parses a company profile export. When `matchingName` is supplied, rows
-    /// for a differently named company are ignored.
-    static func parseCompanyProfileCSV(
-        _ text: String,
-        matchingName: String? = nil
-    ) throws -> CompanyProfileClassification? {
+    /// Picks this listing's symbol from catalogue search results. The country
+    /// and company name must match, so an ADR or leveraged ETP isn't chosen.
+    static func profileSymbol(
+        in series: [CompanyProfileSeries],
+        symbol: String,
+        countryCode: String,
+        companyName: String
+    ) -> String? {
+        func base(_ value: String) -> String {
+            var text = value.uppercased()
+            if text.hasSuffix(".L") { text.removeLast(2) }
+            return text.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        }
+
+        let country = countryCode.uppercased() == "UK" ? "GB" : countryCode.uppercased()
+        let firstWord = nameWords(companyName).first
+        let candidates = series.filter {
+            (country.isEmpty || $0.country?.uppercased() == country)
+                && (firstWord == nil || nameWords($0.name ?? "").first == firstWord)
+        }
+        let exact = candidates.first { $0.symbol.uppercased() == symbol.uppercased() }
+        return (exact ?? candidates.first { base($0.symbol) == base(symbol) })?.symbol
+    }
+
+    private static func nameWords(_ name: String) -> [String] {
+        name.lowercased()
+            .split { !$0.isLetter && !$0.isNumber }
+            .map(String.init)
+            .filter { $0 != "the" }
+    }
+
+    /// Parses a company profile export for one catalogue symbol.
+    static func parseCompanyProfileCSV(_ text: String) throws -> CompanyProfileClassification? {
         guard let table = CSVTable(text) else { return nil }
         guard table.hasColumns(["sector"]) else {
             throw LondonStrategicEdgeError.invalidResponse
         }
-
-        func firstWord(_ name: String?) -> String? {
-            name?.lowercased()
-                .split { !$0.isLetter && !$0.isNumber }
-                .first { $0 != "the" }
-                .map(String.init)
-        }
-
-        let row = table.rows.first { row in
-            guard let matchingName else { return true }
-            guard let wanted = firstWord(matchingName) else { return false }
-            return firstWord(table.value("name", in: row) ?? table.value("company_name", in: row)) == wanted
-        }
-        guard let row else { return nil }
+        guard let row = table.rows.first else { return nil }
 
         return CompanyProfileClassification(
             sector: StockClassification.cleaned(table.value("sector", in: row)),
             industry: StockClassification.cleaned(table.value("industry", in: row)),
-            providerUpdatedAt: table.value("updated_at", in: row)
-                .flatMap { utcDateFormatter.date(from: String($0.prefix(10))) }
+            providerUpdatedAt: table.date("updated_at", in: row, using: utcTimestampFormatter)
         )
     }
 

@@ -59,7 +59,7 @@
         <attribute name="assetTypeRawValue" attributeType="String" defaultValueString="stock"/>
         <attribute name="companyName" attributeType="String"/>
         <attribute name="countryCode" attributeType="String"/>
-        <attribute name="manualSector" optional="YES" attributeType="String" renamingIdentifier="sectorCategory"/>
+        <attribute name="manualSector" optional="YES" attributeType="String" elementID="sectorCategory"/>
         <attribute name="manualIndustry" optional="YES" attributeType="String"/>
         <attribute name="manualClassificationUpdatedAt" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="providerSector" optional="YES" attributeType="String"/>
