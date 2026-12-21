@@ -75,7 +75,7 @@ struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
 
 /// London Strategic Edge adapter for UK shares and daily candles.
 /// London prices are quoted in pence and are represented internally as GBX.
-struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProvider, MarketDataFullHistoryCorporateActionsProvider, MarketDataExchangeRateProvider, MarketIndexDataProvider {
+struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProvider, MarketDataFullHistoryCorporateActionsProvider, MarketDataExchangeRateProvider, MarketIndexDataProvider, CompanyProfileProvider {
     let identifier = "london-strategic-edge"
 
     private let apiKey: String
@@ -302,6 +302,42 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         }
     }
 
+    // MARK: Company profile
+
+    func fetchCompanyProfile(
+        symbol: String,
+        countryCode: String,
+        companyName: String
+    ) async throws -> CompanyProfileClassification? {
+        let country = countryCode.uppercased() == "UK" ? "GB" : countryCode.uppercased()
+
+        if !country.isEmpty,
+           let csv = try await companyProfileCSV(symbol: symbol, country: country),
+           let profile = try Self.parseCompanyProfileCSV(csv) {
+            return profile
+        }
+
+        // Some London rows carry no country (as with dividends). Without the
+        // filter, only accept a row whose company name matches.
+        guard let csv = try await companyProfileCSV(symbol: symbol, country: nil) else { return nil }
+        return try Self.parseCompanyProfileCSV(csv, matchingName: companyName)
+    }
+
+    private func companyProfileCSV(symbol: String, country: String?) async throws -> String? {
+        do {
+            return try await requestReferenceCSV(
+                dataset: "company_profiles",
+                symbol: symbol,
+                country: country,
+                from: nil,
+                to: nil
+            )
+        } catch LondonStrategicEdgeError.httpStatus(404, let message)
+                    where message.contains("data-unavailable") {
+            return nil
+        }
+    }
+
     func fetchStockSplits(
         for instrument: MarketDataInstrument,
         from startDate: Date,
@@ -367,16 +403,20 @@ private extension LondonStrategicEdgeProvider {
         dataset: String,
         symbol: String,
         country: String?,
-        from startDay: String,
-        to endDay: String
+        from startDay: String?,
+        to endDay: String?
     ) async throws -> String {
         var queryItems = [
             URLQueryItem(name: "dataset", value: dataset),
             URLQueryItem(name: "symbol", value: symbol),
-            URLQueryItem(name: "from", value: startDay),
-            URLQueryItem(name: "to", value: endDay),
             URLQueryItem(name: "format", value: "csv")
         ]
+        if let startDay {
+            queryItems.append(URLQueryItem(name: "from", value: startDay))
+        }
+        if let endDay {
+            queryItems.append(URLQueryItem(name: "to", value: endDay))
+        }
         if let country {
             queryItems.append(URLQueryItem(name: "country", value: country))
         }
@@ -567,6 +607,39 @@ extension LondonStrategicEdgeProvider {
                 eventTypeRawValue: normalizedType
             )
         }.sorted { $0.exDate < $1.exDate }
+    }
+
+    /// Parses a company profile export. When `matchingName` is supplied, rows
+    /// for a differently named company are ignored.
+    static func parseCompanyProfileCSV(
+        _ text: String,
+        matchingName: String? = nil
+    ) throws -> CompanyProfileClassification? {
+        guard let table = CSVTable(text) else { return nil }
+        guard table.hasColumns(["sector"]) else {
+            throw LondonStrategicEdgeError.invalidResponse
+        }
+
+        func firstWord(_ name: String?) -> String? {
+            name?.lowercased()
+                .split { !$0.isLetter && !$0.isNumber }
+                .first { $0 != "the" }
+                .map(String.init)
+        }
+
+        let row = table.rows.first { row in
+            guard let matchingName else { return true }
+            guard let wanted = firstWord(matchingName) else { return false }
+            return firstWord(table.value("name", in: row) ?? table.value("company_name", in: row)) == wanted
+        }
+        guard let row else { return nil }
+
+        return CompanyProfileClassification(
+            sector: StockClassification.cleaned(table.value("sector", in: row)),
+            industry: StockClassification.cleaned(table.value("industry", in: row)),
+            providerUpdatedAt: table.value("updated_at", in: row)
+                .flatMap { utcDateFormatter.date(from: String($0.prefix(10))) }
+        )
     }
 
     /// Parses LSE split rows. split_from and split_to describe old and new
