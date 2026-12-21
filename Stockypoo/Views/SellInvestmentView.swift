@@ -121,6 +121,20 @@ struct SellInvestmentView: View {
         )
     }
 
+    private var taxEstimate: SaleTaxEstimate? {
+        guard let stock = selectedStock,
+              let quantity,
+              quantity > .zero,
+              quantity <= availableQuantity,
+              grossValueGBP != nil else { return nil }
+        return try? RealisedGainLossProcessingService().estimateTax(
+            forSaleOf: quantity,
+            of: stock,
+            netProceedsGBP: netProceedsGBP,
+            in: context
+        )
+    }
+
     private var canSell: Bool {
         !portfolio.isArchived
             && !isLoadingPrice
@@ -331,6 +345,13 @@ struct SellInvestmentView: View {
                     "Estimated gain / loss",
                     value: taxPreview.gainGBP.formatted(.currency(code: "GBP"))
                 )
+                if let taxEstimate {
+                    let tax = taxEstimate.estimatedTaxGBP
+                    LabeledContent(
+                        tax < .zero ? "Estimated tax refund" : "Estimated capital gains tax",
+                        value: abs(tax).formatted(.currency(code: "GBP"))
+                    )
+                }
                 DisclosureGroup("How the cost is worked out") {
                     Section104BreakdownRows(explanation: taxPreview)
                 }
@@ -338,7 +359,7 @@ struct SellInvestmentView: View {
         } header: {
             Text("Sale estimate")
         } footer: {
-            Text("Cost is worked out with UK share matching across all your portfolios, so it can differ from this portfolio's average cost. The final figure is confirmed when the sale is recorded.")
+            Text("Cost is worked out with UK share matching across all your portfolios, so it can differ from this portfolio's average cost. Estimates are as of today: buying this investment again within 30 days can change them.")
         }
     }
 
