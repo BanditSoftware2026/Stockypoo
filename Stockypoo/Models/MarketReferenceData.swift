@@ -4,6 +4,7 @@ import Foundation
 enum CountryCode: String, CaseIterable, Identifiable {
     case unitedKingdom = "GB"
     case unitedStates = "US"
+    case canada = "CA"
 
     var id: String { rawValue }
 
@@ -11,6 +12,7 @@ enum CountryCode: String, CaseIterable, Identifiable {
         switch self {
         case .unitedKingdom: return "United Kingdom"
         case .unitedStates: return "United States"
+        case .canada: return "Canada"
         }
     }
 
@@ -57,20 +59,29 @@ enum StockExchange: String, CaseIterable, Identifiable {
 enum LondonStrategicEdgeMarket: String, CaseIterable, Identifiable {
     case ukStocks = "uk_stocks"
     case usStocks = "us_stocks"
-
+    case caStocks = "ca_stocks"
     var id: String { rawValue }
-    var displayName: String { self == .ukStocks ? "UK shares" : "US shares" }
-    var currencyCode: String { self == .ukStocks ? "GBX" : "USD" }
-    var countryCode: CountryCode { self == .ukStocks ? .unitedKingdom : .unitedStates }
-    var exchangeCode: String { self == .ukStocks ? StockExchange.londonStockExchange.rawValue : "US" }
-
+    var displayName: String {
+        switch self { case .ukStocks: return "UK shares"; case .usStocks: return "US shares"; case .caStocks: return "Canada" }
+    }
+    var currencyCode: String {
+        switch self { case .ukStocks: return "GBX"; case .usStocks: return "USD"; case .caStocks: return "CAD" }
+    }
+    var countryCode: CountryCode {
+        switch self { case .ukStocks: return .unitedKingdom; case .usStocks: return .unitedStates; case .caStocks: return .canada }
+    }
+    var exchangeCode: String {
+        switch self { case .ukStocks: return StockExchange.londonStockExchange.rawValue; case .usStocks: return "US"; case .caStocks: return "CA" }
+    }
     init?(exchangeCode: String) {
         switch exchangeCode.uppercased() {
         case "LSE", "AIM": self = .ukStocks
         case "US", "NYSE", "NASDAQ", "NYSE AMERICAN": self = .usStocks
+        case "CA": self = .caStocks
         default: return nil
         }
     }
+}
 }
 
 extension Stock {
