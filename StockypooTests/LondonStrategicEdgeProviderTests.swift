@@ -183,4 +183,18 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
         XCTAssertEqual(instrument.countryCode, CountryCode.unitedKingdom.rawValue)
         XCTAssertEqual(instrument.providerInstrumentID, "100000001")
     }
+
+    func testLegacyExchangeCodesMapToMarkets() {
+        XCTAssertEqual(LondonStrategicEdgeMarket(exchangeCode: "AIM"), .ukStocks)
+        XCTAssertEqual(LondonStrategicEdgeMarket(exchangeCode: "NASDAQ"), .usStocks)
+        XCTAssertNil(LondonStrategicEdgeMarket(exchangeCode: "TSX"))
+    }
+
+    func testUSPricesKeepDollarCurrency() throws {
+        let csv = "date,open,high,low,close\\n2026-12-18,1,2,1,2\\n"
+        let points = try LondonStrategicEdgeProvider.parsePriceCSV(
+            csv, currencyCode: LondonStrategicEdgeMarket.usStocks.currencyCode
+        )
+        XCTAssertEqual(points.first?.currencyCode, "USD")
+    }
 }
