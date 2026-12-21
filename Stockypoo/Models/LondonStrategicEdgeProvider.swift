@@ -217,27 +217,46 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
 
     /// Downloads daily GBP/USD candles and stores their reciprocal as USD/GBP.
     /// LSE publishes GBP_USD as USD per GBP; Stockypoo stores one USD in GBP.
-    func fetchDailyExchangeRates(
-        from startDate: Date,
-        through endDate: Date
-    ) async throws -> [MarketDataExchangeRatePoint] {
+    /// USD/GBP, as required by MarketDataExchangeRateProvider.
+    func fetchDailyExchangeRates(from startDate: Date, through endDate: Date) async throws -> [MarketDataExchangeRatePoint] {
+        try await fetchDailyExchangeRates(base: "USD", quote: "GBP", from: startDate, through: endDate)
+    }
+
+    /// Daily rates for any pair. Uses direct, inverse, or USD-cross rates.
+    func fetchDailyExchangeRates(base: String, quote: String, from startDate: Date, through endDate: Date) async throws -> [MarketDataExchangeRatePoint] {
         guard startDate <= endDate else { return [] }
+        if let direct = try await listedRates(base: base, quote: quote, from: startDate, through: endDate) { return direct }
+        guard base != "USD", quote != "USD",
+              let first = try await listedRates(base: base, quote: "USD", from: startDate, through: endDate),
+              let second = try await listedRates(base: "USD", quote: quote, from: startDate, through: endDate)
+        else { throw LondonStrategicEdgeError.noExchangeRateData }
+        let secondByDay = Dictionary(second.map { ($0.rateDate, $0.rate) }, uniquingKeysWith: { $1 })
+        let crossed = first.compactMap { point in
+            secondByDay[point.rateDate].map {
+                MarketDataExchangeRatePoint(rateDate: point.rateDate, baseCurrencyCode: base, quoteCurrencyCode: quote, rate: point.rate * $0)
+            }
+        }
+        guard !crossed.isEmpty else { throw LondonStrategicEdgeError.noExchangeRateData }
+        return crossed
+    }
 
-        let csv = try await requestDailyCSV(
-            market: "forex",
-            selector: URLQueryItem(name: "symbol", value: "GBP_USD"),
-            from: Self.utcDateFormatter.string(from: startDate),
-            to: Self.utcDateFormatter.string(from: endDate)
-        )
-
+    private func listedRates(base: String, quote: String, from startDate: Date, through endDate: Date) async throws -> [MarketDataExchangeRatePoint]? {
         let firstDay = Self.utcStartOfDay(for: startDate)
         let lastDay = Self.utcStartOfDay(for: endDate)
-        let points = Self.parseForexCSV(csv).filter { point in
-            point.rateDate >= firstDay && point.rateDate <= lastDay
+        for inverted in [true, false] {
+            let symbol = inverted ? "(quote)_(base)" : "(base)_(quote)"
+            do {
+                let csv = try await requestDailyCSV(
+                    market: "forex", selector: URLQueryItem(name: "symbol", value: symbol),
+                    from: Self.utcDateFormatter.string(from: startDate),
+                    to: Self.utcDateFormatter.string(from: endDate)
+                )
+                let points = Self.parseForexCSV(csv, base: base, quote: quote, inverted: inverted)
+                    .filter { $0.rateDate >= firstDay && $0.rateDate <= lastDay }
+                if !points.isEmpty { return points }
+            } catch LondonStrategicEdgeError.httpStatus(404, _) { continue }
         }
-
-        guard !points.isEmpty else { throw LondonStrategicEdgeError.noExchangeRateData }
-        return points
+        return nil
     }
 
     func fetchDividendEvents(
@@ -563,11 +582,11 @@ extension LondonStrategicEdgeProvider {
     /// LSE's daily Forex export timestamps each candle at the start of its
     /// New York trading day (the UTC evening before the session date). When
     /// the CSV has no explicit date column, the session date is the next UTC day.
-    static func parseForexCSV(_ text: String) -> [MarketDataExchangeRatePoint] {
+    static func parseForexCSV(_ text: String, base: String = "USD", quote: String = "GBP", inverted: Bool = true) -> [MarketDataExchangeRatePoint] {
         guard let table = CSVTable(text) else { return [] }
 
         let points = table.rows.compactMap { row -> MarketDataExchangeRatePoint? in
-            guard let gbpUSD = table.decimal("close", in: row), gbpUSD > .zero else {
+            guard let close = table.decimal("close", in: row), close > .zero else {
                 return nil
             }
 
@@ -580,9 +599,9 @@ extension LondonStrategicEdgeProvider {
 
             return MarketDataExchangeRatePoint(
                 rateDate: utcStartOfDay(for: rateDate),
-                baseCurrencyCode: "USD",
-                quoteCurrencyCode: "GBP",
-                rate: Decimal(1) / gbpUSD
+                baseCurrencyCode: base,
+                quoteCurrencyCode: quote,
+                rate: inverted ? Decimal(1) / close : close
             )
         }
 
