@@ -815,12 +815,14 @@ struct PortfolioDetailView: View {
 
     private func formattedPortfolioAxisValue(_ value: Double) -> String {
         let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.currencyCode = "GBP"
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.numberStyle = .decimal
         formatter.maximumFractionDigits = 0
         formatter.minimumFractionDigits = 0
         formatter.usesGroupingSeparator = true
-        return formatter.string(from: NSNumber(value: value)) ?? "£\\(value)"
+
+        let amount = formatter.string(from: NSNumber(value: value)) ?? String(format: "%.0f", value)
+        return value < 0 ? "-£\\(amount.replacingOccurrences(of: "-", with: ""))" : "£\\(amount)"
     }
 
     private var completePerformanceSnapshots: [PortfolioPerformanceSnapshot] {
