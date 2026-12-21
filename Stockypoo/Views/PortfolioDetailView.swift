@@ -875,13 +875,23 @@ struct PortfolioDetailView: View {
                 .chartXAxis {
                     AxisMarks(values: .automatic(desiredCount: 4)) { _ in
                         AxisGridLine()
-                        AxisValueLabel(format: .dateTime.month(.abbreviated).day())
+                        AxisTick()
+                        AxisValueLabel(format: .dateTime.month(.abbreviated).year())
                     }
                 }
                 .chartYAxis {
-                    AxisMarks { _ in
+                    AxisMarks(values: .automatic(desiredCount: 5)) { value in
                         AxisGridLine()
-                        AxisValueLabel()
+                        AxisTick()
+                        AxisValueLabel {
+                            guard let amount = value.as(Double.self) else { return }
+                            Text(
+                                amount,
+                                format: .currency(code: "GBP")
+                                    .notation(.compactName)
+                                    .precision(.fractionLength(0...1))
+                            )
+                        }
                     }
                 }
                 .accessibilityLabel("Portfolio value history")
