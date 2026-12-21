@@ -393,41 +393,14 @@ struct SellInvestmentView: View {
                     exchangeRateText = "0.01"
                 } else if MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP" {
                     let baseCurrency = MarketDataCurrencyCode.normalized(stock.currencyCode ?? "USD")
-                    if let storedRate = try? ExchangeRateLookupService().rate(
-                        from: baseCurrency,
-                        to: "GBP",
-                        on: date,
+                    try await ExchangeRatePreparationService().prepareRates(
+                        for: [HistoricalExchangeRateRequest(currencyCode: baseCurrency, date: date)],
                         in: context
-                    ) {
-                        exchangeRateText = NSDecimalNumber(decimal: storedRate).stringValue
-                    } else {
-                        guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
-                              !apiKey.isEmpty else {
-                            throw MarketPriceLoadError.missingCredential
-                        }
-                        let provider = TwelveDataProvider(apiKey: apiKey)
-                        let fetchedRate: Decimal
-                        do {
-                            fetchedRate = try await provider.fetchExchangeRate(
-                                from: baseCurrency,
-                                to: "GBP",
-                                on: date
-                            )
-                        } catch let error as MarketDataProviderError {
-                            await ProviderRequestGate.shared.record(error, for: provider.requestQuotaIdentifier, dailyQuotaResetDate: provider.dailyQuotaResetDate(after: Date()))
-                            throw error
-                        }
-                        _ = ExchangeRate(
-                            context: context,
-                            rateDate: date,
-                            baseCurrencyCode: baseCurrency,
-                            quoteCurrencyCode: "GBP",
-                            rate: fetchedRate,
-                            sourceIdentifier: "twelve-data"
-                        )
-                        try context.save()
-                        exchangeRateText = NSDecimalNumber(decimal: fetchedRate).stringValue
-                    }
+                    )
+                    let rate = try ExchangeRateLookupService().rate(
+                        from: baseCurrency, to: "GBP", on: date, in: context
+                    )
+                    exchangeRateText = NSDecimalNumber(decimal: rate).stringValue
                 }
             } catch {
                 errorMessage = error.localizedDescription
