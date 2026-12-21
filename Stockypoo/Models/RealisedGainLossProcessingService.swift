@@ -108,10 +108,7 @@ struct RealisedGainLossProcessingService {
         let taxYear = ukTaxYear(for: taxDate)
         let (yearStart, yearEnd) = taxYearBounds(containing: taxDate)
 
-        let rulesRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
-        rulesRequest.fetchLimit = 1
-        rulesRequest.predicate = NSPredicate(format: "taxYear == %@", taxYear)
-        let storedRules = try context.fetch(rulesRequest).first
+        let storedRules = try storedRules(for: taxYear, in: context)
 
         let resolvedTaxRate = estimatedCapitalGainsTaxRate
             ?? storedRules?.capitalGainsTaxRate?.decimalValue
@@ -261,6 +258,74 @@ struct RealisedGainLossProcessingService {
         }
 
         return RealisedGainLossProcessingResult(taxTransactions: taxTransactions)
+    }
+
+    /// What-if for the sell screen: the tax a sale made now would add or give back.
+    /// Nothing is saved. Returns nil if the shares could not be covered by the ledger.
+    func estimateTax(
+        forSaleOf quantity: Decimal,
+        of stock: Stock,
+        netProceedsGBP: Decimal,
+        executedAt: Date = Date(),
+        in context: NSManagedObjectContext
+    ) throws -> SaleTaxEstimate? {
+        let calculator = Section104GainCalculator()
+        guard let proposed = try calculator.disposals(
+            for: stock,
+            includingSaleOf: quantity,
+            netProceedsGBP: netProceedsGBP,
+            executedAt: executedAt,
+            in: context
+        ) else { return nil }
+
+        let (yearStart, yearEnd) = taxYearBounds(containing: executedAt)
+        let isInYear = { (date: Date) in date >= yearStart && date < yearEnd }
+
+        let request = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        request.predicate = NSPredicate(
+            format: "statusRawValue == %@ AND tradeTypeRawValue == %@ AND executedAt >= %@ AND executedAt < %@",
+            TransactionStatus.completed.rawValue,
+            TradeType.sell.rawValue,
+            yearStart as NSDate,
+            yearEnd as NSDate
+        )
+        let soldStocks = Set(try context.fetch(request).compactMap(\.stock))
+
+        // Other stocks are unaffected by this sale, so they count equally before and after.
+        var otherGains = Decimal.zero
+        for other in soldStocks where other != stock {
+            otherGains += try calculator.calculate(for: other, in: context).sales
+                .filter { isInYear($0.executedAt) }
+                .reduce(.zero) { $0 + $1.realisedGainLossGBP }
+        }
+
+        // This stock is compared in full: a new sale can re-match an earlier one.
+        let gainBefore = try calculator.calculate(for: stock, in: context).sales
+            .filter { isInYear($0.executedAt) }
+            .reduce(otherGains) { $0 + $1.realisedGainLossGBP }
+        let gainAfter = proposed.all
+            .filter { isInYear($0.date) }
+            .reduce(otherGains) { $0 + $1.gain }
+
+        let rules = try storedRules(for: ukTaxYear(for: executedAt), in: context)
+        return SaleTaxEstimate(
+            yearGainBeforeGBP: gainBefore,
+            yearGainAfterGBP: gainAfter,
+            annualExemptionGBP: rules?.annualCGTExemptionGBP?.decimalValue
+                ?? Self.defaultAnnualExemptionGBP,
+            taxRate: rules?.capitalGainsTaxRate?.decimalValue
+                ?? Self.defaultCapitalGainsTaxRate
+        )
+    }
+
+    private func storedRules(
+        for taxYear: String,
+        in context: NSManagedObjectContext
+    ) throws -> TaxYearRules? {
+        let request = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        request.fetchLimit = 1
+        request.predicate = NSPredicate(format: "taxYear == %@", taxYear)
+        return try context.fetch(request).first
     }
 
     private func ukTaxYear(for date: Date) -> String {
