@@ -4,6 +4,13 @@ import CoreData
 
 @MainActor
 final class StockClassificationTests: XCTestCase {
+    func testStandardSectorsComeFromCanonicalTaxonomy() {
+        XCTAssertEqual(
+            StockClassification.standardSectors,
+            StockClassificationSector.allCases.map(\\.rawValue)
+        )
+    }
+
     func testStandardIndustriesAreGroupedBySector() {
         XCTAssertEqual(StockClassification.standardIndustries(for: "Technology"), ["Technology"])
         XCTAssertEqual(StockClassification.standardIndustries(for: "Healthcare"), ["Health Care"])
@@ -20,6 +27,7 @@ final class StockClassificationTests: XCTestCase {
         XCTAssertEqual(StockClassification.standardIndustries(for: "Basic Materials"), ["Basic Resources", "Chemicals"])
         XCTAssertEqual(StockClassification.standardIndustries(for: "Utilities"), ["Utilities"])
         XCTAssertTrue(StockClassification.standardIndustries(for: "Unknown").isEmpty)
+        XCTAssertEqual(StockClassification.standardIndustries(for: " healthcare "), ["Health Care"])
     }
 
     func testManualValueOverridesPerField() {
