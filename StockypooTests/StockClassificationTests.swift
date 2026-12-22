@@ -42,11 +42,12 @@ final class StockClassificationTests: XCTestCase {
         let stock = makeStock(in: context)
         stock.providerIndustry = "Banks"
         stock.manualSector = "Financials"
-        let provider = StubProvider(profile: CompanyProfileClassification(sector: "Financial Services", industry: nil, providerUpdatedAt: nil))
+        let provider = StubProvider(profile: CompanyProfileClassification(sector: "Financial Services", industry: nil, beta: 0.928, providerUpdatedAt: nil))
         let found = try await StockClassificationService(context: context).refresh(stock, using: provider)
         XCTAssertTrue(found)
         XCTAssertEqual(stock.providerSector, "Financial Services")
         XCTAssertEqual(stock.providerIndustry, "Banks")
+        XCTAssertEqual(stock.providerBeta, 0.928)
         XCTAssertEqual(stock.classification.sector, "Financials")
     }
 
@@ -68,6 +69,15 @@ final class StockClassificationTests: XCTestCase {
 
         XCTAssertEqual(profile?.sector, "Financial Services")
         XCTAssertNil(profile?.industry)
+        XCTAssertNil(profile?.beta)
+    }
+
+    func testParserReadsProviderBeta() throws {
+        let csv = "symbol,company_name,sector,industry,beta,updated_at\\nLLOY.L,Lloyds Banking Group plc,Financial Services,Banks,0.928,2026-12-20T00:00:00Z\\n"
+
+        let profile = try LondonStrategicEdgeProvider.parseCompanyProfileCSV(csv)
+
+        XCTAssertEqual(profile?.beta ?? 0, 0.928, accuracy: 0.000_001)
     }
 
     func testProfileSymbolComesFromCatalogue() {
