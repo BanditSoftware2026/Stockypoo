@@ -113,9 +113,10 @@ final class StockClassificationTests: XCTestCase {
         old.setValue("Healthcare", forKey: "sectorCategory")
         try oldStore.viewContext.save()
         for store in oldStore.persistentStoreCoordinator.persistentStores { try oldStore.persistentStoreCoordinator.remove(store) }
-        let newStore = try loadContainer(model: "StockypooV13", at: url)
+        let newStore = try loadContainer(model: "StockypooV14", at: url)
         let stocks = try newStore.viewContext.fetch(NSFetchRequest<NSManagedObject>(entityName: "Stock"))
         XCTAssertEqual(stocks.first?.value(forKey: "manualSector") as? String, "Healthcare")
+        XCTAssertNil(stocks.first?.value(forKey: "providerBeta"))
     }
 
     private func loadContainer(model name: String, at url: URL) throws -> NSPersistentContainer {
