@@ -1,0 +1,49 @@
+name: Check HMRC dividend treaty rates
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 1 * *"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  check-treaty-rates:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test HMRC rate extraction
+        run: python -m unittest discover -s scripts -p 'test_*.py'
+
+      - name: Extract current HMRC portfolio dividend rates
+        run: python scripts/update_hmrc_dividend_rates.py
+
+      - name: Create review pull request if rates changed
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: automation/hmrc-dividend-rate-review
+          delete-branch: true
+          commit-message: "Update extracted HMRC dividend treaty rates"
+          title: "Review updated HMRC dividend treaty rates"
+          body: |
+            The scheduled HMRC source check detected a change to one or more
+            ordinary portfolio dividend treaty rates.
+
+            Please compare each changed value with the current treaty text and
+            HMRC country-specific guidance before merging. Automatically
+            changed records are marked `reviewRequired`.
+
+            This workflow does not calculate domestic statutory withholding
+            rates or determine whether an individual dividend qualifies for
+            treaty relief.
+          add-paths: |
+            TaxData/dividend-withholding-rates.json
