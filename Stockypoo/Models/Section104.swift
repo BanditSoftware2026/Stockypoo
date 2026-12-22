@@ -245,6 +245,24 @@ enum Section104 {
     }
 }
 
+/// Extra capital gains tax a proposed sale would cause, given the year's gains so far.
+/// Pure arithmetic with the same exemption and rate treatment as the recorded sale.
+struct SaleTaxEstimate: Equatable {
+    let yearGainBeforeGBP: Decimal
+    let yearGainAfterGBP: Decimal
+    let annualExemptionGBP: Decimal
+    let taxRate: Decimal
+
+    /// Negative when the sale would give back tax already deducted.
+    var estimatedTaxGBP: Decimal {
+        liability(on: yearGainAfterGBP) - liability(on: yearGainBeforeGBP)
+    }
+
+    private func liability(on gain: Decimal) -> Decimal {
+        max(.zero, gain - annualExemptionGBP) * taxRate
+    }
+}
+
 extension Calendar {
     /// Gregorian calendar in Europe/London, the day boundary HMRC matching rules use.
     static var london: Calendar {

@@ -153,6 +153,26 @@ struct Section104GainCalculator {
         executedAt: Date = Date(),
         in context: NSManagedObjectContext
     ) throws -> Section104SaleExplanation? {
+        guard let proposed = try disposals(
+            for: stock,
+            includingSaleOf: quantity,
+            netProceedsGBP: netProceedsGBP,
+            executedAt: executedAt,
+            in: context
+        ) else { return nil }
+
+        return explanation(for: proposed.sale, recordedQuantity: quantity, transactionID: nil)
+    }
+
+    /// Every disposal of the stock as it would be matched with one extra, unsaved sale.
+    /// Returns nil if the ledger could not cover that sale.
+    func disposals(
+        for stock: Stock,
+        includingSaleOf quantity: Decimal,
+        netProceedsGBP: Decimal,
+        executedAt: Date,
+        in context: NSManagedObjectContext
+    ) throws -> (sale: Section104.DisposalResult, all: [Section104.DisposalResult])? {
         guard quantity > .zero else { return nil }
 
         let ledger = try gatherLedger(for: stock, in: context)
@@ -173,7 +193,7 @@ struct Section104GainCalculator {
               disposal.unmatchedQuantity == .zero
         else { return nil }
 
-        return explanation(for: disposal, recordedQuantity: quantity, transactionID: nil)
+        return (disposal, output.disposals)
     }
 
     private func explanation(

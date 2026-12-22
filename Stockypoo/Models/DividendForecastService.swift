@@ -15,6 +15,8 @@ struct DividendForecastItem: Identifiable {
     let symbol: String
     let companyName: String
     let paymentDate: Date
+    /// Declared, or worked back from the usual payment lag for estimates.
+    let exDate: Date
     let sharesHeld: Decimal
     let amountPerShare: Decimal
     let currencyCode: String
@@ -22,6 +24,26 @@ struct DividendForecastItem: Identifiable {
     let status: DividendForecastStatus
     let frequencyDescription: String
     let historicalPaymentsUsed: Int
+}
+
+/// How a sale would change the forecast dividends from one holding.
+struct SaleDividendImpact: Equatable {
+    let beforeGBP: Decimal
+    let afterGBP: Decimal
+
+    var changeGBP: Decimal { afterGBP - beforeGBP }
+
+    /// `items` must be the forecast rows for the holding being sold.
+    /// Shares sold on or after the ex-date keep that dividend.
+    init(items: [DividendForecastItem], selling quantity: Decimal, on saleDate: Date) {
+        beforeGBP = items.reduce(.zero) { $0 + $1.grossAmountGBP }
+        let lost = items
+            .filter { $0.exDate > saleDate && $0.sharesHeld > .zero }
+            .reduce(Decimal.zero) {
+                $0 + $1.grossAmountGBP * min(quantity, $1.sharesHeld) / $1.sharesHeld
+            }
+        afterGBP = beforeGBP - lost
+    }
 }
 
 enum DividendForecastError: Error, LocalizedError {
@@ -182,6 +204,7 @@ struct DividendForecastService {
                         symbol: symbol,
                         companyName: stock.companyName ?? symbol,
                         paymentDate: paymentDate,
+                        exDate: exDate,
                         sharesHeld: shares,
                         amountPerShare: amount,
                         currencyCode: currency,
@@ -284,6 +307,7 @@ struct DividendForecastService {
                             symbol: symbol,
                             companyName: stock.companyName ?? symbol,
                             paymentDate: nextPaymentDate,
+                            exDate: estimatedExDate,
                             sharesHeld: shares,
                             amountPerShare: amount,
                             currencyCode: averageCurrency,
