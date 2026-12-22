@@ -15,6 +15,8 @@ struct StockClassificationService {
         using provider: CompanyProfileProvider,
         now: Date = Date()
     ) async throws -> Bool {
+        // Commodities are not companies, so there is no profile to match.
+        guard stock.assetType != .commodity else { return false }
         let profile = try await provider.fetchCompanyProfile(
             symbol: stock.symbol ?? "",
             countryCode: stock.countryCode ?? "",
