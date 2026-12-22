@@ -733,10 +733,15 @@ extension LondonStrategicEdgeProvider {
     }
 
     private static func nameWords(_ name: String) -> [String] {
-        name.lowercased()
+        // Accents are folded (Moët is moet) and a lone letter from an
+        // apostrophe (L'Oréal) is dropped when other words remain.
+        let words = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+            .lowercased()
             .split { !$0.isLetter && !$0.isNumber }
             .map(String.init)
             .filter { $0 != "the" }
+        let longer = words.filter { $0.count > 1 }
+        return longer.isEmpty ? words : longer
     }
 
     /// Parses a company profile export for one catalogue symbol.
