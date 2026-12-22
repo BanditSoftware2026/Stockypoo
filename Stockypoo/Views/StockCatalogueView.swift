@@ -154,12 +154,20 @@ struct StockCatalogueView: View {
     }
 }
 
+private func catalogueSymbolName(for assetType: AssetType) -> String {
+    switch assetType {
+    case .etf: return "chart.pie"
+    case .commodity: return "scalemass"
+    default: return "building.2"
+    }
+}
+
 private struct StockCatalogueRow: View {
     @ObservedObject var stock: Stock
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: stock.assetType == .etf ? "chart.pie" : "building.2")
+            Image(systemName: catalogueSymbolName(for: stock.assetType))
                 .font(.title3)
                 .foregroundColor(.accentColor)
                 .frame(width: 42, height: 42)
@@ -249,7 +257,9 @@ private struct StockDetailView: View {
     var body: some View {
         Form {
             investmentSection
-            StockClassificationSection(stock: stock)
+            if stock.assetType != .commodity {
+                StockClassificationSection(stock: stock)
+            }
             marketPriceSection
             priceHistorySection
             dividendsSection
@@ -559,7 +569,7 @@ private struct AddStockView: View {
                         Text(market.displayName).tag(market)
                     }
                 }
-                .pickerStyle(.segmented)
+                .pickerStyle(.menu)
 
                 HStack {
                     TextField("Company name or ticker", text: $searchText)
@@ -646,7 +656,7 @@ private struct AddStockView: View {
 
     private func searchResultRow(_ instrument: StockSearchResult) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: instrument.assetType == .etf ? "chart.pie" : "building.2")
+            Image(systemName: catalogueSymbolName(for: instrument.assetType))
                 .font(.title3)
                 .foregroundColor(.accentColor)
                 .frame(width: 38, height: 38)
