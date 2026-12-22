@@ -102,6 +102,7 @@
 		AB1000000000000000000004 /* StockClassificationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000004 /* StockClassificationTests.swift */; };
 		AB1000000000000000000002 /* StockClassificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000002 /* StockClassificationService.swift */; };
 		AB1000000000000000000001 /* StockClassificationModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000001 /* StockClassificationModels.swift */; };
+		AB1000000000000000000005 /* StockClassificationSector.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000005 /* StockClassificationSector.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -223,6 +224,7 @@
 		AB2000000000000000000004 /* StockClassificationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockClassificationTests.swift; sourceTree = "<group>"; };
 		AB2000000000000000000002 /* StockClassificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockClassificationService.swift; sourceTree = "<group>"; };
 		AB2000000000000000000001 /* StockClassificationModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockClassificationModels.swift; sourceTree = "<group>"; };
+		AB2000000000000000000005 /* StockClassificationSector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockClassificationSector.swift; sourceTree = "<group>"; };
 		AB2000000000000000000009 /* StockypooV13.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV13.xcdatamodel; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -351,6 +353,7 @@
                 FE2000000000000000000007 /* PortfolioDiversificationReportBuilder.swift */,
 				AB2000000000000000000002 /* StockClassificationService.swift */,
 				AB2000000000000000000001 /* StockClassificationModels.swift */,
+				AB2000000000000000000005 /* StockClassificationSector.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -580,6 +583,7 @@
                 FE1000000000000000000007 /* PortfolioDiversificationReportBuilder.swift in Sources */,
 				AB1000000000000000000002 /* StockClassificationService.swift in Sources */,
 				AB1000000000000000000001 /* StockClassificationModels.swift in Sources */,
+				AB1000000000000000000005 /* StockClassificationSector.swift in Sources */,
                 FD0000000000000000000001 /* PortfolioRiskCalculator.swift in Sources */,
                 FD0000000000000000000003 /* PortfolioRiskConcentrationCalculator.swift in Sources */,
                 FD0000000000000000000005 /* PortfolioRiskModels.swift in Sources */,
