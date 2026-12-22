@@ -236,4 +236,36 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
         XCTAssertTrue(splits.isEmpty)
     }
 
+    func testEuropeanSharesKeepTheirQuotedCurrency() throws {
+        let json = """
+        {"pairs":[{"active":true,"name":"ASML Holding NV","pair_id":25000000036,"symbol":"ASML",
+        "stock_details":{"currency":"EUR","price_unit":"EUR"}},
+        {"active":true,"name":"Example ASA","pair_id":25000000999,"symbol":"EXA",
+        "stock_details":{"currency":"nok","price_unit":"NOK"}}]}
+        """
+        let decoded = try JSONDecoder().decode(
+            LondonStrategicEdgeProvider.PairSearchResponse.self, from: Data(json.utf8)
+        )
+        let pairs = try XCTUnwrap(decoded.pairs)
+
+        let asml = LondonStrategicEdgeInstrument(
+            symbol: "ASML", name: "ASML", pairID: 1, isActive: true, market: .euStocks,
+            quotedCurrency: LondonStrategicEdgeInstrument.quotedCurrency(
+                unit: pairs[0].stockDetails?.priceUnit, currency: pairs[0].stockDetails?.currency
+            )
+        )
+        let norwegian = LondonStrategicEdgeInstrument(
+            symbol: "EXA", name: "Example", pairID: 2, isActive: true, market: .euStocks,
+            quotedCurrency: LondonStrategicEdgeInstrument.quotedCurrency(
+                unit: pairs[1].stockDetails?.priceUnit, currency: pairs[1].stockDetails?.currency
+            )
+        )
+
+        XCTAssertEqual(asml.currencyCode, "EUR")
+        XCTAssertEqual(norwegian.currencyCode, "NOK")
+        XCTAssertEqual(norwegian.countryCode, "")
+        XCTAssertEqual(norwegian.assetType, .stock)
+        XCTAssertEqual(LondonStrategicEdgeMarket(exchangeCode: "EU"), .euStocks)
+    }
+
 }
