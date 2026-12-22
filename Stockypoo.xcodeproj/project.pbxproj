@@ -593,6 +593,8 @@
 				AB1000000000000000000002 /* StockClassificationService.swift in Sources */,
 				AB1000000000000000000001 /* StockClassificationModels.swift in Sources */,
 				AB1000000000000000000005 /* StockClassificationSector.swift in Sources */,
+				110000000000000000000001 /* DividendWithholdingRateModels.swift in Sources */,
+				110000000000000000000002 /* DividendWithholdingRateService.swift in Sources */,
                 FD0000000000000000000001 /* PortfolioRiskCalculator.swift in Sources */,
                 FD0000000000000000000003 /* PortfolioRiskConcentrationCalculator.swift in Sources */,
                 FD0000000000000000000005 /* PortfolioRiskModels.swift in Sources */,
@@ -625,6 +627,7 @@
 				95E0FEEE30CAE6CF00F7251E /* StockypooTests.swift in Sources */,
                 FD0000000000000000000009 /* PortfolioRiskSeriesTests.swift in Sources */,
 				AB1000000000000000000004 /* StockClassificationTests.swift in Sources */,
+				110000000000000000000003 /* DividendWithholdingRateModelsTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
