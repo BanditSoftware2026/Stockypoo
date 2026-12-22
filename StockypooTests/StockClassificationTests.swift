@@ -42,11 +42,12 @@ final class StockClassificationTests: XCTestCase {
         let stock = makeStock(in: context)
         stock.providerIndustry = "Banks"
         stock.manualSector = "Financials"
-        let provider = StubProvider(profile: CompanyProfileClassification(sector: "Financial Services", industry: nil, providerUpdatedAt: nil))
+        let provider = StubProvider(profile: CompanyProfileClassification(sector: "Financial Services", industry: nil, beta: 0.928, providerUpdatedAt: nil))
         let found = try await StockClassificationService(context: context).refresh(stock, using: provider)
         XCTAssertTrue(found)
         XCTAssertEqual(stock.providerSector, "Financial Services")
         XCTAssertEqual(stock.providerIndustry, "Banks")
+        XCTAssertEqual(stock.providerBeta?.doubleValue ?? 0, 0.928, accuracy: 0.000_001)
         XCTAssertEqual(stock.classification.sector, "Financials")
     }
 
@@ -68,6 +69,15 @@ final class StockClassificationTests: XCTestCase {
 
         XCTAssertEqual(profile?.sector, "Financial Services")
         XCTAssertNil(profile?.industry)
+        XCTAssertNil(profile?.beta)
+    }
+
+    func testParserReadsProviderBeta() throws {
+        let csv = "symbol,company_name,sector,industry,beta,updated_at\nLLOY.L,Lloyds Banking Group plc,Financial Services,Banks,0.928,2026-12-20T00:00:00Z\n"
+
+        let profile = try LondonStrategicEdgeProvider.parseCompanyProfileCSV(csv)
+
+        XCTAssertEqual(profile?.beta ?? 0, 0.928, accuracy: 0.000_001)
     }
 
     func testProfileSymbolComesFromCatalogue() {
@@ -106,6 +116,28 @@ final class StockClassificationTests: XCTestCase {
         let newStore = try loadContainer(model: "StockypooV13", at: url)
         let stocks = try newStore.viewContext.fetch(NSFetchRequest<NSManagedObject>(entityName: "Stock"))
         XCTAssertEqual(stocks.first?.value(forKey: "manualSector") as? String, "Healthcare")
+    }
+
+    func testMigrationAddsOptionalProviderBeta() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".sqlite")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let oldStore = try loadContainer(model: "StockypooV13", at: url)
+        let old = NSEntityDescription.insertNewObject(forEntityName: "Stock", into: oldStore.viewContext)
+        old.setValue(UUID(), forKey: "id")
+        old.setValue("LLOY", forKey: "symbol")
+        old.setValue("Lloyds Banking Group", forKey: "companyName")
+        old.setValue("LSE", forKey: "exchangeCode")
+        old.setValue("GB", forKey: "countryCode")
+        try oldStore.viewContext.save()
+        for store in oldStore.persistentStoreCoordinator.persistentStores {
+            try oldStore.persistentStoreCoordinator.remove(store)
+        }
+
+        let newStore = try loadContainer(model: "StockypooV14", at: url)
+        let stocks = try newStore.viewContext.fetch(NSFetchRequest<NSManagedObject>(entityName: "Stock"))
+        XCTAssertEqual(stocks.count, 1)
+        XCTAssertNil(stocks.first?.value(forKey: "providerBeta"))
     }
 
     private func loadContainer(model name: String, at url: URL) throws -> NSPersistentContainer {
