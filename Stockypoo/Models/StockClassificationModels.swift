@@ -18,6 +18,31 @@ struct StockClassification: Equatable {
         "Utilities"
     ]
 
+    /// Standard industries grouped under their corresponding sector.
+    static let standardIndustriesBySector: [String: [String]] = [
+        "Technology": ["Technology"],
+        "Telecommunications": ["Telecommunications"],
+        "Healthcare": ["Health Care"],
+        "Financials": ["Banks", "Financial Services", "Insurance"],
+        "Real Estate": ["Real Estate"],
+        "Consumer Discretionary": [
+            "Automobiles and Parts", "Consumer Products and Services", "Media", "Retail", "Travel and Leisure"
+        ],
+        "Consumer Staples": [
+            "Food, Beverage and Tobacco", "Personal Care", "Drug and Grocery Stores"
+        ],
+        "Industrials": ["Construction and Materials", "Industrial Goods and Services"],
+        "Basic Materials": ["Basic Resources", "Chemicals"],
+        "Energy": ["Energy"],
+        "Utilities": ["Utilities"]
+    ]
+
+    /// Returns standard choices for a sector, or an empty list for an unknown sector.
+    static func standardIndustries(for sector: String?) -> [String] {
+        guard let sector = cleaned(sector) else { return [] }
+        return standardIndustriesBySector[sector] ?? []
+    }
+
     var providerSector: String?
     var providerIndustry: String?
     var manualSector: String?
