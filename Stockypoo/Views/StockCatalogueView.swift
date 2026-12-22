@@ -615,7 +615,9 @@ private struct AddStockView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Label("No matching investments found", systemImage: "magnifyingglass")
                             .font(.headline)
-                        Text("\(market.displayName) did not find an instrument matching “\(cleanedSearchText)”. Check the spelling or try its ticker symbol.")
+                        Text(market == .euStocks
+                             ? "London Strategic Edge covers a limited set of European shares, so this company may not be available. Check the spelling or try its ticker symbol."
+                             : "\(market.displayName) did not find an instrument matching “\(cleanedSearchText)”. Check the spelling or try its ticker symbol.")
                             .font(.footnote)
                             .foregroundColor(.secondary)
                     }
