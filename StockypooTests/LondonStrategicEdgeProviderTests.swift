@@ -191,7 +191,7 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
     }
 
     func testUSPricesKeepDollarCurrency() throws {
-        let csv = "date,open,high,low,close\\n2026-12-18,1,2,1,2\\n"
+        let csv = "date,open,high,low,close\\n2026-12-18,1,2,1,2\n"
         let points = try LondonStrategicEdgeProvider.parsePriceCSV(
             csv, currencyCode: LondonStrategicEdgeMarket.usStocks.currencyCode
         )
