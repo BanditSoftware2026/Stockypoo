@@ -25,7 +25,7 @@ struct StockClassificationService {
 
         if let sector = profile.sector { stock.providerSector = sector }
         if let industry = profile.industry { stock.providerIndustry = industry }
-        if let beta = profile.beta { stock.providerBeta = beta }
+        if let beta = profile.beta { stock.providerBeta = NSNumber(value: beta) }
         stock.classificationProvider = provider.identifier
         stock.providerClassificationUpdatedAt = profile.providerUpdatedAt
         stock.providerClassificationFetchedAt = now
