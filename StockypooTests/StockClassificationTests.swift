@@ -47,7 +47,7 @@ final class StockClassificationTests: XCTestCase {
         XCTAssertTrue(found)
         XCTAssertEqual(stock.providerSector, "Financial Services")
         XCTAssertEqual(stock.providerIndustry, "Banks")
-        XCTAssertEqual(stock.providerBeta, 0.928)
+        XCTAssertEqual(stock.providerBeta?.doubleValue ?? 0, 0.928, accuracy: 0.000_001)
         XCTAssertEqual(stock.classification.sector, "Financials")
     }
 
