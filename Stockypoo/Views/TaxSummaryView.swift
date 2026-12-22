@@ -232,6 +232,14 @@ struct TaxSummaryView: View {
     var body: some View {
         List {
             Section {
+                NavigationLink {
+                    DividendWithholdingRatesView()
+                } label: {
+                    Label("Dividend withholding tax rates", systemImage: "globe.europe.africa")
+                }
+            }
+
+            Section {
                 Picker("Tax year", selection: Binding(
                     get: { displayedTaxYear },
                     set: { selectedTaxYear = $0 }
