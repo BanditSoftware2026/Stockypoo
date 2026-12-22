@@ -4,6 +4,24 @@ import CoreData
 
 @MainActor
 final class StockClassificationTests: XCTestCase {
+    func testStandardIndustriesAreGroupedBySector() {
+        XCTAssertEqual(StockClassification.standardIndustries(for: "Technology"), ["Technology"])
+        XCTAssertEqual(StockClassification.standardIndustries(for: "Healthcare"), ["Health Care"])
+        XCTAssertEqual(StockClassification.standardIndustries(for: "Financials"), ["Banks", "Financial Services", "Insurance"])
+        XCTAssertEqual(StockClassification.standardIndustries(for: "Consumer Discretionary"), [
+            "Automobiles and Parts", "Consumer Products and Services", "Media", "Retail", "Travel and Leisure"
+        ])
+        XCTAssertEqual(StockClassification.standardIndustries(for: "Consumer Staples"), [
+            "Food, Beverage and Tobacco", "Personal Care", "Drug and Grocery Stores"
+        ])
+        XCTAssertEqual(StockClassification.standardIndustries(for: "Industrials"), [
+            "Construction and Materials", "Industrial Goods and Services"
+        ])
+        XCTAssertEqual(StockClassification.standardIndustries(for: "Basic Materials"), ["Basic Resources", "Chemicals"])
+        XCTAssertEqual(StockClassification.standardIndustries(for: "Utilities"), ["Utilities"])
+        XCTAssertTrue(StockClassification.standardIndustries(for: "Unknown").isEmpty)
+    }
+
     func testManualValueOverridesPerField() {
         let classification = StockClassification(providerSector: "Financial Services", providerIndustry: "Banks", manualSector: "  ", manualIndustry: "Retail Banks")
         XCTAssertEqual(classification.sector, "Financial Services")
