@@ -64,7 +64,6 @@
         <attribute name="manualClassificationUpdatedAt" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="providerSector" optional="YES" attributeType="String"/>
         <attribute name="providerIndustry" optional="YES" attributeType="String"/>
-        <attribute name="providerBeta" optional="YES" attributeType="Double" usesScalarValueType="NO"/>
         <attribute name="classificationProvider" optional="YES" attributeType="String"/>
         <attribute name="providerClassificationUpdatedAt" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="providerClassificationFetchedAt" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
