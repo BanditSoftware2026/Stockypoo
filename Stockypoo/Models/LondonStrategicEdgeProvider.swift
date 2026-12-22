@@ -66,10 +66,19 @@ struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
 
     var id: String { "\(market.rawValue):\(pairID)" }
     var exchangeCode: String { market.exchangeCode }
-    var countryCode: String { market.countryCode.rawValue }
-    var currencyCode: String { market.currencyCode }
-    var assetType: AssetType { .stock }
+    var countryCode: String { market.countryCode?.rawValue ?? "" }
+    var currencyCode: String { Self.currencyCode(forSymbol: symbol, market: market) }
+    var assetType: AssetType { market == .commodities ? .commodity : .stock }
     var providerInstrumentID: String { String(pairID) }
+
+    /// Commodity symbols are pairs such as XAU/USD, priced in the quote currency.
+    static func currencyCode(forSymbol symbol: String, market: LondonStrategicEdgeMarket) -> String {
+        guard market == .commodities,
+              let quote = symbol.split(separator: "/").dropFirst().first
+        else { return market.currencyCode }
+        let code = quote.uppercased()
+        return code.count == 3 ? code : market.currencyCode
+    }
 }
 
 // MARK: - Provider
@@ -188,7 +197,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
             additionalQueryItems: [URLQueryItem(name: "adjusted", value: "0")]
         )
 
-        let points = try Self.parsePriceCSV(csv, currencyCode: market.currencyCode)
+        let points = try Self.parsePriceCSV(csv, currencyCode: LondonStrategicEdgeInstrument.currencyCode(forSymbol: instrument.symbol, market: market))
         guard !points.isEmpty else { throw LondonStrategicEdgeError.noPriceData }
         return points
     }
@@ -265,6 +274,8 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         through endDate: Date
     ) async throws -> [MarketDataDividendEvent] {
         guard startDate <= endDate else { return [] }
+        // Commodities pay no dividends.
+        guard instrument.marketCode != LondonStrategicEdgeMarket.commodities.rawValue else { return [] }
 
         // The MCP corporate-actions catalogue provides the complete UK
         // dividend history, including payment and record dates. Keep the
@@ -389,6 +400,8 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         through endDate: Date
     ) async throws -> [MarketDataStockSplitEvent] {
         guard startDate <= endDate else { return [] }
+        // Commodities have no stock splits.
+        guard instrument.marketCode != LondonStrategicEdgeMarket.commodities.rawValue else { return [] }
 
         if ["LSE", "AIM"].contains(instrument.exchangeCode.uppercased()) {
             let actions = try await LondonStrategicEdgeMCPClient(apiKey: apiKey, session: session)
