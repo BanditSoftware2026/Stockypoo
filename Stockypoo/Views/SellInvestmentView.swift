@@ -27,6 +27,7 @@ struct SellInvestmentView: View {
     @State private var saleSummary = ""
     @State private var showingSaleComplete = false
     @State private var saleExplanation: Section104SaleExplanation?
+    @State private var dividendItems: [DividendForecastItem]?
 
     init(portfolio: Portfolio) {
         self.portfolio = portfolio
@@ -135,6 +136,25 @@ struct SellInvestmentView: View {
         )
     }
 
+    private var dividendImpact: SaleDividendImpact? {
+        guard let dividendItems,
+              let quantity,
+              quantity > .zero,
+              quantity <= availableQuantity else { return nil }
+        return SaleDividendImpact(items: dividendItems, selling: quantity, on: Date())
+    }
+
+    /// Kept in state so the forecast is not rebuilt on every keystroke.
+    private func loadDividendForecast() {
+        guard let stockID = selectedStock?.id else {
+            dividendItems = nil
+            return
+        }
+        dividendItems = try? DividendForecastService()
+            .forecast(for: [portfolio], in: context)
+            .filter { $0.stockID == stockID }
+    }
+
     private var canSell: Bool {
         !portfolio.isArchived
             && !isLoadingPrice
@@ -176,6 +196,9 @@ struct SellInvestmentView: View {
                 }
                 .disabled(!canSell)
             }
+        }
+        .task(id: "\(selectedHoldingID?.uuidString ?? "")-\(isLoadingPrice)") {
+            loadDividendForecast()
         }
         .onAppear {
             if selectedHoldingID == nil {
@@ -355,6 +378,16 @@ struct SellInvestmentView: View {
                 DisclosureGroup("How the cost is worked out") {
                     Section104BreakdownRows(explanation: taxPreview)
                 }
+            }
+            if let dividendImpact {
+                LabeledContent(
+                    "Forecast dividends, next 12 months",
+                    value: "\(dividendImpact.beforeGBP.formatted(.currency(code: "GBP"))) → \(dividendImpact.afterGBP.formatted(.currency(code: "GBP")))"
+                )
+                LabeledContent(
+                    "Change in forecast dividends",
+                    value: dividendImpact.changeGBP.formatted(.currency(code: "GBP"))
+                )
             }
         } header: {
             Text("Sale estimate")
