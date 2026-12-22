@@ -207,7 +207,7 @@ struct PortfolioRiskDashboardView: View {
         VStack(alignment: .leading, spacing: 12) {
             sectionHeading(
                 "Holding concentration",
-                subtitle: "Known priced holdings and cash; percentages are incomplete if a holding is unpriced"
+                subtitle: "Known priced holdings and cash; provider-reported beta indicates market sensitivity, not total risk"
             )
 
             HStack {
@@ -237,6 +237,11 @@ struct PortfolioRiskDashboardView: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
+                                Text(holding.beta.map {
+                                    "Beta \($0.formatted(.number.precision(.fractionLength(2)))) · provider-reported"
+                                } ?? "Beta unavailable")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 2) {
