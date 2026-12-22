@@ -8,7 +8,7 @@ struct StockClassificationService {
 
     /// Stores the provider's values. Missing values keep what was stored before
     /// and manual overrides are never changed.
-    /// Returns false when the provider has no sector or industry for the stock.
+    /// Returns false when the provider has no classification or beta for the stock.
     @discardableResult
     func refresh(
         _ stock: Stock,
@@ -20,10 +20,12 @@ struct StockClassificationService {
             countryCode: stock.countryCode ?? "",
             companyName: stock.companyName ?? ""
         )
-        guard let profile, profile.sector != nil || profile.industry != nil else { return false }
+        guard let profile,
+              profile.sector != nil || profile.industry != nil || profile.beta != nil else { return false }
 
         if let sector = profile.sector { stock.providerSector = sector }
         if let industry = profile.industry { stock.providerIndustry = industry }
+        if let beta = profile.beta { stock.providerBeta = beta }
         stock.classificationProvider = provider.identifier
         stock.providerClassificationUpdatedAt = profile.providerUpdatedAt
         stock.providerClassificationFetchedAt = now
