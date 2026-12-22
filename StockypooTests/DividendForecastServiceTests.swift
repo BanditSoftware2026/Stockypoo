@@ -257,6 +257,31 @@ final class DividendForecastServiceTests: XCTestCase {
         XCTAssertTrue(items.allSatisfy { $0.frequencyDescription == "Half-yearly" })
     }
 
+    func testSaleImpactKeepsDividendsAlreadyExAndReducesLaterOnes() {
+        let saleDate = Date(timeIntervalSince1970: 1_000_000)
+        func item(exOffset: TimeInterval, gross: Decimal) -> DividendForecastItem {
+            DividendForecastItem(
+                id: UUID(), portfolioID: UUID(), portfolioName: "A", stockID: UUID(),
+                symbol: "TEST", companyName: "Test",
+                paymentDate: saleDate.addingTimeInterval(exOffset + 86_400),
+                exDate: saleDate.addingTimeInterval(exOffset),
+                sharesHeld: 100, amountPerShare: 1, currencyCode: "GBP",
+                grossAmountGBP: gross, status: .estimated,
+                frequencyDescription: "Quarterly", historicalPaymentsUsed: 4
+            )
+        }
+
+        let impact = SaleDividendImpact(
+            items: [item(exOffset: -86_400, gross: 100), item(exOffset: 86_400, gross: 100)],
+            selling: 25,
+            on: saleDate
+        )
+
+        XCTAssertEqual(impact.beforeGBP, 200)
+        XCTAssertEqual(impact.afterGBP, 175)
+        XCTAssertEqual(impact.changeGBP, -25)
+    }
+
     private func makeStock(in context: NSManagedObjectContext) -> Stock {
         Stock(
             context: context,
