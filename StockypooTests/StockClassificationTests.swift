@@ -52,6 +52,25 @@ final class StockClassificationTests: XCTestCase {
         XCTAssertNil(berkshireA)
     }
 
+    func testShortEuropeanTickersDoNotMatchUnrelatedCompanies() {
+        let series = [
+            CompanyProfileSeries(symbol: "MC", name: "Moelis & Company", country: "US"),
+            CompanyProfileSeries(symbol: "OR", name: "OR Royalties Inc.", country: "CA"),
+            CompanyProfileSeries(symbol: "OR", name: "L'Oréal S.A.", country: "FR")
+        ]
+
+        let lvmh = LondonStrategicEdgeProvider.profileSymbol(
+            in: series, symbol: "MC", countryCode: "", companyName: "LVMH Moët Hennessy Louis Vuitton SE"
+        )
+        let loreal = LondonStrategicEdgeProvider.profileSymbol(
+            in: series, symbol: "OR", countryCode: "", companyName: "L'Oréal S.A."
+        )
+
+        XCTAssertNil(lvmh)
+        XCTAssertEqual(loreal, "OR")
+        XCTAssertEqual(series.first { $0.name == "L'Oréal S.A." }?.country, "FR")
+    }
+
     func testParserReadsNullIndustry() throws {
         let csv = "symbol,company_name,sector,industry\nLLOY.L,Lloyds Banking Group plc,Financial Services,\\N\n"
 
