@@ -3,44 +3,14 @@ import Foundation
 /// Provider values and manual overrides for one catalogue stock.
 /// A manual value wins field by field; a provider refresh never touches it.
 struct StockClassification: Equatable {
-    /// Common sector choices for consistent manual classification.
-    static let standardSectors = [
-        "Technology",
-        "Telecommunications",
-        "Healthcare",
-        "Financials",
-        "Real Estate",
-        "Consumer Discretionary",
-        "Consumer Staples",
-        "Industrials",
-        "Basic Materials",
-        "Energy",
-        "Utilities"
-    ]
+    /// Canonical sector choices for consistent manual classification.
+    static var standardSectors: [String] {
+        StockClassificationSector.allCases.map(\\.rawValue)
+    }
 
-    /// Standard industries grouped under their corresponding sector.
-    static let standardIndustriesBySector: [String: [String]] = [
-        "Technology": ["Technology"],
-        "Telecommunications": ["Telecommunications"],
-        "Healthcare": ["Health Care"],
-        "Financials": ["Banks", "Financial Services", "Insurance"],
-        "Real Estate": ["Real Estate"],
-        "Consumer Discretionary": [
-            "Automobiles and Parts", "Consumer Products and Services", "Media", "Retail", "Travel and Leisure"
-        ],
-        "Consumer Staples": [
-            "Food, Beverage and Tobacco", "Personal Care", "Drug and Grocery Stores"
-        ],
-        "Industrials": ["Construction and Materials", "Industrial Goods and Services"],
-        "Basic Materials": ["Basic Resources", "Chemicals"],
-        "Energy": ["Energy"],
-        "Utilities": ["Utilities"]
-    ]
-
-    /// Returns standard choices for a sector, or an empty list for an unknown sector.
+    /// Returns standard industry choices for a sector, or an empty list when unknown.
     static func standardIndustries(for sector: String?) -> [String] {
-        guard let sector = cleaned(sector) else { return [] }
-        return standardIndustriesBySector[sector] ?? []
+        StockClassificationSector.matching(sector)?.industries ?? []
     }
 
     var providerSector: String?
