@@ -383,12 +383,13 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
     func fetchCompanyProfile(
         symbol: String,
         countryCode: String,
-        companyName: String
+        companyName: String,
+        marketCode: String?
     ) async throws -> CompanyProfileClassification? {
         // Profile symbols don't follow the price symbols (Lloyds is LLOY.L,
         // Shell is also SHEL), so take the symbol from the dataset's catalogue.
         // Two words narrow common names; one word is the fallback.
-        let words = Self.nameWords(companyName)
+        let words = Self.searchWords(companyName)
         var queries = [words.prefix(2).joined(separator: " "), words.first ?? ""]
         if words.isEmpty { queries = [symbol] }
         if words.count < 2 { queries = Array(queries.prefix(1)) }
@@ -405,7 +406,8 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
                 in: catalogue.series,
                 symbol: symbol,
                 countryCode: countryCode,
-                companyName: companyName
+                companyName: companyName,
+                marketCode: marketCode
             ) {
                 return try await companyProfile(catalogueSymbol: profileSymbol)
             }
@@ -703,19 +705,26 @@ extension LondonStrategicEdgeProvider {
         }.sorted { $0.exDate < $1.exDate }
     }
 
+    /// Exchange suffixes in the profile catalogue. .PA and .AS appear in
+    /// LSE's data; the others follow the same convention but are unconfirmed.
+    private static let europeanSuffixes = [
+        ".PA", ".AS", ".DE", ".MI", ".MC", ".BR", ".HE", ".ST", ".OL", ".CO", ".LS", ".VI", ".IR", ".SW"
+    ]
+
     /// Picks this listing's symbol from catalogue search results. The country
     /// and company name must match, so an ADR or leveraged ETP isn't chosen.
     static func profileSymbol(
         in series: [CompanyProfileSeries],
         symbol: String,
         countryCode: String,
-        companyName: String
+        companyName: String,
+        marketCode: String? = nil
     ) -> String? {
         func base(_ value: String) -> String {
             // Only known exchange suffixes are dropped, so share classes
             // such as BRK.B stay distinct.
             var text = value.uppercased()
-            for suffix in [".TO", ".NE", ".CN", ".L", ".V"] where text.hasSuffix(suffix) {
+            for suffix in [".TO", ".NE", ".CN", ".L", ".V"] + europeanSuffixes where text.hasSuffix(suffix) {
                 text.removeLast(suffix.count)
                 break
             }
@@ -728,15 +737,37 @@ extension LondonStrategicEdgeProvider {
             (country.isEmpty || $0.country?.uppercased() == country)
                 && (firstWord == nil || nameWords($0.name ?? "").first == firstWord)
         }
+        // A bare European ticker also names US and Canadian listings (MC,
+        // OR, ASML), so prefer the entry with a European exchange suffix.
+        if marketCode == LondonStrategicEdgeMarket.euStocks.rawValue,
+           let european = candidates.first(where: {
+               let upper = $0.symbol.uppercased()
+               return europeanSuffixes.contains { upper.hasSuffix($0) } && base($0.symbol) == base(symbol)
+           }) {
+            return european.symbol
+        }
         let exact = candidates.first { $0.symbol.uppercased() == symbol.uppercased() }
         return (exact ?? candidates.first { base($0.symbol) == base(symbol) })?.symbol
     }
 
+    /// Words used to compare names. Accents are folded (Moët is moet).
     private static func nameWords(_ name: String) -> [String] {
-        // Accents are folded (Moët is moet) and a lone letter from an
-        // apostrophe (L'Oréal) is dropped when other words remain.
-        let words = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
-            .lowercased()
+        words(in: name, foldingAccents: true)
+    }
+
+    /// Words used to search the catalogue. Search is accent-sensitive, so
+    /// accents stay (searching "Oreal" finds Borealis, not L'Oréal).
+    static func searchWords(_ name: String) -> [String] {
+        words(in: name, foldingAccents: false)
+    }
+
+    /// A lone letter from an apostrophe (L'Oréal) is dropped when other
+    /// words remain.
+    private static func words(in name: String, foldingAccents: Bool) -> [String] {
+        let text = foldingAccents
+            ? name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+            : name
+        let words = text.lowercased()
             .split { !$0.isLetter && !$0.isNumber }
             .map(String.init)
             .filter { $0 != "the" }
@@ -755,7 +786,10 @@ extension LondonStrategicEdgeProvider {
         return CompanyProfileClassification(
             sector: StockClassification.cleaned(table.value("sector", in: row)),
             industry: StockClassification.cleaned(table.value("industry", in: row)),
-            providerUpdatedAt: table.date("updated_at", in: row, using: utcTimestampFormatter)
+            providerUpdatedAt: table.date("updated_at", in: row, using: utcTimestampFormatter),
+            countryCode: StockClassification.cleaned(
+                table.value("country", in: row) ?? table.value("country_code", in: row)
+            )
         )
     }
 
