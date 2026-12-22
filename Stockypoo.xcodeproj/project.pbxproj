@@ -93,8 +93,6 @@
 		FE1000000000000000000005 /* PortfolioGBPPriceConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2000000000000000000005 /* PortfolioGBPPriceConverter.swift */; };
         FE1000000000000000000006 /* PortfolioDiversificationDataLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2000000000000000000006 /* PortfolioDiversificationDataLoader.swift */; };
         FE1000000000000000000007 /* PortfolioDiversificationReportBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2000000000000000000007 /* PortfolioDiversificationReportBuilder.swift */; };
-				110000000000000000000001 /* DividendWithholdingRateModels.swift in Sources */,
-				110000000000000000000002 /* DividendWithholdingRateService.swift in Sources */,
         FD0000000000000000000001 /* PortfolioRiskCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000002 /* PortfolioRiskCalculator.swift */; };
         FD0000000000000000000003 /* PortfolioRiskConcentrationCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000004 /* PortfolioRiskConcentrationCalculator.swift */; };
         FD0000000000000000000005 /* PortfolioRiskModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000006 /* PortfolioRiskModels.swift */; };
@@ -102,7 +100,6 @@
         FD0000000000000000000009 /* PortfolioRiskSeriesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000010 /* PortfolioRiskSeriesTests.swift */; };
 		AB1000000000000000000003 /* StockClassificationSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000003 /* StockClassificationSection.swift */; };
 		AB1000000000000000000004 /* StockClassificationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000004 /* StockClassificationTests.swift */; };
-				110000000000000000000003 /* DividendWithholdingRateModelsTests.swift in Sources */,
 		AB1000000000000000000002 /* StockClassificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000002 /* StockClassificationService.swift */; };
 		AB1000000000000000000001 /* StockClassificationModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000001 /* StockClassificationModels.swift */; };
 		AB1000000000000000000005 /* StockClassificationSector.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000005 /* StockClassificationSector.swift */; };
