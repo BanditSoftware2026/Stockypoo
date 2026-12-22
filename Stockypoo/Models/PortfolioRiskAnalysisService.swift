@@ -181,6 +181,7 @@ struct PortfolioRiskAnalysisService {
                         companyName: holding.companyName,
                         countryCode: metadata?.country ?? "",
                         assetType: metadata?.assetType ?? "stock",
+                        beta: metadata?.beta,
                         valueGBP: value
                     )
                 }
@@ -198,13 +199,14 @@ struct PortfolioRiskAnalysisService {
     /// Country and asset type for each stock in a portfolio's holdings.
     private func stockMetadata(
         for holdings: [Holding]
-    ) -> [UUID: (country: String, assetType: String)] {
-        var metadataByStockID: [UUID: (country: String, assetType: String)] = [:]
+    ) -> [UUID: (country: String, assetType: String, beta: Double?)] {
+        var metadataByStockID: [UUID: (country: String, assetType: String, beta: Double?)] = [:]
         for holding in holdings {
             guard let stock = holding.stock, let stockID = stock.id else { continue }
             metadataByStockID[stockID] = (
                 stock.countryCode ?? "",
-                stock.assetType.rawValue
+                stock.assetType.rawValue,
+                stock.providerBeta
             )
         }
         return metadataByStockID
