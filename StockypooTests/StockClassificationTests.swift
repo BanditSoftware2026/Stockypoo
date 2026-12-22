@@ -73,7 +73,7 @@ final class StockClassificationTests: XCTestCase {
     }
 
     func testParserReadsProviderBeta() throws {
-        let csv = "symbol,company_name,sector,industry,beta,updated_at\\nLLOY.L,Lloyds Banking Group plc,Financial Services,Banks,0.928,2026-12-20T00:00:00Z\\n"
+        let csv = "symbol,company_name,sector,industry,beta,updated_at\nLLOY.L,Lloyds Banking Group plc,Financial Services,Banks,0.928,2026-12-20T00:00:00Z\n"
 
         let profile = try LondonStrategicEdgeProvider.parseCompanyProfileCSV(csv)
 
