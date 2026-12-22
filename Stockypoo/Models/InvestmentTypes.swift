@@ -9,6 +9,7 @@ enum AssetType: String, Codable, CaseIterable {
     case stock
     case etf
     case fund
+    case commodity
 }
 
 enum TaxEventType: String, Codable, CaseIterable {
