@@ -63,15 +63,29 @@ struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
     let pairID: Int64
     let isActive: Bool
     var market: LondonStrategicEdgeMarket = .ukStocks
+    /// The currency the pair says prices are quoted in (European shares).
+    var quotedCurrency: String? = nil
 
     var id: String { "\(market.rawValue):\(pairID)" }
     var exchangeCode: String { market.exchangeCode }
     var countryCode: String { market.countryCode?.rawValue ?? "" }
-    var currencyCode: String { Self.currencyCode(forSymbol: symbol, market: market) }
+    var currencyCode: String {
+        if market == .euStocks, let quotedCurrency { return quotedCurrency }
+        return Self.currencyCode(forSymbol: symbol, market: market)
+    }
     var assetType: AssetType { market == .commodities ? .commodity : .stock }
     var providerInstrumentID: String { String(pairID) }
 
     /// Commodity symbols are pairs such as XAU/USD, priced in the quote currency.
+    /// A three-letter code from the pair's stock details, if it has one.
+    static func quotedCurrency(unit: String?, currency: String?) -> String? {
+        for candidate in [unit, currency] {
+            let code = candidate?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? ""
+            if code.count == 3, code.allSatisfy(\.isLetter) { return code }
+        }
+        return nil
+    }
+
     static func currencyCode(forSymbol symbol: String, market: LondonStrategicEdgeMarket) -> String {
         guard market == .commodities,
               let quote = symbol.split(separator: "/").dropFirst().first
@@ -197,7 +211,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
             additionalQueryItems: [URLQueryItem(name: "adjusted", value: "0")]
         )
 
-        let points = try Self.parsePriceCSV(csv, currencyCode: LondonStrategicEdgeInstrument.currencyCode(forSymbol: instrument.symbol, market: market))
+        let points = try Self.parsePriceCSV(csv, currencyCode: Self.priceCurrency(for: instrument, market: market))
         guard !points.isEmpty else { throw LondonStrategicEdgeError.noPriceData }
         return points
     }
@@ -274,8 +288,9 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         through endDate: Date
     ) async throws -> [MarketDataDividendEvent] {
         guard startDate <= endDate else { return [] }
-        // Commodities pay no dividends.
-        guard instrument.marketCode != LondonStrategicEdgeMarket.commodities.rawValue else { return [] }
+        // Commodities pay no dividends. European share dividends are skipped
+        // until the dividend dataset's symbols for them are confirmed.
+        guard !Self.skipsCorporateActions(instrument) else { return [] }
 
         // The MCP corporate-actions catalogue provides the complete UK
         // dividend history, including payment and record dates. Keep the
@@ -343,6 +358,26 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         }
     }
 
+    static func skipsCorporateActions(_ instrument: MarketDataInstrument) -> Bool {
+        [LondonStrategicEdgeMarket.commodities.rawValue, LondonStrategicEdgeMarket.euStocks.rawValue]
+            .contains(instrument.marketCode)
+    }
+
+    /// Commodities are quoted in their pair's second currency. European shares
+    /// keep the currency stored when they were added. Other markets use the
+    /// market's own.
+    static func priceCurrency(
+        for instrument: MarketDataInstrument,
+        market: LondonStrategicEdgeMarket
+    ) -> String {
+        switch market {
+        case .euStocks where !instrument.currencyCode.isEmpty:
+            return instrument.currencyCode.uppercased()
+        default:
+            return LondonStrategicEdgeInstrument.currencyCode(forSymbol: instrument.symbol, market: market)
+        }
+    }
+
     // MARK: Company profile
 
     func fetchCompanyProfile(
@@ -400,8 +435,9 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         through endDate: Date
     ) async throws -> [MarketDataStockSplitEvent] {
         guard startDate <= endDate else { return [] }
-        // Commodities have no stock splits.
-        guard instrument.marketCode != LondonStrategicEdgeMarket.commodities.rawValue else { return [] }
+        // Commodities have no splits. European share splits are skipped for
+        // the same reason as their dividends.
+        guard !Self.skipsCorporateActions(instrument) else { return [] }
 
         if ["LSE", "AIM"].contains(instrument.exchangeCode.uppercased()) {
             let actions = try await LondonStrategicEdgeMCPClient(apiKey: apiKey, session: session)
@@ -850,7 +886,11 @@ extension LondonStrategicEdgeProvider {
             name: name,
             pairID: pairID,
             isActive: pair.active ?? true,
-            market: market
+            market: market,
+            quotedCurrency: LondonStrategicEdgeInstrument.quotedCurrency(
+                unit: pair.stockDetails?.priceUnit,
+                currency: pair.stockDetails?.currency
+            )
         )
     }
 }
@@ -912,7 +952,7 @@ private extension LondonStrategicEdgeProvider {
 
 // MARK: - Response models
 
-private extension LondonStrategicEdgeProvider {
+extension LondonStrategicEdgeProvider {
     struct UsageResponse: Decodable {
         let plan: String?
         let markets: [String]?
@@ -938,12 +978,24 @@ private extension LondonStrategicEdgeProvider {
         let name: String?
         let pairID: Int64?
         let symbol: String?
+        let stockDetails: StockDetails?
+
+        struct StockDetails: Decodable {
+            let currency: String?
+            let priceUnit: String?
+
+            enum CodingKeys: String, CodingKey {
+                case currency
+                case priceUnit = "price_unit"
+            }
+        }
 
         enum CodingKeys: String, CodingKey {
             case active
             case name
             case pairID = "pair_id"
             case symbol
+            case stockDetails = "stock_details"
         }
     }
 }
