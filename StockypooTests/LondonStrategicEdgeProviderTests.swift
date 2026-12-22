@@ -205,4 +205,35 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
         XCTAssertEqual(points.first?.rate, Decimal(string: "0.5"))
         XCTAssertEqual(points.first?.baseCurrencyCode, "CAD")
     }
+    func testCommoditiesUseQuoteCurrencyAndHaveNoCountry() {
+        let gold = LondonStrategicEdgeInstrument(
+            symbol: "XAU/USD", name: "Gold", pairID: 20000000001, isActive: true, market: .commodities
+        )
+        let silverInEuros = LondonStrategicEdgeInstrument(
+            symbol: "XAG/EUR", name: "Silver", pairID: 2, isActive: true, market: .commodities
+        )
+
+        XCTAssertEqual(gold.currencyCode, "USD")
+        XCTAssertEqual(silverInEuros.currencyCode, "EUR")
+        XCTAssertEqual(gold.countryCode, "")
+        XCTAssertEqual(gold.assetType, .commodity)
+        XCTAssertEqual(gold.exchangeCode, "COMMODITY")
+        XCTAssertEqual(LondonStrategicEdgeMarket(exchangeCode: "COMMODITY"), .commodities)
+    }
+
+    func testCommoditiesHaveNoDividendsOrSplits() async throws {
+        let instrument = MarketDataInstrument(
+            stockID: UUID(), symbol: "XAU/USD", exchangeCode: "COMMODITY", currencyCode: "USD",
+            providerInstrumentID: "20000000001", marketCode: "commodities"
+        )
+        let provider = LondonStrategicEdgeProvider(apiKey: "unused")
+        let now = Date()
+
+        let dividends = try await provider.fetchDividendEvents(for: instrument, from: now, through: now)
+        let splits = try await provider.fetchStockSplits(for: instrument, from: now, through: now)
+
+        XCTAssertTrue(dividends.isEmpty)
+        XCTAssertTrue(splits.isEmpty)
+    }
+
 }
