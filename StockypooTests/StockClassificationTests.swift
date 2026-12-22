@@ -7,7 +7,7 @@ final class StockClassificationTests: XCTestCase {
     func testStandardSectorsComeFromCanonicalTaxonomy() {
         XCTAssertEqual(
             StockClassification.standardSectors,
-            StockClassificationSector.allCases.map(\\.rawValue)
+            StockClassificationSector.allCases.map(\.rawValue)
         )
     }
 
