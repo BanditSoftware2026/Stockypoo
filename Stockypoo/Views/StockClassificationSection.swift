@@ -73,6 +73,11 @@ struct StockClassificationSection: View {
         }
     }
 
+    /// Combines the standard sector catalogue with any existing custom values.
+    private var sectorSuggestions: [String] {
+        Array(Set(StockClassification.standardSectors + suggestions(\\.sector))).sorted()
+    }
+
     /// Names already used in the catalogue, to keep spellings consistent.
     private func suggestions(_ value: KeyPath<StockClassification, String?>) -> [String] {
         Set(catalogue.compactMap { $0.classification[keyPath: value] }).sorted()
