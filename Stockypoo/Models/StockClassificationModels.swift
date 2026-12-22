@@ -3,6 +3,21 @@ import Foundation
 /// Provider values and manual overrides for one catalogue stock.
 /// A manual value wins field by field; a provider refresh never touches it.
 struct StockClassification: Equatable {
+    /// Common sector choices for consistent manual classification.
+    static let standardSectors = [
+        "Technology",
+        "Telecommunications",
+        "Healthcare",
+        "Financials",
+        "Real Estate",
+        "Consumer Discretionary",
+        "Consumer Staples",
+        "Industrials",
+        "Basic Materials",
+        "Energy",
+        "Utilities"
+    ]
+
     var providerSector: String?
     var providerIndustry: String?
     var manualSector: String?
