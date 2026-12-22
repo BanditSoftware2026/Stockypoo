@@ -5,7 +5,7 @@ import Foundation
 struct StockClassification: Equatable {
     /// Canonical sector choices for consistent manual classification.
     static var standardSectors: [String] {
-        StockClassificationSector.allCases.map(\\.rawValue)
+        StockClassificationSector.allCases.map(\.rawValue)
     }
 
     /// Returns standard industry choices for a sector, or an empty list when unknown.
