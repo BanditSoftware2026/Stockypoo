@@ -663,8 +663,13 @@ extension LondonStrategicEdgeProvider {
         companyName: String
     ) -> String? {
         func base(_ value: String) -> String {
+            // Only known exchange suffixes are dropped, so share classes
+            // such as BRK.B stay distinct.
             var text = value.uppercased()
-            if text.hasSuffix(".L") { text.removeLast(2) }
+            for suffix in [".TO", ".NE", ".CN", ".L", ".V"] where text.hasSuffix(suffix) {
+                text.removeLast(suffix.count)
+                break
+            }
             return text.trimmingCharacters(in: CharacterSet(charactersIn: "."))
         }
 

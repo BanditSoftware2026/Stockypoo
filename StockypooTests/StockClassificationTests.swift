@@ -35,6 +35,23 @@ final class StockClassificationTests: XCTestCase {
         XCTAssertNil(stock.providerClassificationFetchedAt)
     }
 
+    func testProfileSymbolMatchesCanadianSuffixButKeepsShareClasses() {
+        let series = [
+            CompanyProfileSeries(symbol: "ACQ.TO", name: "AutoCanada Inc.", country: "CA"),
+            CompanyProfileSeries(symbol: "BRK.B", name: "Berkshire Hathaway Inc.", country: "US")
+        ]
+
+        let autoCanada = LondonStrategicEdgeProvider.profileSymbol(
+            in: series, symbol: "ACQ", countryCode: "CA", companyName: "AutoCanada Inc"
+        )
+        let berkshireA = LondonStrategicEdgeProvider.profileSymbol(
+            in: series, symbol: "BRK.A", countryCode: "US", companyName: "Berkshire Hathaway Inc."
+        )
+
+        XCTAssertEqual(autoCanada, "ACQ.TO")
+        XCTAssertNil(berkshireA)
+    }
+
     func testParserReadsNullIndustry() throws {
         let csv = "symbol,company_name,sector,industry\nLLOY.L,Lloyds Banking Group plc,Financial Services,\\N\n"
 
