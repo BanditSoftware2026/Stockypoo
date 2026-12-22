@@ -206,7 +206,7 @@ struct PortfolioRiskAnalysisService {
             metadataByStockID[stockID] = (
                 stock.countryCode ?? "",
                 stock.assetType.rawValue,
-                stock.providerBeta
+                stock.providerBeta?.doubleValue
             )
         }
         return metadataByStockID
