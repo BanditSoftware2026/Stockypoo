@@ -26,7 +26,7 @@ struct StockClassificationSection: View {
                 }
             }
 
-            field("Manual sector", text: $sectorDraft, suggestions: suggestions(\.sector))
+            field("Manual sector", text: $sectorDraft, suggestions: sectorSuggestions)
             field("Manual industry", text: $industryDraft, suggestions: suggestions(\.industry))
             Button("Save manual classification") {
                 saveManual(sector: sectorDraft, industry: industryDraft)
@@ -75,7 +75,7 @@ struct StockClassificationSection: View {
 
     /// Combines the standard sector catalogue with any existing custom values.
     private var sectorSuggestions: [String] {
-        Array(Set(StockClassification.standardSectors + suggestions(\\.sector))).sorted()
+        StockClassification.standardSectors + suggestions(\.sector).filter { !StockClassification.standardSectors.contains($0) }
     }
 
     /// Names already used in the catalogue, to keep spellings consistent.
