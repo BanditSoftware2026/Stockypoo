@@ -62,18 +62,20 @@ enum LondonStrategicEdgeMarket: String, CaseIterable, Identifiable {
     case usStocks = "us_stocks"
     case caStocks = "ca_stocks"
     case commodities = "commodities"
+    case euStocks = "eu_stocks"
     var id: String { rawValue }
     var displayName: String {
-        switch self { case .ukStocks: return "UK shares"; case .usStocks: return "US shares"; case .caStocks: return "Canada"; case .commodities: return "Commodities" }
+        switch self { case .ukStocks: return "UK shares"; case .usStocks: return "US shares"; case .caStocks: return "Canada"; case .commodities: return "Commodities"; case .euStocks: return "European shares" }
     }
     var currencyCode: String {
-        switch self { case .ukStocks: return "GBX"; case .usStocks: return "USD"; case .caStocks: return "CAD"; case .commodities: return "USD" }
+        switch self { case .ukStocks: return "GBX"; case .usStocks: return "USD"; case .caStocks: return "CAD"; case .commodities: return "USD"; case .euStocks: return "EUR" }
     }
-    var countryCode: CountryCode {
-        switch self { case .ukStocks: return .unitedKingdom; case .usStocks: return .unitedStates; case .caStocks: return .canada; case .commodities: return nil }
+    /// Commodities and European shares carry no country: the pair data has none.
+    var countryCode: CountryCode? {
+        switch self { case .ukStocks: return .unitedKingdom; case .usStocks: return .unitedStates; case .caStocks: return .canada; case .commodities, .euStocks: return nil }
     }
     var exchangeCode: String {
-        switch self { case .ukStocks: return StockExchange.londonStockExchange.rawValue; case .usStocks: return "US"; case .caStocks: return "CA"; case .commodities: return "COMMODITY" }
+        switch self { case .ukStocks: return StockExchange.londonStockExchange.rawValue; case .usStocks: return "US"; case .caStocks: return "CA"; case .commodities: return "COMMODITY"; case .euStocks: return "EU" }
     }
     init?(exchangeCode: String) {
         switch exchangeCode.uppercased() {
@@ -81,6 +83,7 @@ enum LondonStrategicEdgeMarket: String, CaseIterable, Identifiable {
         case "US", "NYSE", "NASDAQ", "NYSE AMERICAN": self = .usStocks
         case "CA": self = .caStocks
         case "COMMODITY": self = .commodities
+        case "EU": self = .euStocks
         default: return nil
         }
     }
