@@ -37,6 +37,7 @@ struct StockClassification: Equatable {
 struct CompanyProfileClassification: Equatable {
     let sector: String?
     let industry: String?
+    let beta: Double?
     /// When the provider says its row last changed.
     let providerUpdatedAt: Date?
 }
