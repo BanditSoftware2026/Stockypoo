@@ -1,0 +1,536 @@
+openapi: 3.1.0
+info:
+  title: Stockypoo Intelligence API
+  version: 1.0.0-draft
+  description: >
+    Opt-in relay API for sharing a minimal Stockypoo portfolio snapshot and
+    synchronising investment research recommendations. This API does not
+    execute trades or mutate holdings.
+servers:
+  - url: https://intelligence.stockypoo.example/v1
+    description: Placeholder; production host not selected.
+security:
+  - OAuth2:
+      - portfolio:read
+paths:
+  /portfolio/snapshots:
+    post:
+      operationId: uploadPortfolioSnapshot
+      summary: Upload a user-authorised portfolio snapshot
+      description: >
+        Replaces the user's latest research snapshot. The client must obtain
+        explicit consent before upload. Repeated snapshotId values are
+        idempotent. Transaction history, tax lots, credentials and account
+        identifiers are not accepted.
+      security:
+        - OAuth2:
+            - portfolio:write
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+            minLength: 16
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PortfolioSnapshot'
+      responses:
+        '201':
+          description: Snapshot accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnapshotReceipt'
+        '200':
+          description: Idempotent replay of an accepted snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnapshotReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /portfolio/snapshots/latest:
+    get:
+      operationId: getLatestPortfolioSnapshot
+      summary: Read the latest authorised portfolio snapshot
+      security:
+        - OAuth2:
+            - portfolio:read
+      responses:
+        '200':
+          description: Latest snapshot and freshness information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PortfolioSnapshot'
+        '404':
+          description: No snapshot has been shared
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /recommendations:
+    get:
+      operationId: listRecommendations
+      summary: List the user's research recommendations
+      security:
+        - OAuth2:
+            - recommendations:read
+      parameters:
+        - in: query
+          name: status
+          required: false
+          schema:
+            $ref: '#/components/schemas/RecommendationStatus'
+        - in: query
+          name: cursor
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+      responses:
+        '200':
+          description: A page of recommendations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecommendationPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: saveRecommendation
+      summary: Save an investment research recommendation
+      description: >
+        Creates a research record only. It must never create a Stock, Holding,
+        TradeTransaction, simulated purchase or cash movement. The caller must
+        have explicit user intent and recommendations:write scope.
+      security:
+        - OAuth2:
+            - recommendations:write
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+            minLength: 16
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvestmentRecommendation'
+      responses:
+        '201':
+          description: Recommendation saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvestmentRecommendation'
+        '200':
+          description: Idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvestmentRecommendation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Duplicate or conflicting recommendation
+  /recommendations/{recommendationId}:
+    parameters:
+      - in: path
+        name: recommendationId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getRecommendation
+      summary: Read a recommendation and its immutable research history
+      security:
+        - OAuth2:
+            - recommendations:read
+      responses:
+        '200':
+          description: Recommendation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvestmentRecommendation'
+        '404':
+          description: Recommendation not found
+    patch:
+      operationId: updateRecommendation
+      summary: Update user-managed recommendation fields
+      description: >
+        Only status and userNotes may be changed through this operation.
+        Original thesis, evidence and research snapshots are immutable.
+      security:
+        - OAuth2:
+            - recommendations:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecommendationUserUpdate'
+      responses:
+        '200':
+          description: Updated recommendation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvestmentRecommendation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Recommendation not found
+components:
+  securitySchemes:
+    OAuth2:
+      type: oauth2
+      flows:
+        authorizationCode:
+          authorizationUrl: https://identity.stockypoo.example/oauth/authorize
+          tokenUrl: https://identity.stockypoo.example/oauth/token
+          scopes:
+            portfolio:read: Read the latest user-authorised portfolio snapshot
+            portfolio:write: Upload a user-authorised portfolio snapshot
+            research:read: Read available research data
+            recommendations:read: Read saved recommendations
+            recommendations:write: Create recommendation records
+            recommendations:manage: Update user-managed recommendation fields
+  responses:
+    BadRequest:
+      description: Request validation failed
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: Missing or invalid access token
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: Required scope or user permission is missing
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Problem:
+      type: object
+      required: [title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        requestId:
+          type: string
+    DecimalString:
+      type: string
+      pattern: '^-?\\d+(\\.\\d+)?$'
+      description: Base-10 decimal value encoded as a string to preserve precision.
+      examples: ['123.45']
+    PortfolioSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+        - schemaVersion
+        - snapshotId
+        - asOf
+        - baseCurrencyCode
+        - holdings
+      properties:
+        schemaVersion:
+          type: integer
+          const: 1
+        snapshotId:
+          type: string
+          format: uuid
+        asOf:
+          type: string
+          format: date-time
+        baseCurrencyCode:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        holdings:
+          type: array
+          items:
+            $ref: '#/components/schemas/PortfolioHoldingSnapshot'
+        exposure:
+          $ref: '#/components/schemas/PortfolioExposureSnapshot'
+        riskSummary:
+          $ref: '#/components/schemas/PortfolioRiskSummary'
+    PortfolioHoldingSnapshot:
+      type: object
+      additionalProperties: false
+      required:
+        - symbol
+        - companyName
+        - exchangeCode
+        - assetType
+        - quantity
+        - marketValue
+        - currencyCode
+      properties:
+        symbol:
+          type: string
+          minLength: 1
+        companyName:
+          type: string
+          minLength: 1
+        exchangeCode:
+          type: string
+          minLength: 1
+        exchangeMIC:
+          type: [string, 'null']
+        providerInstrumentId:
+          type: [string, 'null']
+        assetType:
+          type: string
+          enum: [stock, etf, fund, other]
+        quantity:
+          $ref: '#/components/schemas/DecimalString'
+        marketValue:
+          $ref: '#/components/schemas/DecimalString'
+        currencyCode:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        sector:
+          type: [string, 'null']
+        countryCode:
+          type: [string, 'null']
+    PortfolioExposureSnapshot:
+      type: object
+      additionalProperties: false
+      properties:
+        sectors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExposureItem'
+        geographies:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExposureItem'
+        calculatedAt:
+          type: string
+          format: date-time
+        methodologyVersion:
+          type: [string, 'null']
+    ExposureItem:
+      type: object
+      additionalProperties: false
+      required: [name, marketValue, percentage]
+      properties:
+        name:
+          type: string
+        marketValue:
+          $ref: '#/components/schemas/DecimalString'
+        percentage:
+          $ref: '#/components/schemas/DecimalString'
+    PortfolioRiskSummary:
+      type: object
+      additionalProperties: false
+      required: [calculatedAt, methodologyVersion]
+      properties:
+        calculatedAt:
+          type: string
+          format: date-time
+        methodologyVersion:
+          type: string
+        volatility:
+          $ref: '#/components/schemas/DecimalString'
+        maximumDrawdown:
+          $ref: '#/components/schemas/DecimalString'
+        beta:
+          $ref: '#/components/schemas/DecimalString'
+        concentrationWarnings:
+          type: array
+          items:
+            type: string
+    RecommendationStatus:
+      type: string
+      enum: [draft, saved, accepted, rejected, monitoring, closed, archived]
+    InvestmentRecommendation:
+      type: object
+      additionalProperties: false
+      required:
+        - schemaVersion
+        - id
+        - instrument
+        - createdAt
+        - referencePrice
+        - referencePriceObservedAt
+        - referencePriceSource
+        - currencyCode
+        - investmentHorizon
+        - investmentThesis
+        - strengths
+        - risks
+        - valuationSummary
+        - evidence
+        - status
+        - assessmentVersion
+      properties:
+        schemaVersion:
+          type: integer
+          const: 1
+        id:
+          type: string
+          format: uuid
+        instrument:
+          $ref: '#/components/schemas/InstrumentIdentity'
+        createdAt:
+          type: string
+          format: date-time
+        referencePrice:
+          $ref: '#/components/schemas/DecimalString'
+        referencePriceObservedAt:
+          type: string
+          format: date-time
+        referencePriceSource:
+          type: string
+        currencyCode:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        investmentHorizon:
+          type: string
+          minLength: 1
+        investmentThesis:
+          type: string
+          minLength: 1
+        strengths:
+          type: array
+          items:
+            type: string
+        risks:
+          type: array
+          items:
+            type: string
+        valuationSummary:
+          type: string
+        targetPrice:
+          oneOf:
+            - $ref: '#/components/schemas/DecimalString'
+            - type: 'null'
+        downsideScenario:
+          type: [string, 'null']
+        evidence:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecommendationEvidence'
+        assessmentVersion:
+          type: string
+        status:
+          $ref: '#/components/schemas/RecommendationStatus'
+        userNotes:
+          type: [string, 'null']
+    InstrumentIdentity:
+      type: object
+      additionalProperties: false
+      required: [symbol, companyName, exchangeCode, assetType]
+      properties:
+        symbol:
+          type: string
+        companyName:
+          type: string
+        exchangeCode:
+          type: string
+        exchangeMIC:
+          type: [string, 'null']
+        providerInstrumentId:
+          type: [string, 'null']
+        assetType:
+          type: string
+          enum: [stock, etf, fund, other]
+    RecommendationEvidence:
+      type: object
+      additionalProperties: false
+      required: [title, sourceType, retrievedAt, supportedClaim]
+      properties:
+        title:
+          type: string
+        publisher:
+          type: [string, 'null']
+        url:
+          type: [string, 'null']
+          format: uri
+        providerReference:
+          type: [string, 'null']
+        sourceType:
+          type: string
+          enum: [company_filing, company_announcement, market_data, financial_statement, analyst_research, news, other]
+        publishedAt:
+          type: [string, 'null']
+          format: date-time
+        retrievedAt:
+          type: string
+          format: date-time
+        provider:
+          type: [string, 'null']
+        supportedClaim:
+          type: string
+    RecommendationUserUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        status:
+          $ref: '#/components/schemas/RecommendationStatus'
+        userNotes:
+          type: [string, 'null']
+    SnapshotReceipt:
+      type: object
+      additionalProperties: false
+      required: [snapshotId, acceptedAt]
+      properties:
+        snapshotId:
+          type: string
+          format: uuid
+        acceptedAt:
+          type: string
+          format: date-time
+    RecommendationPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/InvestmentRecommendation'
+        nextCursor:
+          type: [string, 'null']
