@@ -12,6 +12,7 @@ struct DividendWithholdingInput {
     let frankedFraction: Decimal?
     let isSpecialDistribution: Bool
     let isKnownADR: Bool
+    var paymentDate: Date? = nil
 }
 
 enum DividendWithholdingUnavailableReason: Equatable {
@@ -23,6 +24,7 @@ enum DividendWithholdingUnavailableReason: Equatable {
     case datasetUnavailable
     case noRate
     case unverifiedRate
+    case rateNotYetEffective
     case frankingUnknown
 }
 
