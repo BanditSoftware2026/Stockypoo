@@ -109,10 +109,89 @@ final class InvestmentRecommendationServiceTests: XCTestCase {
         }
     }
 
+    func testMigrationToV15PreservesExistingStocksAndCreatesEmptyRecommendationLedger() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".sqlite")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let oldStore = try loadContainer(model: "StockypooV14", at: url)
+        let oldStock = NSEntityDescription.insertNewObject(
+            forEntityName: "Stock",
+            into: oldStore.viewContext
+        )
+        oldStock.setValue(UUID(), forKey: "id")
+        oldStock.setValue("LLOY", forKey: "symbol")
+        oldStock.setValue("Lloyds Banking Group", forKey: "companyName")
+        oldStock.setValue("LSE", forKey: "exchangeCode")
+        oldStock.setValue("GB", forKey: "countryCode")
+        oldStock.setValue("GBP", forKey: "currencyCode")
+        try oldStore.viewContext.save()
+
+        for store in oldStore.persistentStoreCoordinator.persistentStores {
+            try oldStore.persistentStoreCoordinator.remove(store)
+        }
+
+        let newStore = try loadContainer(model: "StockypooV15", at: url)
+        let stocks = try newStore.viewContext.fetch(
+            NSFetchRequest<NSManagedObject>(entityName: "Stock")
+        )
+        let recommendations = try newStore.viewContext.count(
+            for: NSFetchRequest<NSFetchRequestResult>(entityName: "RecommendationRecord")
+        )
+
+        XCTAssertEqual(stocks.count, 1)
+        XCTAssertEqual(stocks.first?.value(forKey: "symbol") as? String, "LLOY")
+        XCTAssertEqual(recommendations, 0)
+    }
+
+    func testSaveRejectsNonPositiveReferencePrice() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let service = InvestmentRecommendationService(context: persistence.container.viewContext)
+
+        XCTAssertThrowsError(
+            try service.save(makeDraft(referencePrice: .zero))
+        ) { error in
+            XCTAssertEqual(error as? InvestmentRecommendationError, .invalidReferencePrice)
+        }
+    }
+
+    private func loadContainer(model name: String, at url: URL) throws -> NSPersistentContainer {
+        let modelURL = try XCTUnwrap(
+            Bundle(for: PersistenceController.self).url(
+                forResource: name,
+                withExtension: "mom",
+                subdirectory: "Stockypoo.momd"
+            )
+        )
+        let model = try XCTUnwrap(NSManagedObjectModel(contentsOf: modelURL))
+        model.entities.forEach {
+            $0.managedObjectClassName = NSStringFromClass(NSManagedObject.self)
+        }
+
+        let container = NSPersistentContainer(
+            name: "Stockypoo",
+            managedObjectModel: model
+        )
+        let description = NSPersistentStoreDescription(url: url)
+        description.shouldMigrateStoreAutomatically = true
+        description.shouldInferMappingModelAutomatically = true
+        container.persistentStoreDescriptions = [description]
+
+        var loadError: Error?
+        container.loadPersistentStores { _, error in
+            loadError = error
+        }
+        if let loadError {
+            throw loadError
+        }
+        return container
+    }
+
     private func makeDraft(
         symbol: String = "ABC",
         exchangeCode: String = "LSE",
-        evidence: [RecommendationEvidence]? = nil
+        evidence: [RecommendationEvidence]? = nil,
+        referencePrice: Decimal = Decimal(string: "12.34")!
     ) -> InvestmentRecommendationDraft {
         let date = Date(timeIntervalSince1970: 1_800_000_000)
         return InvestmentRecommendationDraft(
@@ -121,7 +200,7 @@ final class InvestmentRecommendationServiceTests: XCTestCase {
             exchangeCode: exchangeCode,
             exchangeMIC: "XLON",
             assetTypeRawValue: "stock",
-            referencePrice: Decimal(string: "12.34")!,
+            referencePrice: referencePrice,
             referencePriceCurrencyCode: "GBP",
             referencePriceObservedAt: date,
             referencePriceSource: "Test market-data provider",
