@@ -107,10 +107,12 @@
 /* End PBXBuildFile section */
 		110000000000000000000001 /* DividendWithholdingRateModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110000000000000000000101 /* DividendWithholdingRateModels.swift */; };
 		110000000000000000000008 /* DividendWithholdingCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110000000000000000000108 /* DividendWithholdingCalculator.swift */; };
+		11000000000000000000000A /* DividendWithholdingSummaryModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11000000000000000000010A /* DividendWithholdingSummaryModels.swift */; };
 		110000000000000000000007 /* DividendWithholdingEstimateModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110000000000000000000107 /* DividendWithholdingEstimateModels.swift */; };
 		110000000000000000000002 /* DividendWithholdingRateService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110000000000000000000102 /* DividendWithholdingRateService.swift */; };
 		110000000000000000000003 /* DividendWithholdingRateModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110000000000000000000103 /* DividendWithholdingRateModelsTests.swift */; };
 		110000000000000000000009 /* DividendWithholdingCalculatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110000000000000000000109 /* DividendWithholdingCalculatorTests.swift */; };
+		11000000000000000000000B /* DividendWithholdingIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11000000000000000000010B /* DividendWithholdingIntegrationTests.swift */; };
 
 /* Begin PBXContainerItemProxy section */
 		95E0FEEF30CAE6CF00F7251E /* PBXContainerItemProxy */ = {
@@ -234,14 +236,17 @@
 		AB2000000000000000000005 /* StockClassificationSector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockClassificationSector.swift; sourceTree = "<group>"; };
 		AB2000000000000000000009 /* StockypooV13.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV13.xcdatamodel; sourceTree = "<group>"; };
 		120000000000000000000003 /* StockypooV14.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV14.xcdatamodel; sourceTree = "<group>"; };
+		120000000000000000000004 /* StockypooV15.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV15.xcdatamodel; sourceTree = "<group>"; };
 		120000000000000000000002 /* DividendWithholdingRatesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingRatesView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 		110000000000000000000101 /* DividendWithholdingRateModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingRateModels.swift; sourceTree = "<group>"; };
 		110000000000000000000108 /* DividendWithholdingCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingCalculator.swift; sourceTree = "<group>"; };
+		11000000000000000000010A /* DividendWithholdingSummaryModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingSummaryModels.swift; sourceTree = "<group>"; };
 		110000000000000000000107 /* DividendWithholdingEstimateModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingEstimateModels.swift; sourceTree = "<group>"; };
 		110000000000000000000102 /* DividendWithholdingRateService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingRateService.swift; sourceTree = "<group>"; };
 		110000000000000000000103 /* DividendWithholdingRateModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingRateModelsTests.swift; sourceTree = "<group>"; };
 		110000000000000000000109 /* DividendWithholdingCalculatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingCalculatorTests.swift; sourceTree = "<group>"; };
+		11000000000000000000010B /* DividendWithholdingIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingIntegrationTests.swift; sourceTree = "<group>"; };
 
 /* Begin PBXFrameworksBuildPhase section */
 		95BD43E730CAB82500C6662A /* Frameworks */ = {
@@ -334,6 +339,7 @@
 				BA0000000000000000000002 /* MarketDataDividendCatalogueSyncService.swift */,
 				BB0000000000000000000002 /* DividendCalculationService.swift */,
 				110000000000000000000108 /* DividendWithholdingCalculator.swift */,
+				11000000000000000000010A /* DividendWithholdingSummaryModels.swift */,
 				110000000000000000000107 /* DividendWithholdingEstimateModels.swift */,
 				110000000000000000000101 /* DividendWithholdingRateModels.swift */,
 				110000000000000000000102 /* DividendWithholdingRateService.swift */,
@@ -431,6 +437,7 @@
 				FC0000000000000000000006 /* PortfolioRiskCalculatorTests.swift */,
 				110000000000000000000103 /* DividendWithholdingRateModelsTests.swift */,
 				110000000000000000000109 /* DividendWithholdingCalculatorTests.swift */,
+				11000000000000000000010B /* DividendWithholdingIntegrationTests.swift */,
                 FD0000000000000000000010 /* PortfolioRiskSeriesTests.swift */,
 				AB2000000000000000000004 /* StockClassificationTests.swift */,
 			);
@@ -609,6 +616,7 @@
 				AB1000000000000000000005 /* StockClassificationSector.swift in Sources */,
 				110000000000000000000001 /* DividendWithholdingRateModels.swift in Sources */,
 				110000000000000000000008 /* DividendWithholdingCalculator.swift in Sources */,
+				11000000000000000000000A /* DividendWithholdingSummaryModels.swift in Sources */,
 				110000000000000000000007 /* DividendWithholdingEstimateModels.swift in Sources */,
 				110000000000000000000002 /* DividendWithholdingRateService.swift in Sources */,
                 FD0000000000000000000001 /* PortfolioRiskCalculator.swift in Sources */,
@@ -645,6 +653,7 @@
 				AB1000000000000000000004 /* StockClassificationTests.swift in Sources */,
 				110000000000000000000003 /* DividendWithholdingRateModelsTests.swift in Sources */,
 				110000000000000000000009 /* DividendWithholdingCalculatorTests.swift in Sources */,
+				11000000000000000000000B /* DividendWithholdingIntegrationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -919,8 +928,9 @@
 				FE0000000000000000000003 /* StockypooV12.xcdatamodel */,
 				AB2000000000000000000009 /* StockypooV13.xcdatamodel */,
 				120000000000000000000003 /* StockypooV14.xcdatamodel */,
+				120000000000000000000004 /* StockypooV15.xcdatamodel */,
 			);
-			currentVersion = 120000000000000000000003 /* StockypooV14.xcdatamodel */;
+			currentVersion = 120000000000000000000004 /* StockypooV15.xcdatamodel */;
 			path = Stockypoo.xcdatamodeld;
 			sourceTree = "<group>";
 			versionGroupType = wrapper.xcdatamodel;
