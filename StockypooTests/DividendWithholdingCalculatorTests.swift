@@ -54,6 +54,26 @@ final class DividendWithholdingCalculatorTests: XCTestCase {
         )
     }
 
+    func testRateIsNotAppliedBeforeItsEffectiveDate() throws {
+        var record = makeRecord("US", status: "verified")
+        record.effectiveFrom = "2003-05-01"
+        let effective = try XCTUnwrap(record.effectiveDate)
+        let dataset = makeDataset(records: [record])
+        var input = makeInput(country: "US")
+
+        input.paymentDate = effective.addingTimeInterval(-1)
+        XCTAssertEqual(
+            calculator.calculate(input, using: dataset),
+            .unavailable(.rateNotYetEffective)
+        )
+
+        input.paymentDate = effective
+        XCTAssertEqual(
+            calculator.calculate(input, using: dataset),
+            estimate(amount: 15, country: "US")
+        )
+    }
+
     private func calculate(
         country: String? = "US",
         gross: Decimal = 100,
@@ -104,7 +124,9 @@ final class DividendWithholdingCalculatorTests: XCTestCase {
         )
     }
 
-    private func makeDataset() -> DividendWithholdingRateDataset {
+    private func makeDataset(
+        records: [DividendWithholdingRateRecord]? = nil
+    ) -> DividendWithholdingRateDataset {
         DividendWithholdingRateDataset(
             schemaVersion: 1,
             investorResidenceCountry: "GB",
@@ -113,7 +135,7 @@ final class DividendWithholdingCalculatorTests: XCTestCase {
             description: "Test data",
             generatedAt: "2026-12-22",
             sourceAuthority: "HM Revenue & Customs",
-            records: [
+            records: records ?? [
                 makeRecord("US", status: "verified"),
                 makeRecord("AU", status: "verified"),
                 makeRecord("CA", status: "reviewRequired")
