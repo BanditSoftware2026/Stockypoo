@@ -31,6 +31,7 @@ extension RecommendationRecord {
         setValue(try encoder.encode(recommendation.evidence), forKey: "evidenceData")
         setValue(recommendation.assessmentVersion, forKey: "assessmentVersion")
         setValue(recommendation.status.rawValue, forKey: "statusRawValue")
+        setValue(try encoder.encode(recommendation.statusHistory), forKey: "statusHistoryData")
         setValue(recommendation.userNotes, forKey: "userNotes")
         setValue(recommendation.createdAt, forKey: "createdAt")
         setValue(recommendation.updatedAt, forKey: "updatedAt")
@@ -59,6 +60,7 @@ extension RecommendationRecord {
             let assessmentVersion = value(forKey: "assessmentVersion") as? String,
             let statusRawValue = value(forKey: "statusRawValue") as? String,
             let status = RecommendationStatus(rawValue: statusRawValue),
+            let statusHistoryData = value(forKey: "statusHistoryData") as? Data,
             let createdAt = value(forKey: "createdAt") as? Date,
             let updatedAt = value(forKey: "updatedAt") as? Date
         else {
@@ -88,6 +90,7 @@ extension RecommendationRecord {
                 evidence: try decoder.decode([RecommendationEvidence].self, from: evidenceData),
                 assessmentVersion: assessmentVersion,
                 status: status,
+                statusHistory: try decoder.decode([RecommendationStatusEvent].self, from: statusHistoryData),
                 userNotes: value(forKey: "userNotes") as? String,
                 createdAt: createdAt,
                 updatedAt: updatedAt
