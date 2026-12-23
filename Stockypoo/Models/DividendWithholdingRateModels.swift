@@ -32,4 +32,13 @@ struct DividendWithholdingRateRecord: Decodable {
     let treatyTextURL: URL?
     let detailSourceURL: URL?
     let reviewStatus: String
+    /// Date (yyyy-MM-dd) from which these treaty terms apply to tax withheld at source.
+    var effectiveFrom: String? = nil
+
+    var effectiveDate: Date? {
+        guard let effectiveFrom else { return nil }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        return formatter.date(from: effectiveFrom)
+    }
 }

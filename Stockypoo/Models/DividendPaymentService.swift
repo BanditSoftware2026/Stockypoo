@@ -42,6 +42,7 @@ struct DividendPaymentService {
         stock: Stock,
         processingDate: Date = Date(),
         taxRulesVersion: String? = nil,
+        withholdingEstimate: DividendWithholdingEstimate? = nil,
         in context: NSManagedObjectContext
     ) throws -> DividendPaymentResult {
 
@@ -92,6 +93,16 @@ struct DividendPaymentService {
             estimatedDividendTaxGBP: calculation.estimatedDividendTaxGBP,
             paymentDate: paymentDate
         )
+
+        // Information only: cash and tax totals never include the estimate.
+        if let estimate = withholdingEstimate {
+            record.withholdingEstimateRate = NSDecimalNumber(decimal: estimate.rate)
+            record.withholdingEstimateAmountGBP = NSDecimalNumber(
+                decimal: estimate.amount * calculation.exchangeRateToGBP
+            )
+            record.withholdingEstimateCountryCode = estimate.countryCode
+            record.withholdingEstimateDatasetVersion = estimate.datasetVersion
+        }
 
         let taxYear = ukTaxYear(for: paymentDate)
         let rulesRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
@@ -274,12 +285,17 @@ struct DividendAutoProcessingSummary {
 /// portfolio/event pair is posted at most once.
 struct DividendAutoProcessingService {
 
+    var loadWithholdingRates: () async -> DividendWithholdingRateDataset? = {
+        try? await DividendWithholdingRateService().load()
+    }
+
     private struct PaymentJob {
         let eventID: UUID
         let portfolioID: UUID
         let stockID: UUID
         let paymentDate: Date
         let currencyCode: String
+        let countryCode: String?
     }
 
     func processMaturedDividends(
@@ -408,7 +424,8 @@ struct DividendAutoProcessingService {
                             portfolioID: portfolioID,
                             stockID: stockID,
                             paymentDate: paymentDate,
-                            currencyCode: currencyCode
+                            currencyCode: currencyCode,
+                            countryCode: stock.countryCode
                         )
                     )
                 }
@@ -440,6 +457,12 @@ struct DividendAutoProcessingService {
                 "Historical FX preparation failed: \(error.localizedDescription, privacy: .public)"
             )
         }
+
+        let needsWithholdingRates = preparation.0.contains {
+            let country = ($0.countryCode ?? "").uppercased()
+            return !country.isEmpty && country != "GB"
+        }
+        let withholdingRates = needsWithholdingRates ? await loadWithholdingRates() : nil
 
         return try await context.perform {
             var processedCount = 0
@@ -487,11 +510,29 @@ struct DividendAutoProcessingService {
                         paymentDate: job.paymentDate,
                         in: context
                     )
+                    let withholding = DividendWithholdingCalculator().calculate(
+                        DividendWithholdingInput(
+                            countryCode: stock.countryCode,
+                            grossAmount: calculation.grossAmount,
+                            actualWithholding: nil,
+                            frankedFraction: nil,
+                            isSpecialDistribution: ((event.value(forKey: "dividendType") as? String) ?? "")
+                                .localizedCaseInsensitiveContains("special"),
+                            isKnownADR: false,
+                            paymentDate: job.paymentDate
+                        ),
+                        using: withholdingRates
+                    )
+                    var estimate: DividendWithholdingEstimate?
+                    if case .estimate(let value) = withholding {
+                        estimate = value
+                    }
                     _ = try DividendPaymentService().process(
                         calculation,
                         for: portfolio,
                         stock: stock,
                         processingDate: processingDate,
+                        withholdingEstimate: estimate,
                         in: context
                     )
                 } catch {

@@ -4,7 +4,7 @@
   "incomeType": "dividend",
   "rateBasis": "ukTreatyPortfolioMaximum",
   "description": "Maximum source-country withholding rate under the relevant UK double taxation agreement for ordinary portfolio dividends beneficially owned by a UK resident. This is a treaty ceiling, not a guarantee of the amount a broker will deduct.",
-  "generatedAt": "2026-12-22",
+  "generatedAt": "2026-12-23",
   "sourceAuthority": "HM Revenue & Customs",
   "records": [
     {
@@ -24,7 +24,8 @@
       "notes": [
         "The treaty summary also describes limited exemption cases for certain qualifying pension schemes and companies; those are not represented by the ordinary portfolio rate."
       ],
-      "reviewStatus": "verified"
+      "reviewStatus": "verified",
+      "effectiveFrom": "2003-05-01"
     },
     {
       "sourceCountry": "CA",
@@ -43,7 +44,8 @@
       "notes": [
         "The HMRC guidance says the 15% agreement rate applies to ordinary portfolio dividends, subject to the treaty conditions."
       ],
-      "reviewStatus": "verified"
+      "reviewStatus": "verified",
+      "effectiveFrom": "2005-01-01"
     },
     {
       "sourceCountry": "AU",
@@ -63,7 +65,8 @@
       "notes": [
         "Australian dividends may be franked, partly franked or unfranked. HMRC guidance says the portfolio treaty withholding rate applies to the unfranked portion; franked amounts require separate treatment and must not automatically be charged at 15%."
       ],
-      "reviewStatus": "verified"
+      "reviewStatus": "verified",
+      "effectiveFrom": "2004-07-01"
     },
     {
       "sourceCountry": "FR",
@@ -75,14 +78,15 @@
       "specialRates": [
         {
           "investorType": "company",
-          "rate": 0.0,
+          "rate": 0,
           "condition": "Beneficial owner is a company liable to UK corporation tax holding, directly or indirectly, at least 10% of the capital of the paying company."
         }
       ],
       "notes": [
         "The 15% portfolio rate is also available to pension funds that are not companies, subject to the treaty conditions."
       ],
-      "reviewStatus": "verified"
+      "reviewStatus": "verified",
+      "effectiveFrom": "2010-01-01"
     },
     {
       "sourceCountry": "DE",
@@ -99,14 +103,15 @@
         },
         {
           "investorType": "pensionScheme",
-          "rate": 0.10,
+          "rate": 0.1,
           "condition": "Beneficial owner is a qualifying pension scheme."
         }
       ],
       "notes": [
         "The treaty summary lists a separate 15% rate for property income dividends; those should not be assumed to be ordinary portfolio dividends without classifying the distribution."
       ],
-      "reviewStatus": "verified"
+      "reviewStatus": "verified",
+      "effectiveFrom": "2011-01-01"
     }
   ]
 }

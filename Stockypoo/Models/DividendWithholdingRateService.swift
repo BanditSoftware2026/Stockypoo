@@ -37,7 +37,7 @@ actor DividendWithholdingRateService {
     init(
         session: URLSession = .shared,
         cacheURL: URL? = nil,
-        maximumCacheAge: TimeInterval = 30 * 24 * 60 * 60
+        maximumCacheAge: TimeInterval = 24 * 60 * 60
     ) {
         self.session = session
         self.maximumCacheAge = maximumCacheAge
@@ -86,6 +86,12 @@ actor DividendWithholdingRateService {
         }
     }
 
+    /// When the cached copy was last downloaded successfully.
+    func lastDownloaded() -> Date? {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: cacheURL.path)
+        return attributes?[.modificationDate] as? Date
+    }
+
     private var cacheIsFresh: Bool {
         guard let attributes = try? FileManager.default.attributesOfItem(
             atPath: cacheURL.path
@@ -123,7 +129,8 @@ actor DividendWithholdingRateService {
             let country = record.sourceCountry.uppercased()
             guard country.count == 2,
                   seenCountries.insert(country).inserted,
-                  (Decimal.zero...Decimal(1)).contains(record.treatyRate) else {
+                  (Decimal.zero...Decimal(1)).contains(record.treatyRate),
+                  record.effectiveFrom == nil || record.effectiveDate != nil else {
                 throw DividendWithholdingRateServiceError.invalidRecord(
                     record.sourceCountry
                 )
