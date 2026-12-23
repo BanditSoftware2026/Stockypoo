@@ -17,7 +17,7 @@ enum LondonStrategicEdgeCorporateActionsParser {
         }
         guard dividendData["status"] as? String == "ok" else {
             throw LondonStrategicEdgeError.invalidMCPResponse(
-                "The MCP dividend catalogue status was not ok: \(String(describing: dividendData["status"]))."
+                "The MCP dividend catalogue status was not ok. It returned: \(summary(of: dividendData))"
             )
         }
         guard let unit = dividendData["unit"] as? String,
@@ -43,6 +43,15 @@ enum LondonStrategicEdgeCorporateActionsParser {
             .sorted { $0.effectiveDate < $1.effectiveDate }
 
         return LondonStrategicEdgeCorporateActions(dividends: dividends, splits: splits)
+    }
+
+    /// Shows what the provider sent in place of a status, without any row data.
+    private static func summary(of data: [String: Any]) -> String {
+        let fields = data
+            .filter { $0.key != "rows" }
+            .sorted { $0.key < $1.key }
+            .map { "\($0.key)=\(String(String(describing: $0.value).prefix(200)))" }
+        return fields.isEmpty ? "no fields" : fields.joined(separator: ", ")
     }
 
     // MARK: - Rows
