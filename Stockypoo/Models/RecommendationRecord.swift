@@ -24,7 +24,7 @@ extension RecommendationRecord {
         setValue(try encoder.encode(recommendation.risks), forKey: "risksData")
         setValue(recommendation.valuationSummary, forKey: "valuationSummary")
         setValue(
-            recommendation.targetPrice.map(NSDecimalNumber.init(decimal:)),
+            recommendation.targetPrice.map { NSDecimalNumber(decimal: $0) },
             forKey: "targetPrice"
         )
         setValue(recommendation.downsideScenario, forKey: "downsideScenario")
