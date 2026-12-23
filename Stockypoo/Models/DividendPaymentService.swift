@@ -518,7 +518,8 @@ struct DividendAutoProcessingService {
                             frankedFraction: nil,
                             isSpecialDistribution: ((event.value(forKey: "dividendType") as? String) ?? "")
                                 .localizedCaseInsensitiveContains("special"),
-                            isKnownADR: false
+                            isKnownADR: false,
+                            paymentDate: job.paymentDate
                         ),
                         using: withholdingRates
                     )
