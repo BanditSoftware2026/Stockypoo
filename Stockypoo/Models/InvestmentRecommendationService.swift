@@ -30,7 +30,7 @@ struct InvestmentRecommendationService {
             exchangeCode: normalizedDraft.exchangeCode,
             exchangeMIC: normalizedDraft.exchangeMIC,
             assetTypeRawValue: normalizedDraft.assetTypeRawValue,
-            recommendationDate: normalizedDraft.referencePriceObservedAt,
+            recommendationDate: date,
             referencePrice: normalizedDraft.referencePrice,
             referencePriceCurrencyCode: normalizedDraft.referencePriceCurrencyCode,
             referencePriceObservedAt: normalizedDraft.referencePriceObservedAt,
