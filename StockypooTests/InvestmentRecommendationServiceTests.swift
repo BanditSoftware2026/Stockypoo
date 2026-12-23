@@ -16,6 +16,7 @@ final class InvestmentRecommendationServiceTests: XCTestCase {
         XCTAssertEqual(saved.symbol, "ABC")
         XCTAssertEqual(saved.exchangeCode, "LSE")
         XCTAssertEqual(saved.status, .saved)
+        XCTAssertEqual(saved.statusHistory.map(\.toStatus), [.saved])
         XCTAssertEqual(saved.referencePrice, Decimal(string: "12.34"))
         XCTAssertEqual(saved.createdAt, date)
         XCTAssertEqual(saved.evidence.count, 1)
@@ -70,6 +71,7 @@ final class InvestmentRecommendationServiceTests: XCTestCase {
 
         let accepted = try service.updateStatus(recommendationID: saved.id, to: .accepted)
         XCTAssertEqual(accepted.status, .accepted)
+        XCTAssertEqual(accepted.statusHistory.map(\.toStatus), [.saved, .accepted])
 
         XCTAssertThrowsError(
             try service.updateStatus(recommendationID: saved.id, to: .rejected)
