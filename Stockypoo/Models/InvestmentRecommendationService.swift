@@ -45,6 +45,9 @@ struct InvestmentRecommendationService {
             evidence: normalizedDraft.evidence,
             assessmentVersion: normalizedDraft.assessmentVersion,
             status: .saved,
+            statusHistory: [
+                RecommendationStatusEvent(fromStatus: nil, toStatus: .saved, changedAt: date)
+            ],
             userNotes: nil,
             createdAt: date,
             updatedAt: date
@@ -77,6 +80,9 @@ struct InvestmentRecommendationService {
 
         var updated = current
         updated.status = newStatus
+        updated.statusHistory.append(
+            RecommendationStatusEvent(fromStatus: current.status, toStatus: newStatus, changedAt: date)
+        )
         updated.updatedAt = date
         try record.apply(updated)
         try context.save()
