@@ -15,28 +15,13 @@ enum LondonStrategicEdgeCorporateActionsParser {
                 "get_corporate_actions did not contain a dividends object. Keys: \(response.keys.sorted().joined(separator: ", "))."
             )
         }
-        guard dividendData["status"] as? String == "ok" else {
-            throw LondonStrategicEdgeError.invalidMCPResponse(
-                "The MCP dividend catalogue status was not ok. It returned: \(summary(of: dividendData))"
-            )
-        }
-        guard let unit = dividendData["unit"] as? String,
-              let dividendRows = dividendData["rows"] as? [[String: Any]] else {
-            throw LondonStrategicEdgeError.invalidMCPResponse(
-                "The MCP dividend catalogue was missing its unit or rows array."
-            )
-        }
+        let dividends = try dividendEvents(from: dividendData)
+
         guard let splitRows = response["splits"] as? [[String: Any]] else {
             throw LondonStrategicEdgeError.invalidMCPResponse(
                 "The MCP corporate-actions response was missing its splits array."
             )
         }
-
-        let currencyCode = MarketDataCurrencyCode.normalized(unit)
-
-        let dividends = dividendRows
-            .compactMap { dividend(from: $0, currencyCode: currencyCode) }
-            .sorted { $0.exDate < $1.exDate }
 
         let splits = splitRows
             .compactMap { split(from: $0) }
@@ -55,6 +40,33 @@ enum LondonStrategicEdgeCorporateActionsParser {
     }
 
     // MARK: - Rows
+
+    private static func dividendEvents(
+        from data: [String: Any]
+    ) throws -> [MarketDataDividendEvent] {
+        let status = data["status"] as? String
+
+        // The provider's way of saying a listing has no dividends.
+        if status == "none", (data["count"] as? NSNumber)?.intValue == 0 {
+            return []
+        }
+        guard status == "ok" else {
+            throw LondonStrategicEdgeError.invalidMCPResponse(
+                "The MCP dividend catalogue status was not ok. It returned: \(summary(of: data))"
+            )
+        }
+        guard let unit = data["unit"] as? String,
+              let rows = data["rows"] as? [[String: Any]] else {
+            throw LondonStrategicEdgeError.invalidMCPResponse(
+                "The MCP dividend catalogue was missing its unit or rows array."
+            )
+        }
+
+        let currencyCode = MarketDataCurrencyCode.normalized(unit)
+        return rows
+            .compactMap { dividend(from: $0, currencyCode: currencyCode) }
+            .sorted { $0.exDate < $1.exDate }
+    }
 
     private static func dividend(
         from row: [String: Any],
@@ -130,4 +142,3 @@ enum LondonStrategicEdgeCorporateActionsParser {
         return formatter
     }()
 }
-
