@@ -44,6 +44,26 @@ enum RecommendationStatus: String, CaseIterable, Codable {
     }
 }
 
+/// One immutable lifecycle transition for a recommendation.
+struct RecommendationStatusEvent: Codable, Equatable, Identifiable {
+    let id: UUID
+    let fromStatus: RecommendationStatus?
+    let toStatus: RecommendationStatus
+    let changedAt: Date
+
+    init(
+        id: UUID = UUID(),
+        fromStatus: RecommendationStatus?,
+        toStatus: RecommendationStatus,
+        changedAt: Date
+    ) {
+        self.id = id
+        self.fromStatus = fromStatus
+        self.toStatus = toStatus
+        self.changedAt = changedAt
+    }
+}
+
 /// Provenance for one item of evidence supporting a recommendation.
 struct RecommendationEvidence: Codable, Equatable, Identifiable {
     let id: UUID
@@ -102,6 +122,7 @@ struct InvestmentRecommendation: Codable, Equatable, Identifiable {
     let evidence: [RecommendationEvidence]
     let assessmentVersion: String
     var status: RecommendationStatus
+    var statusHistory: [RecommendationStatusEvent]
     var userNotes: String?
     let createdAt: Date
     var updatedAt: Date
