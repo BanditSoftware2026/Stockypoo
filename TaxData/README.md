@@ -39,6 +39,7 @@ A generated change must be reviewed against the treaty text and any HMRC country
 
 - `sourceCountry`: ISO 3166-1 alpha-2 country code of the dividend-paying company's tax residence.
 - `treatyRate`: decimal fraction (15% is `0.15`).
+- `effectiveFrom`: date (`yyyy-MM-dd`) from which the treaty terms apply to tax withheld at source. Set it when verifying a changed rate, using the treaty publication or the HMRC "Agreements in force" page. Also update `generatedAt`. The app checks for a new copy daily.
 - `article`: dividend article in the treaty.
 - `hmrcManualReference`: HMRC manual page identifier.
 - `sourceURL`: HMRC treaty-summary page used by the automated check.
