@@ -127,6 +127,8 @@ def main() -> int:
             record["treatyRate"] = extracted_rate
             record["reviewStatus"] = "reviewRequired"
             record["extractedChangeDate"] = today
+            # The old date belongs to the old rate; the reviewer must supply a new one.
+            record.pop("effectiveFrom", None)
             changed_countries.append(record["sourceCountry"])
 
     if changed_countries:
