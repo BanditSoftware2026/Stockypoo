@@ -263,6 +263,10 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
 
         XCTAssertEqual(asml.currencyCode, "EUR")
         XCTAssertEqual(norwegian.currencyCode, "NOK")
+        XCTAssertEqual(
+            LondonStrategicEdgeInstrument.quotedCurrency(unit: "EUR", currency: "nok"),
+            "NOK"
+        )
         XCTAssertEqual(norwegian.countryCode, "")
         XCTAssertEqual(norwegian.assetType, .stock)
         XCTAssertEqual(LondonStrategicEdgeMarket(exchangeCode: "EU"), .euStocks)
