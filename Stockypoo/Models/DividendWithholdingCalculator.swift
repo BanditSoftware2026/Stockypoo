@@ -39,6 +39,13 @@ struct DividendWithholdingCalculator {
             return .unavailable(hasRecord ? .unverifiedRate : .noRate)
         }
 
+        let effectiveDate = dataset.records.first {
+            $0.sourceCountry.uppercased() == country
+        }?.effectiveDate
+        if let paid = input.paymentDate, let effectiveDate, paid < effectiveDate {
+            return .unavailable(.rateNotYetEffective)
+        }
+
         var eligibleAmount = input.grossAmount
 
         if country == "AU" {
