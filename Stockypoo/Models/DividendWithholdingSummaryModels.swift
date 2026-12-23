@@ -32,3 +32,23 @@ struct DividendWithholdingSummary: Equatable {
         }.count
     }
 }
+
+/// Wording for the withholding line on one recorded dividend.
+struct DividendWithholdingRowText {
+    /// Returns nil when no estimate applies: a UK stock or an actual deduction.
+    static func estimate(
+        countryCode: String?,
+        actualGBP: Decimal,
+        item: DividendWithholdingSummary.Item,
+        rate: Decimal?
+    ) -> String? {
+        guard actualGBP == .zero, countryCode?.uppercased() != "GB" else { return nil }
+        guard let amount = item.estimateGBP, let rate else {
+            return "Treaty-rate estimate unavailable"
+        }
+        let backfilled = DividendWithholdingSummary(items: [item]).backfilledCount > 0
+        return "Treaty-rate estimate \(amount.formatted(.currency(code: "GBP"))) "
+            + "(\(rate.formatted(.percent)))"
+            + (backfilled ? " · backfilled" : "")
+    }
+}

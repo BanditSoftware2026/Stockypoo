@@ -2137,11 +2137,37 @@ private struct DividendIncomeView: View {
             }
             .font(.caption)
             .foregroundColor(.secondary)
-            Text("Withholding \(((record.withholdingTaxGBP ?? .zero).decimalValue).formatted(.currency(code: "GBP"))) · Estimated tax \(((record.estimatedDividendTaxGBP ?? .zero).decimalValue).formatted(.currency(code: "GBP")))")
+            Text(taxDetail(for: record))
                 .font(.caption2)
                 .foregroundColor(.secondary)
+            if let estimate = withholdingEstimateText(for: record) {
+                Text(estimate)
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
         }
         .padding(.vertical, 5)
+    }
+
+    private func taxDetail(for record: DividendRecord) -> String {
+        let tax = (record.estimatedDividendTaxGBP ?? .zero).decimalValue
+        let taxText = "Estimated tax \(tax.formatted(.currency(code: "GBP")))"
+        let withheld = (record.withholdingTaxGBP ?? .zero).decimalValue
+        guard withheld > .zero else { return taxText }
+        return "Withholding \(withheld.formatted(.currency(code: "GBP"))) · \(taxText)"
+    }
+
+    private func withholdingEstimateText(for record: DividendRecord) -> String? {
+        DividendWithholdingRowText.estimate(
+            countryCode: record.stock?.countryCode,
+            actualGBP: (record.withholdingTaxGBP ?? .zero).decimalValue,
+            item: DividendWithholdingSummary.Item(
+                estimateGBP: record.withholdingEstimateAmountGBP?.decimalValue,
+                paymentDate: record.paymentDate,
+                datasetVersion: record.withholdingEstimateDatasetVersion
+            ),
+            rate: record.withholdingEstimateRate?.decimalValue
+        )
     }
 
     private func dividendEvent(for record: DividendRecord) -> MarketDividendEvent? {

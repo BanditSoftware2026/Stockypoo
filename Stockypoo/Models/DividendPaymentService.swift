@@ -462,7 +462,12 @@ struct DividendAutoProcessingService {
             let country = ($0.countryCode ?? "").uppercased()
             return !country.isEmpty && country != "GB"
         }
-        let withholdingRates = needsWithholdingRates ? await loadWithholdingRates() : nil
+        let needsBackfill = try await context.perform {
+            try DividendWithholdingBackfillService().hasCandidates(in: context)
+        }
+        let withholdingRates = needsWithholdingRates || needsBackfill
+            ? await loadWithholdingRates()
+            : nil
 
         return try await context.perform {
             var processedCount = 0
@@ -577,6 +582,14 @@ struct DividendAutoProcessingService {
             }
 
             if context.hasChanges {
+                try context.save()
+            }
+
+            if let withholdingRates,
+               try DividendWithholdingBackfillService().backfill(
+                   in: context,
+                   using: withholdingRates
+               ) > 0 {
                 try context.save()
             }
 

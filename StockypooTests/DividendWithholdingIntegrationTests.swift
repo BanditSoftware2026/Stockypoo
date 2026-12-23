@@ -70,6 +70,61 @@ final class DividendWithholdingIntegrationTests: XCTestCase {
         XCTAssertEqual(record.netAmountGBP?.decimalValue, 8)
     }
 
+    @MainActor
+    func testBackfillAddsOnlyMissingEstimateFields() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        defer { withExtendedLifetime(persistence) {} }
+        let stock = Stock(
+            context: context,
+            symbol: "TEST",
+            companyName: "Test Inc",
+            exchangeCode: "NASDAQ",
+            countryCode: "US",
+            currencyCode: "USD"
+        )
+        let event = MarketDividendEvent(
+            context: context,
+            stock: stock,
+            exDate: date(2026, 6, 1),
+            amountPerShare: 1,
+            currencyCode: "USD",
+            paymentDate: date(2026, 6, 15),
+            sourceIdentifier: "test-provider"
+        )
+        let record = DividendRecord(context: context)
+        record.id = UUID()
+        record.stock = stock
+        record.dividendEventID = event.id
+        record.paymentDate = date(2026, 6, 15)
+        record.grossAmountGBP = 100
+        record.netAmountGBP = 100
+
+        let service = DividendWithholdingBackfillService()
+        XCTAssertEqual(try service.backfill(in: context, using: makeDataset()), 1)
+        XCTAssertEqual(try service.backfill(in: context, using: makeDataset()), 0)
+        XCTAssertEqual(record.withholdingEstimateAmountGBP?.decimalValue, 15)
+        XCTAssertEqual(record.netAmountGBP?.decimalValue, 100)
+        XCTAssertEqual(record.withholdingTaxGBP?.decimalValue, .zero)
+    }
+
+    func testRowTextIsOmittedForUKAndActualDeductions() {
+        let missing = item(nil, paid: date(2026, 6, 15))
+
+        XCTAssertNil(DividendWithholdingRowText.estimate(
+            countryCode: "GB", actualGBP: 0, item: missing, rate: nil
+        ))
+        XCTAssertNil(DividendWithholdingRowText.estimate(
+            countryCode: "US", actualGBP: 1, item: missing, rate: nil
+        ))
+        XCTAssertEqual(
+            DividendWithholdingRowText.estimate(
+                countryCode: "US", actualGBP: 0, item: missing, rate: nil
+            ),
+            "Treaty-rate estimate unavailable"
+        )
+    }
+
     func testSummaryCountsMissingAndBackfilledEstimates() {
         let summary = DividendWithholdingSummary(items: [
             item(3, paid: date(2026, 6, 15)),
