@@ -265,6 +265,7 @@
         <attribute name="referencePriceObservedAt" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="referencePriceSource" attributeType="String"/>
         <attribute name="risksData" optional="YES" attributeType="Binary"/>
+        <attribute name="statusHistoryData" optional="YES" attributeType="Binary"/>
         <attribute name="statusRawValue" attributeType="String" defaultValueString="saved"/>
         <attribute name="strengthsData" optional="YES" attributeType="Binary"/>
         <attribute name="symbol" attributeType="String"/>
