@@ -1,5 +1,13 @@
 import Foundation
 
+/// Supported instrument types stored with a research recommendation.
+enum InvestmentRecommendationAssetType: String, CaseIterable, Codable {
+    case stock
+    case etf
+    case fund
+    case other
+}
+
 /// Lifecycle states for a research recommendation.
 /// These states never create or modify an investment holding.
 enum RecommendationStatus: String, CaseIterable, Codable {
