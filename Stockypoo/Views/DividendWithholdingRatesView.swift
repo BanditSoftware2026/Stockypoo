@@ -2,6 +2,7 @@ import SwiftUI
 
 struct DividendWithholdingRatesView: View {
     @State private var dataset: DividendWithholdingRateDataset?
+    @State private var lastDownloaded: Date?
     @State private var isLoading = false
     @State private var errorMessage: String?
 
@@ -56,6 +57,12 @@ struct DividendWithholdingRatesView: View {
                     LabeledContent("Investor residence", value: dataset.investorResidenceCountry)
                     LabeledContent("Authority", value: dataset.sourceAuthority)
                     LabeledContent("Last published", value: dataset.generatedAt)
+                    if let lastDownloaded {
+                        LabeledContent(
+                            "Last downloaded",
+                            value: lastDownloaded.formatted(date: .abbreviated, time: .shortened)
+                        )
+                    }
                     LabeledContent("Dataset version", value: String(dataset.schemaVersion))
                 }
 
@@ -103,6 +110,9 @@ struct DividendWithholdingRatesView: View {
                 Text(record.sourceCountry.uppercased())
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Text("Effective from \(effectiveDateText(record))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 if let reference = record.hmrcManualReference {
                     Text("HMRC reference: \(reference)")
                         .font(.caption2)
@@ -120,6 +130,13 @@ struct DividendWithholdingRatesView: View {
             }
         }
         .padding(.vertical, 3)
+    }
+
+    private func effectiveDateText(_ record: DividendWithholdingRateRecord) -> String {
+        guard let date = record.effectiveDate else { return "not stated" }
+        var style = Date.FormatStyle(date: .abbreviated, time: .omitted)
+        style.timeZone = TimeZone(secondsFromGMT: 0)!
+        return date.formatted(style)
     }
 
     private func countryName(for code: String) -> String {
@@ -142,6 +159,7 @@ struct DividendWithholdingRatesView: View {
 
         do {
             dataset = try await service.load(forceRefresh: forceRefresh)
+            lastDownloaded = await service.lastDownloaded()
         } catch {
             errorMessage = error.localizedDescription
         }
