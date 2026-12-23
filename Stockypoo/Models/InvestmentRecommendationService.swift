@@ -17,7 +17,10 @@ struct InvestmentRecommendationService {
         if let existing = try loader.activeRecommendation(
             symbol: normalizedDraft.symbol,
             exchangeCode: normalizedDraft.exchangeCode
-        ), let existingID = existing.value(forKey: "id") as? UUID {
+        ) {
+            guard let existingID = existing.value(forKey: "id") as? UUID else {
+                throw InvestmentRecommendationError.corruptStoredRecommendation
+            }
             throw InvestmentRecommendationError.duplicateActiveRecommendation(
                 existingID: existingID
             )
@@ -120,7 +123,12 @@ struct InvestmentRecommendationService {
         try Self.requireValue(symbol, field: "Symbol")
         try Self.requireValue(companyName, field: "Company name")
         try Self.requireValue(exchangeCode, field: "Exchange")
-        try Self.requireValue(draft.assetTypeRawValue, field: "Asset type")
+        let assetType = draft.assetTypeRawValue
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        guard InvestmentRecommendationAssetType(rawValue: assetType) != nil else {
+            throw InvestmentRecommendationError.missingRequiredField("Supported asset type")
+        }
         try Self.requireValue(draft.referencePriceSource, field: "Reference price source")
         try Self.requireValue(draft.investmentHorizon, field: "Investment horizon")
         try Self.requireValue(draft.investmentThesis, field: "Investment thesis")
@@ -151,7 +159,7 @@ struct InvestmentRecommendationService {
             companyName: companyName,
             exchangeCode: exchangeCode,
             exchangeMIC: Self.cleaned(draft.exchangeMIC),
-            assetTypeRawValue: draft.assetTypeRawValue.trimmingCharacters(in: .whitespacesAndNewlines),
+            assetTypeRawValue: assetType,
             referencePrice: draft.referencePrice,
             referencePriceCurrencyCode: currencyCode,
             referencePriceObservedAt: draft.referencePriceObservedAt,
