@@ -261,7 +261,7 @@ components:
           type: string
     DecimalString:
       type: string
-      pattern: '^-?\\d+(\\.\\d+)?$'
+      pattern: '^-?\d+(\.\d+)?$'
       description: Base-10 decimal value encoded as a string to preserve precision.
       examples: ['123.45']
     PortfolioSnapshot:
