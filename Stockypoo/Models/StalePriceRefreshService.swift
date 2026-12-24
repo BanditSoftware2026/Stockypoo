@@ -85,3 +85,29 @@ enum StalePriceRefreshError: LocalizedError {
         }
     }
 }
+
+/// Decides whether a stored closing price is too old to trade on.
+enum ExpectedClosingDate {
+    private static var utcCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar
+    }
+
+    /// The last weekday before the trade date, never looking past today.
+    /// Market holidays are not known, so they can cause one extra fetch.
+    static func latest(before tradeDate: Date, now: Date = Date()) -> Date {
+        let selectedDay = UTCDateBoundary.localCalendarDayAsUTC(for: min(tradeDate, now))
+        var day = utcCalendar.startOfDay(for: selectedDay)
+
+        repeat {
+            day = utcCalendar.date(byAdding: .day, value: -1, to: day)!
+        } while utcCalendar.isDateInWeekend(day)
+
+        return day
+    }
+
+    static func isOutdated(_ priceDate: Date, forTradeOn tradeDate: Date, now: Date = Date()) -> Bool {
+        priceDate < latest(before: tradeDate, now: now)
+    }
+}
