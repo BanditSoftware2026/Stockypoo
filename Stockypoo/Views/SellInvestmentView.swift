@@ -20,6 +20,7 @@ struct SellInvestmentView: View {
     @State private var exchangeRateText = ""
     @State private var marketPrice: Decimal?
     @State private var marketPriceDate: Date?
+    @State private var priceFetchError: String?
     @State private var isLoadingPrice = false
     @State private var isSelling = false
     @State private var errorMessage: String?
@@ -296,6 +297,11 @@ struct SellInvestmentView: View {
                         value: marketPriceDate.formatted(date: .abbreviated, time: .omitted)
                     )
                 }
+                if let warning = outdatedPriceWarning {
+                    Text(warning)
+                        .font(.caption)
+                        .foregroundColor(.orange)
+                }
                 Button("Refresh market price") {
                     loadMarketPrice(forceRefresh: true)
                 }
@@ -396,42 +402,62 @@ struct SellInvestmentView: View {
         }
     }
 
+    private var outdatedPriceWarning: String? {
+        guard let marketPriceDate,
+              ExpectedClosingDate.isOutdated(marketPriceDate, forTradeOn: Date()) else {
+            return nil
+        }
+        let date = marketPriceDate.formatted(date: .abbreviated, time: .omitted)
+        let reason = priceFetchError.map { " The refresh failed: \($0)" } ?? ""
+        return "This price is from \(date) and may be out of date. Check it before trading." + reason
+    }
+
     private func loadMarketPrice(forceRefresh: Bool = false) {
         guard let stock = selectedStock else { return }
         isLoadingPrice = true
         errorMessage = nil
+        priceFetchError = nil
 
         Task {
             do {
-                if forceRefresh || latestStoredPrice(for: stock) == nil {
-                    let provider: MarketDataProvider
-                    if Int64(stock.providerInstrumentID ?? "") != nil {
-                        guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
-                              !apiKey.isEmpty else {
-                            throw MarketPriceLoadError.missingCredential
+                let isOutdated = latestStoredPrice(for: stock)?.tradingDate.map {
+                    ExpectedClosingDate.isOutdated($0, forTradeOn: Date())
+                } ?? true
+                if forceRefresh || isOutdated {
+                    do {
+                        let provider: MarketDataProvider
+                        if Int64(stock.providerInstrumentID ?? "") != nil {
+                            guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
+                                  !apiKey.isEmpty else {
+                                throw MarketPriceLoadError.missingCredential
+                            }
+                            provider = LondonStrategicEdgeProvider(apiKey: apiKey)
+                        } else {
+                            guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
+                                  !apiKey.isEmpty else {
+                                throw MarketPriceLoadError.missingCredential
+                            }
+                            provider = TwelveDataProvider(apiKey: apiKey)
                         }
-                        provider = LondonStrategicEdgeProvider(apiKey: apiKey)
-                    } else {
-                        guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
-                              !apiKey.isEmpty else {
-                            throw MarketPriceLoadError.missingCredential
-                        }
-                        provider = TwelveDataProvider(apiKey: apiKey)
-                    }
-                    let endDate = Date()
-                    let startDate = Calendar.current.date(
-                        byAdding: .day,
-                        value: -30,
-                        to: endDate
-                    ) ?? endDate
+                        let endDate = Date()
+                        let startDate = Calendar.current.date(
+                            byAdding: .day,
+                            value: -30,
+                            to: endDate
+                        ) ?? endDate
 
-                    _ = try await MarketDataSyncService().synchronise(
-                        stock: stock,
-                        from: startDate,
-                        through: endDate,
-                        using: provider,
-                        in: context
-                    )
+                        _ = try await MarketDataSyncService().synchronise(
+                            stock: stock,
+                            from: startDate,
+                            through: endDate,
+                            using: provider,
+                            in: context
+                        )
+                    } catch {
+                        // Fall back to a stored price, with a visible warning.
+                        guard latestStoredPrice(for: stock) != nil else { throw error }
+                        priceFetchError = error.localizedDescription
+                    }
                 }
 
                 guard let price = latestStoredPrice(for: stock),
