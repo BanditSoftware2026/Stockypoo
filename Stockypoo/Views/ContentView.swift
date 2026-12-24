@@ -1914,28 +1914,6 @@ private struct DividendIncomeView: View {
         }
     }
 
-    /// Foreign dividends without a broker-reported deduction.
-    private var withholdingEstimates: DividendWithholdingSummary {
-        let records = selectedRecords.filter { record in
-            record.stock?.countryCode?.uppercased() != "GB"
-                && (record.withholdingTaxGBP ?? .zero).decimalValue == .zero
-        }
-        return DividendWithholdingSummary(items: records.map {
-            DividendWithholdingSummary.Item(
-                estimateGBP: $0.withholdingEstimateAmountGBP?.decimalValue,
-                paymentDate: $0.paymentDate,
-                datasetVersion: $0.withholdingEstimateDatasetVersion
-            )
-        })
-    }
-
-    private var incomeSummaryFooter: String {
-        let base = "Amounts are recorded in GBP. Net income is the amount credited to the portfolio after any recorded withholding and estimated dividend tax."
-        let estimates = withholdingEstimates
-        guard estimates.dividendCount > 0 else { return base }
-        return base + " The treaty-rate estimate is for information only and is not deducted. It covers \(estimates.estimatedCount) of \(estimates.dividendCount) foreign dividends in this period."
-    }
-
     private var estimatedTax: Decimal {
         selectedRecords.reduce(.zero) {
             $0 + (($1.estimatedDividendTaxGBP ?? .zero).decimalValue)
@@ -2014,28 +1992,13 @@ private struct DividendIncomeView: View {
 
             Section {
                 dividendMetric("Gross dividends", amount: grossIncome, prominent: true)
-                if withholdingTax > .zero {
-                    dividendMetric("Withholding tax", amount: withholdingTax)
-                }
+                dividendMetric("Withholding tax", amount: withholdingTax)
                 dividendMetric("Estimated dividend tax", amount: estimatedTax)
                 dividendMetric("Net income received", amount: netIncome, prominent: true)
-                if withholdingEstimates.estimatedCount > 0 {
-                    dividendMetric(
-                        "Treaty-rate estimate (not deducted)",
-                        amount: withholdingEstimates.totalGBP
-                    )
-                } else if withholdingEstimates.dividendCount > 0 {
-                    HStack {
-                        Text("Treaty-rate estimate")
-                        Spacer()
-                        Text("Unavailable")
-                            .foregroundColor(.secondary)
-                    }
-                }
             } header: {
                 Text("Income summary")
             } footer: {
-                Text(incomeSummaryFooter)
+                Text("Amounts are recorded in GBP. Net income is the amount credited to the portfolio after withholding and estimated dividend tax.")
             }
 
             Section {
