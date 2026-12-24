@@ -20,6 +20,8 @@ struct SellInvestmentView: View {
     @State private var exchangeRateText = ""
     @State private var marketPrice: Decimal?
     @State private var marketPriceDate: Date?
+    @State private var priceFetchError: String?
+    @State private var exchangeRateDate: Date?
     @State private var isLoadingPrice = false
     @State private var isSelling = false
     @State private var errorMessage: String?
@@ -27,6 +29,7 @@ struct SellInvestmentView: View {
     @State private var saleSummary = ""
     @State private var showingSaleComplete = false
     @State private var saleExplanation: Section104SaleExplanation?
+    @State private var dividendItems: [DividendForecastItem]?
 
     init(portfolio: Portfolio) {
         self.portfolio = portfolio
@@ -121,6 +124,39 @@ struct SellInvestmentView: View {
         )
     }
 
+    private var taxEstimate: SaleTaxEstimate? {
+        guard let stock = selectedStock,
+              let quantity,
+              quantity > .zero,
+              quantity <= availableQuantity,
+              grossValueGBP != nil else { return nil }
+        return try? RealisedGainLossProcessingService().estimateTax(
+            forSaleOf: quantity,
+            of: stock,
+            netProceedsGBP: netProceedsGBP,
+            in: context
+        )
+    }
+
+    private var dividendImpact: SaleDividendImpact? {
+        guard let dividendItems,
+              let quantity,
+              quantity > .zero,
+              quantity <= availableQuantity else { return nil }
+        return SaleDividendImpact(items: dividendItems, selling: quantity, on: Date())
+    }
+
+    /// Kept in state so the forecast is not rebuilt on every keystroke.
+    private func loadDividendForecast() {
+        guard let stockID = selectedStock?.id else {
+            dividendItems = nil
+            return
+        }
+        dividendItems = try? DividendForecastService()
+            .forecast(for: [portfolio], in: context)
+            .filter { $0.stockID == stockID }
+    }
+
     private var canSell: Bool {
         !portfolio.isArchived
             && !isLoadingPrice
@@ -162,6 +198,9 @@ struct SellInvestmentView: View {
                 }
                 .disabled(!canSell)
             }
+        }
+        .task(id: "\(selectedHoldingID?.uuidString ?? "")-\(isLoadingPrice)") {
+            loadDividendForecast()
         }
         .onAppear {
             if selectedHoldingID == nil {
@@ -259,6 +298,11 @@ struct SellInvestmentView: View {
                         value: marketPriceDate.formatted(date: .abbreviated, time: .omitted)
                     )
                 }
+                if let warning = outdatedPriceWarning {
+                    Text(warning)
+                        .font(.caption)
+                        .foregroundColor(.orange)
+                }
                 Button("Refresh market price") {
                     loadMarketPrice(forceRefresh: true)
                 }
@@ -279,6 +323,12 @@ struct SellInvestmentView: View {
                       MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP" {
                 TextField("GBP per 1 \(stock.currencyCode ?? "foreign currency")", text: $exchangeRateText)
                     .keyboardType(.decimalPad)
+                if let exchangeRateDate {
+                    LabeledContent(
+                        "Exchange rate date",
+                        value: exchangeRateDate.formatted(date: .abbreviated, time: .omitted)
+                    )
+                }
                 Text("Enter how many pounds one unit of the trading currency is worth. The rate is saved with the simulated sale.")
                     .font(.caption)
                     .foregroundColor(.secondary)
@@ -331,53 +381,97 @@ struct SellInvestmentView: View {
                     "Estimated gain / loss",
                     value: taxPreview.gainGBP.formatted(.currency(code: "GBP"))
                 )
+                if let taxEstimate {
+                    let tax = taxEstimate.estimatedTaxGBP
+                    LabeledContent(
+                        tax < .zero ? "Estimated tax refund" : "Estimated capital gains tax",
+                        value: abs(tax).formatted(.currency(code: "GBP"))
+                    )
+                }
                 DisclosureGroup("How the cost is worked out") {
                     Section104BreakdownRows(explanation: taxPreview)
                 }
             }
+            if let dividendImpact {
+                LabeledContent(
+                    "Forecast dividends, next 12 months",
+                    value: "\(dividendImpact.beforeGBP.formatted(.currency(code: "GBP"))) → \(dividendImpact.afterGBP.formatted(.currency(code: "GBP")))"
+                )
+                LabeledContent(
+                    "Change in forecast dividends",
+                    value: dividendImpact.changeGBP.formatted(.currency(code: "GBP"))
+                )
+            }
         } header: {
             Text("Sale estimate")
         } footer: {
-            Text("Cost is worked out with UK share matching across all your portfolios, so it can differ from this portfolio's average cost. The final figure is confirmed when the sale is recorded.")
+            Text("Cost is worked out with UK share matching across all your portfolios, so it can differ from this portfolio's average cost. Estimates are as of today: buying this investment again within 30 days can change them.")
         }
+    }
+
+    private var outdatedPriceWarning: String? {
+        guard let marketPriceDate,
+              ExpectedClosingDate.isOutdated(marketPriceDate, forTradeOn: Date()) else {
+            return nil
+        }
+        let date = marketPriceDate.formatted(date: .abbreviated, time: .omitted)
+        let reason = priceFetchError.map { " The refresh failed: \($0)" } ?? ""
+        return "This price is from \(date) and may be out of date. Check it before trading." + reason
     }
 
     private func loadMarketPrice(forceRefresh: Bool = false) {
         guard let stock = selectedStock else { return }
+
         isLoadingPrice = true
         errorMessage = nil
+        priceFetchError = nil
+        exchangeRateDate = nil
 
         Task {
             do {
-                if forceRefresh || latestStoredPrice(for: stock) == nil {
-                    let provider: MarketDataProvider
-                    if stock.londonStrategicEdgeMarket != nil {
-                        guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
-                              !apiKey.isEmpty else {
-                            throw MarketPriceLoadError.missingCredential
-                        }
-                        provider = LondonStrategicEdgeProvider(apiKey: apiKey)
-                    } else {
-                        guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
-                              !apiKey.isEmpty else {
-                            throw MarketPriceLoadError.missingCredential
-                        }
-                        provider = TwelveDataProvider(apiKey: apiKey)
-                    }
-                    let endDate = Date()
-                    let startDate = Calendar.current.date(
-                        byAdding: .day,
-                        value: -30,
-                        to: endDate
-                    ) ?? endDate
+                let isOutdated = latestStoredPrice(for: stock)?.tradingDate.map {
+                    ExpectedClosingDate.isOutdated($0, forTradeOn: Date())
+                } ?? true
 
-                    _ = try await MarketDataSyncService().synchronise(
-                        stock: stock,
-                        from: startDate,
-                        through: endDate,
-                        using: provider,
-                        in: context
-                    )
+                if forceRefresh || isOutdated {
+                    do {
+                        let provider: MarketDataProvider
+
+                        if stock.londonStrategicEdgeMarket != nil {
+                            guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
+                                  !apiKey.isEmpty else {
+                                throw MarketPriceLoadError.missingCredential
+                            }
+                            provider = LondonStrategicEdgeProvider(apiKey: apiKey)
+                        } else {
+                            guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
+                                  !apiKey.isEmpty else {
+                                throw MarketPriceLoadError.missingCredential
+                            }
+                            provider = TwelveDataProvider(apiKey: apiKey)
+                        }
+
+                        let endDate = Date()
+                        let startDate = Calendar.current.date(
+                            byAdding: .day,
+                            value: -30,
+                            to: endDate
+                        ) ?? endDate
+
+                        _ = try await MarketDataSyncService().synchronise(
+                            stock: stock,
+                            from: startDate,
+                            through: endDate,
+                            using: provider,
+                            in: context
+                        )
+                    } catch {
+                        // Fall back to a stored price, with a visible warning.
+                        guard latestStoredPrice(for: stock) != nil else {
+                            throw error
+                        }
+                        priceFetchError = error.localizedDescription
+                    }
                 }
 
                 guard let price = latestStoredPrice(for: stock),
@@ -393,18 +487,48 @@ struct SellInvestmentView: View {
                     exchangeRateText = "0.01"
                 } else if MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP" {
                     let baseCurrency = MarketDataCurrencyCode.normalized(stock.currencyCode ?? "USD")
-                    try await ExchangeRatePreparationService().prepareRates(
-                        for: [HistoricalExchangeRateRequest(currencyCode: baseCurrency, date: date)],
+                    let lookupService = ExchangeRateLookupService()
+
+                    if let storedRate = try? lookupService.datedRate(
+                        from: baseCurrency,
+                        to: "GBP",
+                        on: date,
                         in: context
-                    )
-                    let rate = try ExchangeRateLookupService().rate(
-                        from: baseCurrency, to: "GBP", on: date, in: context
-                    )
-                    exchangeRateText = NSDecimalNumber(decimal: rate).stringValue
+                    ) {
+                        exchangeRateText = NSDecimalNumber(decimal: storedRate.rate).stringValue
+                        exchangeRateDate = storedRate.rateDate
+                    } else {
+                        try await ExchangeRatePreparationService().prepareRates(
+                            for: Set([
+                                HistoricalExchangeRateRequest(
+                                    currencyCode: baseCurrency,
+                                    date: date
+                                )
+                            ]),
+                            in: context
+                        )
+
+                        guard let preparedRate = try? lookupService.datedRate(
+                            from: baseCurrency,
+                            to: "GBP",
+                            on: date,
+                            in: context
+                        ) else {
+                            throw ExchangeRateLookupError.rateNotFound(
+                                baseCurrency: baseCurrency,
+                                quoteCurrency: "GBP",
+                                onOrBefore: date
+                            )
+                        }
+
+                        exchangeRateText = NSDecimalNumber(decimal: preparedRate.rate).stringValue
+                        exchangeRateDate = preparedRate.rateDate
+                    }
                 }
             } catch {
                 errorMessage = error.localizedDescription
             }
+
             isLoadingPrice = false
         }
     }
@@ -442,18 +566,19 @@ struct SellInvestmentView: View {
             )
 
             if MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP" {
+                let rateDay = exchangeRateDate ?? marketPriceDate
                 let rateRequest = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
                 rateRequest.fetchLimit = 1
                 rateRequest.predicate = NSPredicate(
                     format: "rateDate == %@ AND baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@",
-                    marketPriceDate as NSDate,
+                    rateDay as NSDate,
                     MarketDataCurrencyCode.normalized(stock.currencyCode ?? "USD"),
                     "GBP"
                 )
                 if try context.fetch(rateRequest).isEmpty {
                     _ = ExchangeRate(
                         context: context,
-                        rateDate: marketPriceDate,
+                        rateDate: rateDay,
                         baseCurrencyCode: MarketDataCurrencyCode.normalized(stock.currencyCode ?? "USD"),
                         quoteCurrencyCode: "GBP",
                         rate: exchangeRate,

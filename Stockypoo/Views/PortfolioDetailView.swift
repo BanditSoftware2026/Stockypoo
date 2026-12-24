@@ -23,6 +23,8 @@ struct PortfolioDetailView: View {
     @State private var marketValuation: PortfolioMarketValuation?
     @State private var marketValuationErrorMessage: String?
     @State private var realisedGainLossBreakdown: Decimal?
+    @State private var isRefreshingPrices = false
+    @State private var priceRefreshFailures: [String] = []
 
     private let currencyCode: String
 
@@ -209,6 +211,23 @@ struct PortfolioDetailView: View {
         return changedObjects.contains { object in
             guard let holding = object as? Holding else { return false }
             return holding.portfolio?.objectID == portfolio.objectID
+        }
+    }
+
+    private func refreshPrices() {
+        guard !isRefreshingPrices else { return }
+        isRefreshingPrices = true
+        priceRefreshFailures = []
+
+        Task { @MainActor in
+            if let marketValuation {
+                priceRefreshFailures = await StalePriceRefreshService().refresh(
+                    marketValuation,
+                    in: context
+                )
+            }
+            refreshMarketValuation()
+            isRefreshingPrices = false
         }
     }
 
@@ -671,11 +690,15 @@ struct PortfolioDetailView: View {
                 Spacer()
 
                 Button {
-                    refreshMarketValuation()
+                    refreshPrices()
                 } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                        .font(.caption)
+                    Label(
+                        isRefreshingPrices ? "Refreshing…" : "Refresh",
+                        systemImage: "arrow.clockwise"
+                    )
+                    .font(.caption)
                 }
+                .disabled(isRefreshingPrices)
             }
 
             LazyVGrid(
@@ -747,6 +770,13 @@ struct PortfolioDetailView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
+                if !priceRefreshFailures.isEmpty {
+                    Text("Price refresh failed. " + priceRefreshFailures.joined(separator: " "))
+                        .font(.caption)
+                        .foregroundColor(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
                 Text("Market value uses the latest recorded closing price on or before today. Foreign-currency holdings use the latest available GBP exchange rate. Total return is shown only when every holding can be valued; it compares cash plus market value with starting capital. Realised gains and dividends are already reflected in cash and are not added again.")
                     .font(.caption)
                     .foregroundColor(.secondary)
@@ -776,6 +806,11 @@ struct PortfolioDetailView: View {
                 )
 
                 InformationRow(
+                    title: "Capital gains tax paid / refunded",
+                    value: (-totalCapitalGainsTaxPaidGBP).formatted(.currency(code: "GBP"))
+                )
+
+                InformationRow(
                     title: "Unrealised gains / losses",
                     value: marketValuation.map { valuation in
                         valuation.hasIncompleteValuation
@@ -800,7 +835,7 @@ struct PortfolioDetailView: View {
                     value: totalBanditBankFeesGBP.formatted(.currency(code: "GBP"))
                 )
 
-                Text("Explained return combines realised gains or losses, unrealised gains or losses, and net dividends. Trading fees are already included in the realised and unrealised calculations, so they are shown separately for visibility and are not deducted again. An incomplete market valuation prevents a complete explained-return figure.")
+                Text("Explained return is realised gains or losses, less capital gains tax paid, plus unrealised gains or losses and net dividends. Trading fees are already included in the realised and unrealised calculations, so they are shown separately for visibility and are not deducted again. An incomplete market valuation prevents a complete explained-return figure.")
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -811,41 +846,6 @@ struct PortfolioDetailView: View {
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    private func formattedPortfolioAxisValue(_ value: Double) -> String {
-        let magnitude = abs(value)
-        let divisor: Double
-        let suffix: String
-
-        switch magnitude {
-        case 1_000_000_000...:
-            divisor = 1_000_000_000
-            suffix = "bn"
-        case 1_000_000...:
-            divisor = 1_000_000
-            suffix = "m"
-        case 1_000...:
-            divisor = 1_000
-            suffix = "k"
-        default:
-            divisor = 1
-            suffix = ""
-        }
-
-        let scaledValue = magnitude / divisor
-        let maximumFractionDigits = scaledValue < 10 && !suffix.isEmpty ? 1 : 0
-        let formatter = NumberFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
-        formatter.numberStyle = .decimal
-        formatter.maximumFractionDigits = maximumFractionDigits
-        formatter.minimumFractionDigits = 0
-        formatter.usesGroupingSeparator = true
-
-        let amount = formatter.string(from: NSNumber(value: scaledValue))
-            ?? String(format: maximumFractionDigits == 1 ? "%.1f" : "%.0f", scaledValue)
-        let sign = value < 0 ? "-£" : "£"
-        return "\(sign)\(amount)\(suffix)"
     }
 
     private var completePerformanceSnapshots: [PortfolioPerformanceSnapshot] {
@@ -920,7 +920,7 @@ struct PortfolioDetailView: View {
                         AxisTick()
                         AxisValueLabel {
                             if let amount = value.as(Double.self) {
-                                Text(formattedPortfolioAxisValue(amount))
+                                Text(CompactCurrencyAxisFormatter.string(from: amount))
                             }
                         }
                     }
@@ -976,8 +976,16 @@ struct PortfolioDetailView: View {
             issues.append("\(valuation.missingExchangeRateCount) missing exchange rate(s)")
         }
 
+        let consequence = valuation.hasIncompleteValuation
+            ? "Total return is withheld until all holdings have usable prices and exchange rates."
+            : "Total return is provisional until stale prices are refreshed."
+        let symbols = valuation.holdings
+            .filter { $0.status != .valued }
+            .map(\.symbol)
+            .sorted()
+            .joined(separator: ", ")
         return "Valuation coverage: " + issues.joined(separator: ", ")
-            + ". Total return is withheld until all holdings have usable prices and exchange rates."
+            + " (" + symbols + "). " + consequence
     }
 
     private var holdingsSection: some View {

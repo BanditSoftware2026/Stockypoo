@@ -870,9 +870,11 @@ extension LondonStrategicEdgeProvider {
         }
         guard let row = table.rows.first else { return nil }
 
+        let beta = table.decimal("beta", in: row).map { NSDecimalNumber(decimal: $0).doubleValue }
         return CompanyProfileClassification(
             sector: StockClassification.cleaned(table.value("sector", in: row)),
             industry: StockClassification.cleaned(table.value("industry", in: row)),
+            beta: beta,
             providerUpdatedAt: table.date("updated_at", in: row, using: utcTimestampFormatter),
             countryCode: StockClassification.cleaned(
                 table.value("country", in: row) ?? table.value("country_code", in: row)

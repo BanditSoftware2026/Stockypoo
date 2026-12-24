@@ -24,12 +24,22 @@ private enum InvestmentHistoryRange: String, CaseIterable, Identifiable, Equatab
     }
 }
 
-private struct InvestmentHistoryPoint: Identifiable {
+struct InvestmentHistoryPoint: Identifiable {
     let date: Date
     let marketValueGBP: Decimal
     let investedCapitalGBP: Decimal
 
     var id: Date { date }
+
+    /// Ends the series on today's valuation, so the chart agrees with the
+    /// current value. Earlier days keep their own exchange rates.
+    static func ending(
+        _ history: [InvestmentHistoryPoint],
+        with today: InvestmentHistoryPoint
+    ) -> [InvestmentHistoryPoint] {
+        guard !history.isEmpty else { return [] }
+        return history.filter { $0.date < today.date } + [today]
+    }
 }
 
 private struct InvestmentHistoryService {
@@ -208,10 +218,25 @@ struct InvestmentDetailView: View {
     @FetchRequest private var dividendRecords: FetchedResults<DividendRecord>
 
     @State private var selectedRange: InvestmentHistoryRange = .month
-    @State private var history: [InvestmentHistoryPoint] = []
+    @State private var recordedHistory: [InvestmentHistoryPoint] = []
     @State private var historyError: String?
 
     private var stock: Stock? { holding.stock }
+
+    private var history: [InvestmentHistoryPoint] {
+        guard let value = valuation?.marketValueGBP,
+              let cost = valuation?.costBasisGBP else {
+            return recordedHistory
+        }
+        return InvestmentHistoryPoint.ending(
+            recordedHistory,
+            with: InvestmentHistoryPoint(
+                date: UTCDateBoundary.startOfDay(for: Date()),
+                marketValueGBP: value,
+                investedCapitalGBP: cost
+            )
+        )
+    }
 
     init(
         portfolio: Portfolio,
@@ -268,6 +293,14 @@ struct InvestmentDetailView: View {
         dividendRecords.reduce(.zero) { total, record in
             total + (record.netAmountGBP ?? .zero).decimalValue
         }
+    }
+
+    /// Short ranges need the day, or month labels repeat.
+    private func dateAxisFormat(from start: Date?, to end: Date?) -> Date.FormatStyle {
+        guard let start, let end, end.timeIntervalSince(start) < 100 * 24 * 60 * 60 else {
+            return .dateTime.month(.abbreviated).year()
+        }
+        return .dateTime.day().month(.abbreviated)
     }
 
     var body: some View {
@@ -390,17 +423,23 @@ struct InvestmentDetailView: View {
                     AxisMarks(values: .automatic(desiredCount: 4)) { _ in
                         AxisGridLine()
                         AxisTick()
-                        AxisValueLabel(format: .dateTime.month(.abbreviated).year())
+                        AxisValueLabel(
+                            format: dateAxisFormat(
+                                from: history.first?.date,
+                                to: history.last?.date
+                            )
+                        )
                     }
                 }
                 .chartYAxis {
-                    AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+                    AxisMarks(values: .automatic(desiredCount: 5)) { value in
                         AxisGridLine()
                         AxisTick()
-                        AxisValueLabel(
-                            format: .currency(code: "GBP")
-                                .precision(.fractionLength(0))
-                        )
+                        AxisValueLabel {
+                            if let amount = value.as(Double.self) {
+                                Text(CompactCurrencyAxisFormatter.string(from: amount))
+                            }
+                        }
                     }
                 }
                 .chartYScale(domain: .automatic(includesZero: false))
@@ -435,7 +474,7 @@ struct InvestmentDetailView: View {
                 }
             }
 
-            Text("Historical values use recorded closing prices, the shares held on each date, and available exchange rates. Missing price or FX data is omitted.")
+            Text("Historical values use recorded closing prices, the shares held on each date, and that day’s exchange rates. The final point is today’s value at the latest exchange rate. Missing price or FX data is omitted.")
                 .font(.caption)
                 .foregroundColor(.secondary)
         }
@@ -542,13 +581,13 @@ struct InvestmentDetailView: View {
 
     private func loadHistory() {
         guard let stock else {
-            history = []
+            recordedHistory = []
             historyError = "This holding is not linked to an investment."
             return
         }
 
         do {
-            history = try InvestmentHistoryService().history(
+            recordedHistory = try InvestmentHistoryService().history(
                 for: portfolio,
                 stock: stock,
                 holding: holding,
@@ -558,7 +597,7 @@ struct InvestmentDetailView: View {
             )
             historyError = nil
         } catch {
-            history = []
+            recordedHistory = []
             historyError = error.localizedDescription
         }
     }

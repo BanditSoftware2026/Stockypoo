@@ -301,3 +301,25 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
     }
 
 }
+
+final class LondonStrategicEdgeEmptyDividendTests: XCTestCase {
+
+    func testStatusNoneWithZeroCountIsAnEmptyCatalogue() throws {
+        let actions = try LondonStrategicEdgeCorporateActionsParser.parse([
+            "dividends": ["status": "none", "count": 0, "unit": "USD"],
+            "splits": [[String: Any]]()
+        ])
+
+        XCTAssertTrue(actions.dividends.isEmpty)
+        XCTAssertTrue(actions.splits.isEmpty)
+    }
+
+    func testStatusNoneWithACountIsStillRejected() {
+        XCTAssertThrowsError(
+            try LondonStrategicEdgeCorporateActionsParser.parse([
+                "dividends": ["status": "none", "count": 1, "unit": "USD"],
+                "splits": [[String: Any]]()
+            ])
+        )
+    }
+}

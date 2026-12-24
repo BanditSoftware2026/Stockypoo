@@ -197,6 +197,35 @@ struct TaxSummaryView: View {
         }
     }
 
+    private var withholdingSummary: DividendWithholdingSummary {
+        DividendWithholdingSummary(items: dividendPaymentsForSelectedYear.map {
+            DividendWithholdingSummary.Item(
+                estimateGBP: $0.withholdingEstimateAmountGBP?.decimalValue,
+                paymentDate: $0.paymentDate,
+                datasetVersion: $0.withholdingEstimateDatasetVersion
+            )
+        })
+    }
+
+    private var withholdingEstimateSection: some View {
+        let summary = withholdingSummary
+        return Section {
+            HStack {
+                Text("Treaty-rate estimate")
+                Spacer()
+                if summary.estimatedCount > 0 {
+                    Text(summary.totalGBP, format: .currency(code: "GBP"))
+                        .monospacedDigit()
+                } else {
+                    Text("Unavailable")
+                        .foregroundColor(.secondary)
+                }
+            }
+        } footer: {
+            Text("For information only and not included in tax paid or cash. Estimates cover \\(summary.estimatedCount) of \\(summary.dividendCount) dividends this tax year; \\(summary.backfilledCount) were paid before the rates used were published. The listing country is used as a proxy, ADRs and special dividends may not be detected, and actual deductions can differ.")
+        }
+    }
+
     private var totalTaxPaidGBP: Decimal {
         totalEstimatedTaxGBP + totalWithholdingTaxGBP
     }
@@ -231,6 +260,14 @@ struct TaxSummaryView: View {
 
     var body: some View {
         List {
+            Section {
+                NavigationLink {
+                    DividendWithholdingRatesView()
+                } label: {
+                    Label("Dividend withholding tax rates", systemImage: "globe.europe.africa")
+                }
+            }
+
             Section {
                 Picker("Tax year", selection: Binding(
                     get: { displayedTaxYear },
@@ -281,6 +318,8 @@ struct TaxSummaryView: View {
                 }
                 .padding(.vertical, 6)
             }
+
+            withholdingEstimateSection
 
             Section {
                 summaryRow(

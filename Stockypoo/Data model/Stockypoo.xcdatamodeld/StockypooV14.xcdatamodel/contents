@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0" lastSavedToolsVersion="21513" systemVersion="21H1320" minimumToolsVersion="Automatic" sourceLanguage="Swift" userDefinedModelVersionIdentifier="9">
+<model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0" lastSavedToolsVersion="21513" systemVersion="21H1320" minimumToolsVersion="Automatic" sourceLanguage="Swift" userDefinedModelVersionIdentifier="10">
     <entity name="BanditBankEntry" representedClassName=".BanditBankEntry" syncable="YES" codeGenerationType="class">
         <attribute name="createdAt" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="feeAmountGBP" attributeType="Decimal" defaultValueString="0"/>
@@ -64,12 +64,12 @@
         <attribute name="manualClassificationUpdatedAt" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="providerSector" optional="YES" attributeType="String"/>
         <attribute name="providerIndustry" optional="YES" attributeType="String"/>
+        <attribute name="providerBeta" optional="YES" attributeType="Double" usesScalarValueType="NO"/>
         <attribute name="classificationProvider" optional="YES" attributeType="String"/>
         <attribute name="providerClassificationUpdatedAt" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="providerClassificationFetchedAt" optional="YES" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="currencyCode" attributeType="String" defaultValueString="USD"/>
         <attribute name="exchangeCode" attributeType="String"/>
-        <attribute name="marketCode" optional="YES" attributeType="String"/>
         <attribute name="id" attributeType="UUID" usesScalarValueType="NO"/>
         <attribute name="isActive" attributeType="Boolean" defaultValueString="YES"/>
         <attribute name="providerInstrumentID" attributeType="String" defaultValueString=""/>

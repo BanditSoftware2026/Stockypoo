@@ -25,6 +25,8 @@ struct BuyInvestmentView: View {
     @State private var marketPrice: Decimal?
     @State private var marketPriceText = ""
     @State private var marketPriceDate: Date?
+    @State private var priceFetchError: String?
+    @State private var exchangeRateDate: Date?
     @State private var purchaseDate = Date()
     @State private var isLoadingPrice = false
     @State private var isPurchasing = false
@@ -240,6 +242,11 @@ struct BuyInvestmentView: View {
                         value: marketPriceDate.formatted(date: .abbreviated, time: .omitted)
                     )
                 }
+                if let warning = outdatedPriceWarning {
+                    Text(warning)
+                        .font(.caption)
+                        .foregroundColor(.orange)
+                }
                 Button("Refresh market price") {
                     loadMarketPrice(forceRefresh: true)
                 }
@@ -258,6 +265,12 @@ struct BuyInvestmentView: View {
                MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP" {
                 TextField("GBP per 1 \(stock.currencyCode ?? "foreign currency")", text: $exchangeRateText)
                     .keyboardType(.decimalPad)
+                if let exchangeRateDate {
+                    LabeledContent(
+                        "Exchange rate date",
+                        value: exchangeRateDate.formatted(date: .abbreviated, time: .omitted)
+                    )
+                }
                 Text("Enter the conversion rate: how many pounds one unit of the trading currency is worth. This rate will be saved with the simulated purchase.")
                     .font(.caption)
                     .foregroundColor(.secondary)
@@ -311,42 +324,72 @@ struct BuyInvestmentView: View {
         }
     }
 
+    private var outdatedPriceWarning: String? {
+        guard let marketPriceDate,
+              ExpectedClosingDate.isOutdated(marketPriceDate, forTradeOn: purchaseDate) else {
+            return nil
+        }
+        let date = marketPriceDate.formatted(date: .abbreviated, time: .omitted)
+        let reason = priceFetchError.map { " The refresh failed: \($0)" } ?? ""
+        return "This price is from \(date) and may be out of date. Check it before trading." + reason
+    }
+
     private func loadMarketPrice(forceRefresh: Bool = false) {
         guard let stock = selectedStock else { return }
+
         isLoadingPrice = true
         errorMessage = nil
+        priceFetchError = nil
+        exchangeRateDate = nil
 
         Task {
             do {
-                if forceRefresh || latestStoredPrice(for: stock, onOrBefore: purchaseDate) == nil {
-                    let provider: MarketDataProvider
-                    if stock.londonStrategicEdgeMarket != nil {
-                        guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
-                              !apiKey.isEmpty else {
-                            throw MarketPriceLoadError.missingCredential
-                        }
-                        provider = LondonStrategicEdgeProvider(apiKey: apiKey)
-                    } else {
-                        guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
-                              !apiKey.isEmpty else {
-                            throw MarketPriceLoadError.missingCredential
-                        }
-                        provider = TwelveDataProvider(apiKey: apiKey)
-                    }
-                    let endDate = purchaseDate
-                    let startDate = Calendar.current.date(
-                        byAdding: .day,
-                        value: -30,
-                        to: endDate
-                    ) ?? endDate
+                let isOutdated = latestStoredPrice(
+                    for: stock,
+                    onOrBefore: purchaseDate
+                )?.tradingDate.map {
+                    ExpectedClosingDate.isOutdated($0, forTradeOn: purchaseDate)
+                } ?? true
 
-                    _ = try await MarketDataSyncService().synchronise(
-                        stock: stock,
-                        from: startDate,
-                        through: endDate,
-                        using: provider,
-                        in: context
-                    )
+                if forceRefresh || isOutdated {
+                    do {
+                        let provider: MarketDataProvider
+
+                        if stock.londonStrategicEdgeMarket != nil {
+                            guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
+                                  !apiKey.isEmpty else {
+                                throw MarketPriceLoadError.missingCredential
+                            }
+                            provider = LondonStrategicEdgeProvider(apiKey: apiKey)
+                        } else {
+                            guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
+                                  !apiKey.isEmpty else {
+                                throw MarketPriceLoadError.missingCredential
+                            }
+                            provider = TwelveDataProvider(apiKey: apiKey)
+                        }
+
+                        let endDate = purchaseDate
+                        let startDate = Calendar.current.date(
+                            byAdding: .day,
+                            value: -30,
+                            to: endDate
+                        ) ?? endDate
+
+                        _ = try await MarketDataSyncService().synchronise(
+                            stock: stock,
+                            from: startDate,
+                            through: endDate,
+                            using: provider,
+                            in: context
+                        )
+                    } catch {
+                        // Fall back to a stored price, with a visible warning.
+                        guard latestStoredPrice(for: stock, onOrBefore: purchaseDate) != nil else {
+                            throw error
+                        }
+                        priceFetchError = error.localizedDescription
+                    }
                 }
 
                 guard let price = latestStoredPrice(for: stock, onOrBefore: purchaseDate),
@@ -364,14 +407,44 @@ struct BuyInvestmentView: View {
                 } else if MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP",
                           let date = price.tradingDate {
                     let baseCurrency = MarketDataCurrencyCode.normalized(stock.currencyCode ?? "USD")
-                    try await ExchangeRatePreparationService().prepareRates(
-                        for: [HistoricalExchangeRateRequest(currencyCode: baseCurrency, date: date)],
+                    let lookupService = ExchangeRateLookupService()
+                    let lookupDate = Calendar.current.isDateInToday(purchaseDate) ? Date() : date
+
+                    if let storedRate = try? lookupService.datedRate(
+                        from: baseCurrency,
+                        to: "GBP",
+                        on: lookupDate,
                         in: context
-                    )
-                    let rate = try ExchangeRateLookupService().rate(
-                        from: baseCurrency, to: "GBP", on: date, in: context
-                    )
-                    exchangeRateText = NSDecimalNumber(decimal: rate).stringValue
+                    ) {
+                        exchangeRateText = NSDecimalNumber(decimal: storedRate.rate).stringValue
+                        exchangeRateDate = storedRate.rateDate
+                    } else {
+                        try await ExchangeRatePreparationService().prepareRates(
+                            for: Set([
+                                HistoricalExchangeRateRequest(
+                                    currencyCode: baseCurrency,
+                                    date: date
+                                )
+                            ]),
+                            in: context
+                        )
+
+                        guard let preparedRate = try? lookupService.datedRate(
+                            from: baseCurrency,
+                            to: "GBP",
+                            on: date,
+                            in: context
+                        ) else {
+                            throw ExchangeRateLookupError.rateNotFound(
+                                baseCurrency: baseCurrency,
+                                quoteCurrency: "GBP",
+                                onOrBefore: date
+                            )
+                        }
+
+                        exchangeRateText = NSDecimalNumber(decimal: preparedRate.rate).stringValue
+                        exchangeRateDate = preparedRate.rateDate
+                    }
                 }
             } catch {
                 errorMessage = error.localizedDescription
@@ -424,18 +497,19 @@ struct BuyInvestmentView: View {
             )
 
             if MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP" {
+                let rateDay = exchangeRateDate ?? marketPriceDate
                 let rateRequest = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
                 rateRequest.fetchLimit = 1
                 rateRequest.predicate = NSPredicate(
                     format: "rateDate == %@ AND baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@",
-                    marketPriceDate as NSDate,
+                    rateDay as NSDate,
                     MarketDataCurrencyCode.normalized(stock.currencyCode ?? "USD"),
                     "GBP"
                 )
                 if try context.fetch(rateRequest).isEmpty {
                     _ = ExchangeRate(
                         context: context,
-                        rateDate: marketPriceDate,
+                        rateDate: rateDay,
                         baseCurrencyCode: MarketDataCurrencyCode.normalized(stock.currencyCode ?? "USD"),
                         quoteCurrencyCode: "GBP",
                         rate: exchangeRate,

@@ -263,7 +263,9 @@ struct CorporateActionsSyncView: View {
                     let imported = (result.syncSummary?.imported.insertedCount ?? 0)
                         + (result.syncSummary?.imported.updatedCount ?? 0)
                     let ranges = result.syncSummary?.requestedRangeCount ?? 0
-                    let requestStatus = ranges == 0 ? " (already covered; no API request)" : " (\(ranges) API range(s) requested)"
+                    let requestStatus = result.syncSummary == nil
+                        ? ""
+                        : ranges == 0 ? " (already covered; no API request)" : " (\(ranges) API range(s) requested)"
                     let status = result.failureMessage.map { " — FAILED: \($0)" }
                         ?? (result.isDeferred ? " — queued" : "")
                     return "\(result.symbol): \(count) events returned, \(imported) imported/refreshed\(requestStatus)\(status)"

@@ -3,6 +3,16 @@ import Foundation
 /// Provider values and manual overrides for one catalogue stock.
 /// A manual value wins field by field; a provider refresh never touches it.
 struct StockClassification: Equatable {
+    /// Canonical sector choices for consistent manual classification.
+    static var standardSectors: [String] {
+        StockClassificationSector.allCases.map(\.rawValue)
+    }
+
+    /// Returns standard industry choices for a sector, or an empty list when unknown.
+    static func standardIndustries(for sector: String?) -> [String] {
+        StockClassificationSector.matching(sector)?.industries ?? []
+    }
+
     var providerSector: String?
     var providerIndustry: String?
     var manualSector: String?
@@ -27,6 +37,7 @@ struct StockClassification: Equatable {
 struct CompanyProfileClassification: Equatable {
     let sector: String?
     let industry: String?
+    let beta: Double?
     /// When the provider says its row last changed.
     let providerUpdatedAt: Date?
     /// The country the provider lists for the company.

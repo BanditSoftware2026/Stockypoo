@@ -97,6 +97,7 @@ struct PortfolioRiskHoldingExposure: Identifiable {
     let companyName: String
     let countryCode: String
     let assetType: String
+    var beta: Double? = nil
     var valueGBP: Decimal
     var weightPercent: Double = 0
 

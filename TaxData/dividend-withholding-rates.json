@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "investorResidenceCountry": "GB",
+  "incomeType": "dividend",
+  "rateBasis": "ukTreatyPortfolioMaximum",
+  "description": "Maximum source-country withholding rate under the relevant UK double taxation agreement for ordinary portfolio dividends beneficially owned by a UK resident. This is a treaty ceiling, not a guarantee of the amount a broker will deduct.",
+  "generatedAt": "2026-12-23",
+  "sourceAuthority": "HM Revenue & Customs",
+  "records": [
+    {
+      "sourceCountry": "US",
+      "treatyRate": 0.15,
+      "article": "10",
+      "hmrcManualReference": "DT19852",
+      "sourceURL": "https://www.gov.uk/hmrc-internal-manuals/double-taxation-relief/dt19852",
+      "treatyTextURL": "https://www.gov.uk/government/publications/usa-tax-treaties/2001-uk-usa-double-taxation-convention-as-amended-by-the-2002-protocol-in-force",
+      "specialRates": [
+        {
+          "investorType": "company",
+          "rate": 0.05,
+          "condition": "Beneficial owner is a company owning directly or indirectly at least 10% of the voting power of the paying company."
+        }
+      ],
+      "notes": [
+        "The treaty summary also describes limited exemption cases for certain qualifying pension schemes and companies; those are not represented by the ordinary portfolio rate."
+      ],
+      "reviewStatus": "verified",
+      "effectiveFrom": "2003-05-01"
+    },
+    {
+      "sourceCountry": "CA",
+      "treatyRate": 0.15,
+      "article": "10",
+      "hmrcManualReference": "DT4604",
+      "sourceURL": "https://www.gov.uk/hmrc-internal-manuals/double-taxation-relief/dt4604",
+      "treatyTextURL": "https://assets.publishing.service.gov.uk/media/5e298a36ed915d1f19b595e6/Canada-UK_MLI_January_2020.pdf",
+      "specialRates": [
+        {
+          "investorType": "company",
+          "rate": 0.05,
+          "condition": "Beneficial owner is a company controlling, directly or indirectly, at least 10% of the voting power in the Canadian company."
+        }
+      ],
+      "notes": [
+        "The HMRC guidance says the 15% agreement rate applies to ordinary portfolio dividends, subject to the treaty conditions."
+      ],
+      "reviewStatus": "verified",
+      "effectiveFrom": "2005-01-01"
+    },
+    {
+      "sourceCountry": "AU",
+      "treatyRate": 0.15,
+      "article": "10",
+      "hmrcManualReference": "DT2654",
+      "sourceURL": "https://www.gov.uk/hmrc-internal-manuals/double-taxation-relief/dt2654",
+      "detailSourceURL": "https://www.gov.uk/hmrc-internal-manuals/double-taxation-relief/dt2654a",
+      "treatyTextURL": "https://www.gov.uk/government/publications/australia-tax-treaties/2003-australia-uk-double-taxation-convention-in-force",
+      "specialRates": [
+        {
+          "investorType": "company",
+          "rate": 0.05,
+          "condition": "Beneficial owner is a company holding directly at least 10% of the voting power of the paying company."
+        }
+      ],
+      "notes": [
+        "Australian dividends may be franked, partly franked or unfranked. HMRC guidance says the portfolio treaty withholding rate applies to the unfranked portion; franked amounts require separate treatment and must not automatically be charged at 15%."
+      ],
+      "reviewStatus": "verified",
+      "effectiveFrom": "2004-07-01"
+    },
+    {
+      "sourceCountry": "FR",
+      "treatyRate": 0.15,
+      "article": "11",
+      "hmrcManualReference": "DT7264",
+      "sourceURL": "https://www.gov.uk/hmrc-internal-manuals/double-taxation-relief/dt7264",
+      "treatyTextURL": "https://www.gov.uk/government/publications/france-tax-treaties/2008-uk-and-france-double-taxation-convention-in-force",
+      "specialRates": [
+        {
+          "investorType": "company",
+          "rate": 0,
+          "condition": "Beneficial owner is a company liable to UK corporation tax holding, directly or indirectly, at least 10% of the capital of the paying company."
+        }
+      ],
+      "notes": [
+        "The 15% portfolio rate is also available to pension funds that are not companies, subject to the treaty conditions."
+      ],
+      "reviewStatus": "verified",
+      "effectiveFrom": "2010-01-01"
+    },
+    {
+      "sourceCountry": "DE",
+      "treatyRate": 0.15,
+      "article": "10",
+      "hmrcManualReference": "DT7904",
+      "sourceURL": "https://www.gov.uk/hmrc-internal-manuals/double-taxation-relief/dt7904",
+      "treatyTextURL": "https://www.gov.uk/government/publications/germany-tax-treaties/2010-uk-germany-double-taxation-convention-as-amended-by-the-2021-protocol-in-force",
+      "specialRates": [
+        {
+          "investorType": "company",
+          "rate": 0.05,
+          "condition": "Beneficial owner is a company (other than a partnership) holding directly at least 10% of the capital of the paying company."
+        },
+        {
+          "investorType": "pensionScheme",
+          "rate": 0.1,
+          "condition": "Beneficial owner is a qualifying pension scheme."
+        }
+      ],
+      "notes": [
+        "The treaty summary lists a separate 15% rate for property income dividends; those should not be assumed to be ordinary portfolio dividends without classifying the distribution."
+      ],
+      "reviewStatus": "verified",
+      "effectiveFrom": "2011-01-01"
+    }
+  ]
+}

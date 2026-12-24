@@ -54,6 +54,21 @@ struct ExchangeRateLookupService {
         on date: Date,
         in context: NSManagedObjectContext
     ) throws -> Decimal {
+        try datedRate(
+            from: baseCurrencyCode,
+            to: quoteCurrencyCode,
+            on: date,
+            in: context
+        ).rate
+    }
+
+    /// The rate together with the day it was recorded for.
+    func datedRate(
+        from baseCurrencyCode: String,
+        to quoteCurrencyCode: String,
+        on date: Date,
+        in context: NSManagedObjectContext
+    ) throws -> (rate: Decimal, rateDate: Date) {
 
         let base = baseCurrencyCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         let quote = quoteCurrencyCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -65,7 +80,7 @@ struct ExchangeRateLookupService {
         }
 
         if base == quote {
-            return 1
+            return (1, date)
         }
 
         return try context.performAndWait {
@@ -137,7 +152,7 @@ struct ExchangeRateLookupService {
                       let value = storedRate.rate?.decimalValue else {
                     continue
                 }
-                return value
+                return (value, newestDate)
             }
 
             for storedRate in ratesOnNewestDay {
@@ -149,7 +164,7 @@ struct ExchangeRateLookupService {
                       let value = storedRate.rate?.decimalValue else {
                     continue
                 }
-                return 1 / value
+                return (1 / value, newestDate)
             }
 
             throw ExchangeRateLookupError.rateNotFound(
