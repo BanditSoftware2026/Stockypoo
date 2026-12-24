@@ -15,17 +15,28 @@ struct StockClassificationService {
         using provider: CompanyProfileProvider,
         now: Date = Date()
     ) async throws -> Bool {
+        // Commodities are not companies, so there is no profile to match.
+        guard stock.assetType != .commodity else { return false }
         let profile = try await provider.fetchCompanyProfile(
             symbol: stock.symbol ?? "",
             countryCode: stock.countryCode ?? "",
-            companyName: stock.companyName ?? ""
+            companyName: stock.companyName ?? "",
+            marketCode: stock.marketCode
         )
         guard let profile,
               profile.sector != nil || profile.industry != nil || profile.beta != nil else { return false }
 
         if let sector = profile.sector { stock.providerSector = sector }
         if let industry = profile.industry { stock.providerIndustry = industry }
-        if let beta = profile.beta { stock.providerBeta = NSNumber(value: beta) }
+        // Fill a missing country (European shares have none) as a simplified
+        // source-country proxy. A country already stored is never replaced.
+        if (stock.countryCode ?? "").isEmpty, let country = profile.countryCode {
+            stock.countryCode = country
+        }
+
+        if let beta = profile.beta {
+            stock.providerBeta = NSNumber(value: beta)
+        }
         stock.classificationProvider = provider.identifier
         stock.providerClassificationUpdatedAt = profile.providerUpdatedAt
         stock.providerClassificationFetchedAt = now

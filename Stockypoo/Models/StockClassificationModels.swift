@@ -40,6 +40,8 @@ struct CompanyProfileClassification: Equatable {
     let beta: Double?
     /// When the provider says its row last changed.
     let providerUpdatedAt: Date?
+    /// The country the provider lists for the company.
+    var countryCode: String? = nil
 }
 
 /// One entry in a provider's company profile catalogue.
@@ -61,7 +63,8 @@ protocol CompanyProfileProvider {
     func fetchCompanyProfile(
         symbol: String,
         countryCode: String,
-        companyName: String
+        companyName: String,
+        marketCode: String?
     ) async throws -> CompanyProfileClassification?
 }
 

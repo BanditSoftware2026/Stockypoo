@@ -62,6 +62,87 @@ final class StockClassificationTests: XCTestCase {
         XCTAssertNil(stock.providerClassificationFetchedAt)
     }
 
+    func testProfileSymbolMatchesCanadianSuffixButKeepsShareClasses() {
+        let series = [
+            CompanyProfileSeries(symbol: "ACQ.TO", name: "AutoCanada Inc.", country: "CA"),
+            CompanyProfileSeries(symbol: "BRK.B", name: "Berkshire Hathaway Inc.", country: "US")
+        ]
+
+        let autoCanada = LondonStrategicEdgeProvider.profileSymbol(
+            in: series, symbol: "ACQ", countryCode: "CA", companyName: "AutoCanada Inc"
+        )
+        let berkshireA = LondonStrategicEdgeProvider.profileSymbol(
+            in: series, symbol: "BRK.A", countryCode: "US", companyName: "Berkshire Hathaway Inc."
+        )
+
+        XCTAssertEqual(autoCanada, "ACQ.TO")
+        XCTAssertNil(berkshireA)
+    }
+
+    func testEuropeanListingIsPreferredOverAdrAndCanadianDepositaryRows() {
+        let asml = [
+            CompanyProfileSeries(symbol: "ASML", name: "ASML Holding N.V.", country: "NL"),
+            CompanyProfileSeries(symbol: "ASML.TO", name: "ASML Holding N.V.", country: "NL"),
+            CompanyProfileSeries(symbol: "ASML.AS", name: "ASML Holding N.V.", country: "NL"),
+            CompanyProfileSeries(symbol: "ASMH", name: "ASML Holding NV ADRhedged", country: "US")
+        ]
+        let lvmh = [
+            CompanyProfileSeries(symbol: "LVMH.TO", name: "LVMH Moët Hennessy - Louis Vuitton, Société Européenne", country: "FR"),
+            CompanyProfileSeries(symbol: "MC.PA", name: "LVMH Moët Hennessy - Louis Vuitton, Société Européenne", country: "FR")
+        ]
+        let euMarket = LondonStrategicEdgeMarket.euStocks.rawValue
+
+        XCTAssertEqual(LondonStrategicEdgeProvider.profileSymbol(
+            in: asml, symbol: "ASML", countryCode: "", companyName: "ASML Holding NV", marketCode: euMarket
+        ), "ASML.AS")
+        XCTAssertEqual(LondonStrategicEdgeProvider.profileSymbol(
+            in: lvmh, symbol: "MC", countryCode: "", companyName: "LVMH Moët Hennessy Louis Vuitton SE", marketCode: euMarket
+        ), "MC.PA")
+    }
+
+    func testSearchKeepsAccentsButMatchingFoldsThem() {
+        XCTAssertEqual(LondonStrategicEdgeProvider.searchWords("L'Oréal S.A."), ["oréal"])
+        XCTAssertEqual(LondonStrategicEdgeProvider.searchWords("LVMH Moët Hennessy").prefix(2), ["lvmh", "moët"])
+    }
+
+    func testRefreshFillsMissingCountryButKeepsExistingOne() async throws {
+        let context = PersistenceController(inMemory: true).container.viewContext
+        let blank = Stock(context: context, symbol: "MC", companyName: "LVMH", exchangeCode: "EU",
+                          countryCode: "", currencyCode: "EUR")
+        let known = Stock(context: context, symbol: "LLOY", companyName: "Lloyds", exchangeCode: "LSE",
+                          countryCode: "GB", currencyCode: "GBX")
+        let provider = StubProvider(profile: CompanyProfileClassification(
+            sector: "Consumer Cyclical", industry: nil, beta: nil,
+            providerUpdatedAt: nil, countryCode: "FR"
+        ))
+        let service = StockClassificationService(context: context)
+
+        try await service.refresh(blank, using: provider)
+        try await service.refresh(known, using: provider)
+
+        XCTAssertEqual(blank.countryCode, "FR")
+        XCTAssertEqual(known.countryCode, "GB")
+    }
+
+    func testShortEuropeanTickersDoNotMatchUnrelatedCompanies() {
+        let series = [
+            CompanyProfileSeries(symbol: "MC", name: "Moelis & Company", country: "US"),
+            CompanyProfileSeries(symbol: "OR", name: "OR Royalties Inc.", country: "CA"),
+            CompanyProfileSeries(symbol: "OR", name: "L'Oréal S.A.", country: "FR")
+        ]
+
+        let lvmh = LondonStrategicEdgeProvider.profileSymbol(
+            in: series, symbol: "MC", countryCode: "", companyName: "LVMH Moët Hennessy Louis Vuitton SE"
+        )
+        let loreal = LondonStrategicEdgeProvider.profileSymbol(
+            in: series, symbol: "OR", countryCode: "", companyName: "L'Oréal S.A."
+        )
+
+        XCTAssertNil(lvmh)
+        XCTAssertEqual(loreal, "OR")
+        XCTAssertEqual(series.first { $0.name == "L'Oréal S.A." }?.country, "FR")
+    }
+
     func testParserReadsNullIndustry() throws {
         let csv = "symbol,company_name,sector,industry\nLLOY.L,Lloyds Banking Group plc,Financial Services,\\N\n"
 
@@ -160,5 +241,5 @@ final class StockClassificationTests: XCTestCase {
 private struct StubProvider: CompanyProfileProvider {
     let identifier = "stub"
     let profile: CompanyProfileClassification?
-    func fetchCompanyProfile(symbol: String, countryCode: String, companyName: String) async throws -> CompanyProfileClassification? { profile }
+    func fetchCompanyProfile(symbol: String, countryCode: String, companyName: String, marketCode: String?) async throws -> CompanyProfileClassification? { profile }
 }

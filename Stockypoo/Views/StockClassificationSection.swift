@@ -126,7 +126,7 @@ struct StockClassificationSection: View {
                 .refresh(stock, using: LondonStrategicEdgeProvider(apiKey: apiKey))
             return found
                 ? "Provider data updated."
-                : "London Strategic Edge has no classification for this stock."
+                : "No London Strategic Edge profile matched \(stock.symbol ?? "?") (\(stock.countryCode ?? "?"), \(stock.companyName ?? "?"))."
         } catch {
             return error.localizedDescription
         }

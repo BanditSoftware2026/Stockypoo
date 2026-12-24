@@ -183,6 +183,123 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
         XCTAssertEqual(instrument.countryCode, CountryCode.unitedKingdom.rawValue)
         XCTAssertEqual(instrument.providerInstrumentID, "100000001")
     }
+
+    func testLegacyExchangeCodesMapToMarkets() {
+        XCTAssertEqual(LondonStrategicEdgeMarket(exchangeCode: "AIM"), .ukStocks)
+        XCTAssertEqual(LondonStrategicEdgeMarket(exchangeCode: "NASDAQ"), .usStocks)
+        XCTAssertNil(LondonStrategicEdgeMarket(exchangeCode: "TSX"))
+    }
+
+    func testUSPricesKeepDollarCurrency() throws {
+        let csv = "date,open,high,low,close\n2026-12-18,1,2,1,2\n"
+        let points = try LondonStrategicEdgeProvider.parsePriceCSV(
+            csv, currencyCode: LondonStrategicEdgeMarket.usStocks.currencyCode
+        )
+        XCTAssertEqual(points.first?.currencyCode, "USD")
+    }
+    
+    func testDirectForexPairIsNotInverted() {
+        let points = LondonStrategicEdgeProvider.parseForexCSV(
+            "date,close\n2026-12-18,0.5\n", base: "CAD", quote: "GBP", inverted: false
+        )
+        XCTAssertEqual(points.first?.rate, Decimal(string: "0.5"))
+        XCTAssertEqual(points.first?.baseCurrencyCode, "CAD")
+    }
+    func testCommoditiesUseQuoteCurrencyAndHaveNoCountry() {
+        let gold = LondonStrategicEdgeInstrument(
+            symbol: "XAU/USD", name: "Gold", pairID: 20000000001, isActive: true, market: .commodities
+        )
+        let silverInEuros = LondonStrategicEdgeInstrument(
+            symbol: "XAG/EUR", name: "Silver", pairID: 2, isActive: true, market: .commodities
+        )
+
+        XCTAssertEqual(gold.currencyCode, "USD")
+        XCTAssertEqual(silverInEuros.currencyCode, "EUR")
+        XCTAssertEqual(gold.countryCode, "")
+        XCTAssertEqual(gold.assetType, .commodity)
+        XCTAssertEqual(gold.exchangeCode, "COMMODITY")
+        XCTAssertEqual(LondonStrategicEdgeMarket(exchangeCode: "COMMODITY"), .commodities)
+    }
+
+    func testCommoditiesHaveNoDividendsOrSplits() async throws {
+        let instrument = MarketDataInstrument(
+            stockID: UUID(), symbol: "XAU/USD", exchangeCode: "COMMODITY", currencyCode: "USD",
+            providerInstrumentID: "20000000001", marketCode: "commodities"
+        )
+        let provider = LondonStrategicEdgeProvider(apiKey: "unused")
+        let now = Date()
+
+        let dividends = try await provider.fetchDividendEvents(for: instrument, from: now, through: now)
+        let splits = try await provider.fetchStockSplits(for: instrument, from: now, through: now)
+
+        XCTAssertTrue(dividends.isEmpty)
+        XCTAssertTrue(splits.isEmpty)
+    }
+
+    func testPairSplitsAreReadForTheMatchingPairOnly() throws {
+        let json = """
+        {"pairs":[
+        {"pair_id":1,"symbol":"RY","splits":[
+          {"date":"2006-03-23","price_factor":0.5,"type":"split","volume_factor":2.0}]},
+        {"pair_id":2,"symbol":"TLRY","splits":[
+          {"date":"2025-12-02","price_factor":10.0,"type":"consolidation","volume_factor":0.1}]},
+        {"pair_id":3,"symbol":"FURY","splits":[
+          {"date":"2020-10-09","price_factor":1.4285714285714286,"type":"consolidation","volume_factor":0.7}]}
+        ]}
+        """
+        let data = Data(json.utf8)
+
+        let ry = try XCTUnwrap(LondonStrategicEdgeProvider.stockSplits(fromPairsJSON: data, pairID: 1))
+        XCTAssertEqual(ry.count, 1)
+        XCTAssertEqual(ry[0].ratio, 2)
+
+        let tlry = try XCTUnwrap(LondonStrategicEdgeProvider.stockSplits(fromPairsJSON: data, pairID: 2))
+        XCTAssertEqual(tlry[0].numerator, 1)
+        XCTAssertEqual(tlry[0].denominator, 10)
+
+        let fury = try XCTUnwrap(LondonStrategicEdgeProvider.stockSplits(fromPairsJSON: data, pairID: 3))
+        XCTAssertEqual(fury[0].numerator, 7)
+        XCTAssertEqual(fury[0].denominator, 10)
+
+        XCTAssertNil(try LondonStrategicEdgeProvider.stockSplits(fromPairsJSON: data, pairID: 99))
+    }
+
+    func testEuropeanSharesKeepTheirQuotedCurrency() throws {
+        let json = """
+        {"pairs":[{"active":true,"name":"ASML Holding NV","pair_id":25000000036,"symbol":"ASML",
+        "stock_details":{"currency":"EUR","price_unit":"EUR"}},
+        {"active":true,"name":"Example ASA","pair_id":25000000999,"symbol":"EXA",
+        "stock_details":{"currency":"nok","price_unit":"NOK"}}]}
+        """
+        let decoded = try JSONDecoder().decode(
+            LondonStrategicEdgeProvider.PairSearchResponse.self, from: Data(json.utf8)
+        )
+        let pairs = try XCTUnwrap(decoded.pairs)
+
+        let asml = LondonStrategicEdgeInstrument(
+            symbol: "ASML", name: "ASML", pairID: 1, isActive: true, market: .euStocks,
+            quotedCurrency: LondonStrategicEdgeInstrument.quotedCurrency(
+                unit: pairs[0].stockDetails?.priceUnit, currency: pairs[0].stockDetails?.currency
+            )
+        )
+        let norwegian = LondonStrategicEdgeInstrument(
+            symbol: "EXA", name: "Example", pairID: 2, isActive: true, market: .euStocks,
+            quotedCurrency: LondonStrategicEdgeInstrument.quotedCurrency(
+                unit: pairs[1].stockDetails?.priceUnit, currency: pairs[1].stockDetails?.currency
+            )
+        )
+
+        XCTAssertEqual(asml.currencyCode, "EUR")
+        XCTAssertEqual(norwegian.currencyCode, "NOK")
+        XCTAssertEqual(
+            LondonStrategicEdgeInstrument.quotedCurrency(unit: "EUR", currency: "nok"),
+            "NOK"
+        )
+        XCTAssertEqual(norwegian.countryCode, "")
+        XCTAssertEqual(norwegian.assetType, .stock)
+        XCTAssertEqual(LondonStrategicEdgeMarket(exchangeCode: "EU"), .euStocks)
+    }
+
 }
 
 final class LondonStrategicEdgeEmptyDividendTests: XCTestCase {

@@ -336,6 +336,7 @@ struct BuyInvestmentView: View {
 
     private func loadMarketPrice(forceRefresh: Bool = false) {
         guard let stock = selectedStock else { return }
+
         isLoadingPrice = true
         errorMessage = nil
         priceFetchError = nil
@@ -343,13 +344,18 @@ struct BuyInvestmentView: View {
 
         Task {
             do {
-                let isOutdated = latestStoredPrice(for: stock, onOrBefore: purchaseDate)?.tradingDate.map {
+                let isOutdated = latestStoredPrice(
+                    for: stock,
+                    onOrBefore: purchaseDate
+                )?.tradingDate.map {
                     ExpectedClosingDate.isOutdated($0, forTradeOn: purchaseDate)
                 } ?? true
+
                 if forceRefresh || isOutdated {
                     do {
                         let provider: MarketDataProvider
-                        if Int64(stock.providerInstrumentID ?? "") != nil {
+
+                        if stock.londonStrategicEdgeMarket != nil {
                             guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
                                   !apiKey.isEmpty else {
                                 throw MarketPriceLoadError.missingCredential
@@ -362,6 +368,7 @@ struct BuyInvestmentView: View {
                             }
                             provider = TwelveDataProvider(apiKey: apiKey)
                         }
+
                         let endDate = purchaseDate
                         let startDate = Calendar.current.date(
                             byAdding: .day,
@@ -378,7 +385,9 @@ struct BuyInvestmentView: View {
                         )
                     } catch {
                         // Fall back to a stored price, with a visible warning.
-                        guard latestStoredPrice(for: stock, onOrBefore: purchaseDate) != nil else { throw error }
+                        guard latestStoredPrice(for: stock, onOrBefore: purchaseDate) != nil else {
+                            throw error
+                        }
                         priceFetchError = error.localizedDescription
                     }
                 }
@@ -398,48 +407,43 @@ struct BuyInvestmentView: View {
                 } else if MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP",
                           let date = price.tradingDate {
                     let baseCurrency = MarketDataCurrencyCode.normalized(stock.currencyCode ?? "USD")
-                    let storedRate = try? ExchangeRateLookupService().datedRate(
+                    let lookupService = ExchangeRateLookupService()
+                    let lookupDate = Calendar.current.isDateInToday(purchaseDate) ? Date() : date
+
+                    if let storedRate = try? lookupService.datedRate(
                         from: baseCurrency,
                         to: "GBP",
-                        on: Calendar.current.isDateInToday(purchaseDate) ? Date() : date,
+                        on: lookupDate,
                         in: context
-                    )
-
-                    if let storedRate {
+                    ) {
                         exchangeRateText = NSDecimalNumber(decimal: storedRate.rate).stringValue
                         exchangeRateDate = storedRate.rateDate
                     } else {
-                        // If no historical rate is cached, request the rate
-                        // for the same date as the closing share price.
-                        guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
-                              !apiKey.isEmpty else {
-                            throw MarketPriceLoadError.missingCredential
-                        }
-
-                        let provider = TwelveDataProvider(apiKey: apiKey)
-                        let fetchedRate: Decimal
-                        do {
-                            fetchedRate = try await provider.fetchExchangeRate(
-                                from: baseCurrency,
-                                to: "GBP",
-                                on: date
-                            )
-                        } catch let error as MarketDataProviderError {
-                            await ProviderRequestGate.shared.record(error, for: provider.requestQuotaIdentifier, dailyQuotaResetDate: provider.dailyQuotaResetDate(after: Date()))
-                            throw error
-                        }
-
-                        _ = ExchangeRate(
-                            context: context,
-                            rateDate: date,
-                            baseCurrencyCode: baseCurrency,
-                            quoteCurrencyCode: "GBP",
-                            rate: fetchedRate,
-                            sourceIdentifier: "twelve-data"
+                        try await ExchangeRatePreparationService().prepareRates(
+                            for: Set([
+                                HistoricalExchangeRateRequest(
+                                    currencyCode: baseCurrency,
+                                    date: date
+                                )
+                            ]),
+                            in: context
                         )
-                        try context.save()
-                        exchangeRateText = NSDecimalNumber(decimal: fetchedRate).stringValue
-                        exchangeRateDate = date
+
+                        guard let preparedRate = try? lookupService.datedRate(
+                            from: baseCurrency,
+                            to: "GBP",
+                            on: date,
+                            in: context
+                        ) else {
+                            throw ExchangeRateLookupError.rateNotFound(
+                                baseCurrency: baseCurrency,
+                                quoteCurrency: "GBP",
+                                onOrBefore: date
+                            )
+                        }
+
+                        exchangeRateText = NSDecimalNumber(decimal: preparedRate.rate).stringValue
+                        exchangeRateDate = preparedRate.rateDate
                     }
                 }
             } catch {

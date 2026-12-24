@@ -15,7 +15,8 @@ extension Stock {
         manualSector: String? = nil,
         providerInstrumentID: String = "",
         assetType: AssetType = .stock,
-        isWatchlisted: Bool = false
+        isWatchlisted: Bool = false,
+        marketCode: String? = nil
     ) {
         self.init(context: context)
         id = UUID()
@@ -28,6 +29,7 @@ extension Stock {
         self.providerInstrumentID = providerInstrumentID
         assetTypeRawValue = assetType.rawValue
         isActive = true
+        self.marketCode = marketCode
         self.isWatchlisted = isWatchlisted
     }
 

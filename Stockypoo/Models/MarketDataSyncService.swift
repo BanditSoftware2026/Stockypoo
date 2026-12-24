@@ -87,7 +87,8 @@ struct MarketDataSyncService {
                 symbol: symbol,
                 exchangeCode: exchangeCode,
                 currencyCode: currencyCode,
-                providerInstrumentID: storedStock.providerInstrumentID ?? ""
+                providerInstrumentID: storedStock.providerInstrumentID ?? "",
+                marketCode: storedStock.londonStrategicEdgeMarket?.rawValue
             )
 
             let state = try context.marketDataSyncState(

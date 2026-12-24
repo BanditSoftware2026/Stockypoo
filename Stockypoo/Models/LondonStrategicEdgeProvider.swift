@@ -62,13 +62,37 @@ struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
     let name: String
     let pairID: Int64
     let isActive: Bool
+    var market: LondonStrategicEdgeMarket = .ukStocks
+    /// The currency the pair says prices are quoted in (European shares).
+    var quotedCurrency: String? = nil
 
-    var id: String { String(pairID) }
-    var exchangeCode: String { StockExchange.londonStockExchange.rawValue }
-    var countryCode: String { CountryCode.unitedKingdom.rawValue }
-    var currencyCode: String { "GBX" }
-    var assetType: AssetType { .stock }
+    var id: String { "\(market.rawValue):\(pairID)" }
+    var exchangeCode: String { market.exchangeCode }
+    var countryCode: String { market.countryCode?.rawValue ?? "" }
+    var currencyCode: String {
+        if market == .euStocks, let quotedCurrency { return quotedCurrency }
+        return Self.currencyCode(forSymbol: symbol, market: market)
+    }
+    var assetType: AssetType { market == .commodities ? .commodity : .stock }
     var providerInstrumentID: String { String(pairID) }
+
+    /// Commodity symbols are pairs such as XAU/USD, priced in the quote currency.
+    /// A three-letter code from the pair's stock details, if it has one.
+    static func quotedCurrency(unit: String?, currency: String?) -> String? {
+        for candidate in [currency, unit] {
+            let code = candidate?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? ""
+            if code.count == 3, code.allSatisfy(\.isLetter) { return code }
+        }
+        return nil
+    }
+
+    static func currencyCode(forSymbol symbol: String, market: LondonStrategicEdgeMarket) -> String {
+        guard market == .commodities,
+              let quote = symbol.split(separator: "/").dropFirst().first
+        else { return market.currencyCode }
+        let code = quote.uppercased()
+        return code.count == 3 ? code : market.currencyCode
+    }
 }
 
 // MARK: - Provider
@@ -123,12 +147,15 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         return first
     }
 
-    func searchInstruments(matching query: String) async throws -> [LondonStrategicEdgeInstrument] {
+    func searchInstruments(
+        matching query: String,
+        market: LondonStrategicEdgeMarket = .ukStocks
+    ) async throws -> [LondonStrategicEdgeInstrument] {
         let cleanedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanedQuery.isEmpty else { return [] }
 
         let searchItems = [
-            URLQueryItem(name: "market", value: "uk_stocks"),
+            URLQueryItem(name: "market", value: market.rawValue),
             URLQueryItem(name: "q", value: cleanedQuery),
             URLQueryItem(name: "limit", value: "50")
         ]
@@ -137,7 +164,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
             queryItems: searchItems
         )
 
-        let instruments = (response.pairs ?? []).compactMap(Self.instrument(from:))
+        let instruments = (response.pairs ?? []).compactMap { Self.instrument(from: $0, market: market) }
         guard instruments.isEmpty, !cleanedQuery.contains(where: { $0.isWhitespace }) else {
             return instruments
         }
@@ -148,13 +175,13 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         let exactResponse: PairSearchResponse = try await requestJSON(
             path: "/v3/pairs",
             queryItems: [
-                URLQueryItem(name: "market", value: "uk_stocks"),
+                URLQueryItem(name: "market", value: market.rawValue),
                 URLQueryItem(name: "symbol", value: cleanedQuery),
                 URLQueryItem(name: "limit", value: "50")
             ]
         )
 
-        return (exactResponse.pairs ?? []).compactMap(Self.instrument(from:))
+        return (exactResponse.pairs ?? []).compactMap { Self.instrument(from: $0, market: market) }
     }
 
     // MARK: Market data
@@ -166,9 +193,16 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
     ) async throws -> [MarketDataPricePoint] {
         guard startDate <= endDate else { return [] }
 
+        let market = instrument.marketCode.flatMap(LondonStrategicEdgeMarket.init(rawValue:))
+            ?? LondonStrategicEdgeMarket(exchangeCode: instrument.exchangeCode)
+            ?? .ukStocks
+        let selector = Int64(instrument.providerInstrumentID) != nil
+            ? URLQueryItem(name: "pair_id", value: instrument.providerInstrumentID)
+            : URLQueryItem(name: "symbol", value: instrument.symbol)
+
         let csv = try await requestDailyCSV(
-            market: "uk_stocks",
-            selector: URLQueryItem(name: "pair_id", value: instrument.providerInstrumentID),
+            market: market.rawValue,
+            selector: selector,
             from: Self.londonDateFormatter.string(from: startDate),
             to: Self.londonDateFormatter.string(from: endDate),
             // Keep historical quotes unadjusted. Split events adjust holding
@@ -177,7 +211,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
             additionalQueryItems: [URLQueryItem(name: "adjusted", value: "0")]
         )
 
-        let points = try Self.parsePriceCSV(csv)
+        let points = try Self.parsePriceCSV(csv, currencyCode: Self.priceCurrency(for: instrument, market: market))
         guard !points.isEmpty else { throw LondonStrategicEdgeError.noPriceData }
         return points
     }
@@ -206,27 +240,46 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
 
     /// Downloads daily GBP/USD candles and stores their reciprocal as USD/GBP.
     /// LSE publishes GBP_USD as USD per GBP; Stockypoo stores one USD in GBP.
-    func fetchDailyExchangeRates(
-        from startDate: Date,
-        through endDate: Date
-    ) async throws -> [MarketDataExchangeRatePoint] {
+    /// USD/GBP, as required by MarketDataExchangeRateProvider.
+    func fetchDailyExchangeRates(from startDate: Date, through endDate: Date) async throws -> [MarketDataExchangeRatePoint] {
+        try await fetchDailyExchangeRates(base: "USD", quote: "GBP", from: startDate, through: endDate)
+    }
+
+    /// Daily rates for any pair. Uses direct, inverse, or USD-cross rates.
+    func fetchDailyExchangeRates(base: String, quote: String, from startDate: Date, through endDate: Date) async throws -> [MarketDataExchangeRatePoint] {
         guard startDate <= endDate else { return [] }
+        if let direct = try await listedRates(base: base, quote: quote, from: startDate, through: endDate) { return direct }
+        guard base != "USD", quote != "USD",
+              let first = try await listedRates(base: base, quote: "USD", from: startDate, through: endDate),
+              let second = try await listedRates(base: "USD", quote: quote, from: startDate, through: endDate)
+        else { throw LondonStrategicEdgeError.noExchangeRateData }
+        let secondByDay = Dictionary(second.map { ($0.rateDate, $0.rate) }, uniquingKeysWith: { $1 })
+        let crossed = first.compactMap { point in
+            secondByDay[point.rateDate].map {
+                MarketDataExchangeRatePoint(rateDate: point.rateDate, baseCurrencyCode: base, quoteCurrencyCode: quote, rate: point.rate * $0)
+            }
+        }
+        guard !crossed.isEmpty else { throw LondonStrategicEdgeError.noExchangeRateData }
+        return crossed
+    }
 
-        let csv = try await requestDailyCSV(
-            market: "forex",
-            selector: URLQueryItem(name: "symbol", value: "GBP_USD"),
-            from: Self.utcDateFormatter.string(from: startDate),
-            to: Self.utcDateFormatter.string(from: endDate)
-        )
-
+    private func listedRates(base: String, quote: String, from startDate: Date, through endDate: Date) async throws -> [MarketDataExchangeRatePoint]? {
         let firstDay = Self.utcStartOfDay(for: startDate)
         let lastDay = Self.utcStartOfDay(for: endDate)
-        let points = Self.parseForexCSV(csv).filter { point in
-            point.rateDate >= firstDay && point.rateDate <= lastDay
+        for inverted in [true, false] {
+            let symbol = inverted ? "(quote)_(base)" : "(base)_(quote)"
+            do {
+                let csv = try await requestDailyCSV(
+                    market: "forex", selector: URLQueryItem(name: "symbol", value: symbol),
+                    from: Self.utcDateFormatter.string(from: startDate),
+                    to: Self.utcDateFormatter.string(from: endDate)
+                )
+                let points = Self.parseForexCSV(csv, base: base, quote: quote, inverted: inverted)
+                    .filter { $0.rateDate >= firstDay && $0.rateDate <= lastDay }
+                if !points.isEmpty { return points }
+            } catch LondonStrategicEdgeError.httpStatus(404, _) { continue }
         }
-
-        guard !points.isEmpty else { throw LondonStrategicEdgeError.noExchangeRateData }
-        return points
+        return nil
     }
 
     func fetchDividendEvents(
@@ -235,6 +288,9 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         through endDate: Date
     ) async throws -> [MarketDataDividendEvent] {
         guard startDate <= endDate else { return [] }
+        // Commodities pay no dividends. European share dividends are skipped
+        // until the dividend dataset's symbols for them are confirmed.
+        guard !Self.skipsCorporateActions(instrument) else { return [] }
 
         // The MCP corporate-actions catalogue provides the complete UK
         // dividend history, including payment and record dates. Keep the
@@ -302,17 +358,38 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         }
     }
 
+    static func skipsCorporateActions(_ instrument: MarketDataInstrument) -> Bool {
+        [LondonStrategicEdgeMarket.commodities.rawValue, LondonStrategicEdgeMarket.euStocks.rawValue]
+            .contains(instrument.marketCode)
+    }
+
+    /// Commodities are quoted in their pair's second currency. European shares
+    /// keep the currency stored when they were added. Other markets use the
+    /// market's own.
+    static func priceCurrency(
+        for instrument: MarketDataInstrument,
+        market: LondonStrategicEdgeMarket
+    ) -> String {
+        switch market {
+        case .euStocks where !instrument.currencyCode.isEmpty:
+            return instrument.currencyCode.uppercased()
+        default:
+            return LondonStrategicEdgeInstrument.currencyCode(forSymbol: instrument.symbol, market: market)
+        }
+    }
+
     // MARK: Company profile
 
     func fetchCompanyProfile(
         symbol: String,
         countryCode: String,
-        companyName: String
+        companyName: String,
+        marketCode: String?
     ) async throws -> CompanyProfileClassification? {
         // Profile symbols don't follow the price symbols (Lloyds is LLOY.L,
         // Shell is also SHEL), so take the symbol from the dataset's catalogue.
         // Two words narrow common names; one word is the fallback.
-        let words = Self.nameWords(companyName)
+        let words = Self.searchWords(companyName)
         var queries = [words.prefix(2).joined(separator: " "), words.first ?? ""]
         if words.isEmpty { queries = [symbol] }
         if words.count < 2 { queries = Array(queries.prefix(1)) }
@@ -329,7 +406,8 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
                 in: catalogue.series,
                 symbol: symbol,
                 countryCode: countryCode,
-                companyName: companyName
+                companyName: companyName,
+                marketCode: marketCode
             ) {
                 return try await companyProfile(catalogueSymbol: profileSymbol)
             }
@@ -353,18 +431,108 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         }
     }
 
+    /// Splits from the catalogue entry with this pair ID.
+    private func pairSplits(
+        for instrument: MarketDataInstrument,
+        pairID: Int64,
+        market: LondonStrategicEdgeMarket,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataStockSplitEvent] {
+        var data = try await requestData(
+            path: "/v3/pairs",
+            queryItems: [
+                URLQueryItem(name: "market", value: market.rawValue),
+                URLQueryItem(name: "q", value: instrument.symbol),
+                URLQueryItem(name: "limit", value: "50")
+            ]
+        )
+        var events = try Self.stockSplits(fromPairsJSON: data, pairID: pairID)
+        if events == nil {
+            // Tickers with punctuation only resolve through the exact route.
+            data = try await requestData(
+                path: "/v3/pairs",
+                queryItems: [
+                    URLQueryItem(name: "market", value: market.rawValue),
+                    URLQueryItem(name: "symbol", value: instrument.symbol),
+                    URLQueryItem(name: "limit", value: "50")
+                ]
+            )
+            events = try Self.stockSplits(fromPairsJSON: data, pairID: pairID)
+        }
+        let first = Self.utcStartOfDay(for: startDate)
+        let last = Self.utcStartOfDay(for: endDate)
+        return (events ?? []).filter { $0.effectiveDate >= first && $0.effectiveDate <= last }
+    }
+
+    /// Reads one pair's `splits` array from a /v3/pairs response, or nil when
+    /// that pair is not in the response. The volume factor is the share-count
+    /// multiplier: 2.0 is a 2-for-1 split and 0.1 is a 1-for-10 consolidation.
+    static func stockSplits(
+        fromPairsJSON data: Data,
+        pairID: Int64
+    ) throws -> [MarketDataStockSplitEvent]? {
+        let response: PairSearchResponse
+        do {
+            response = try JSONDecoder().decode(PairSearchResponse.self, from: data)
+        } catch {
+            throw LondonStrategicEdgeError.invalidResponse
+        }
+        guard let pair = response.pairs?.first(where: { $0.pairID == pairID }) else { return nil }
+
+        return (pair.splits ?? []).compactMap { row -> MarketDataStockSplitEvent? in
+            guard let dateText = row.date,
+                  let date = utcDateFormatter.date(from: dateText) else { return nil }
+            let volume = row.volumeFactor ?? row.priceFactor.map { 1 / $0 }
+            guard let volume, volume > 0, volume != 1,
+                  let (newShares, oldShares) = shareRatio(volume) else { return nil }
+            return MarketDataStockSplitEvent(
+                effectiveDate: utcStartOfDay(for: date),
+                numerator: Decimal(newShares),
+                denominator: Decimal(oldShares)
+            )
+        }.sorted { $0.effectiveDate < $1.effectiveDate }
+    }
+
+    /// Converts a share-count multiplier to a small integer ratio without
+    /// introducing binary floating-point artefacts.
+    private static func shareRatio(_ value: Double) -> (Int, Int)? {
+        for oldShares in 1...100 {
+            let scaled = value * Double(oldShares)
+            let newShares = scaled.rounded()
+            if newShares >= 1, abs(scaled - newShares) < 1e-6 {
+                return (Int(newShares), oldShares)
+            }
+        }
+        return nil
+    }
+
     func fetchStockSplits(
         for instrument: MarketDataInstrument,
         from startDate: Date,
         through endDate: Date
     ) async throws -> [MarketDataStockSplitEvent] {
         guard startDate <= endDate else { return [] }
+        // Commodities have no splits.
+        guard instrument.marketCode != LondonStrategicEdgeMarket.commodities.rawValue else { return [] }
 
         if ["LSE", "AIM"].contains(instrument.exchangeCode.uppercased()) {
             let actions = try await LondonStrategicEdgeMCPClient(apiKey: apiKey, session: session)
                 .corporateActions(for: instrument, from: startDate, through: endDate)
             return actions.splits
         }
+
+        // The pair catalogue lists each listing's splits by pair ID, keeping
+        // same-ticker listings in different markets separate.
+        if let pairID = Int64(instrument.providerInstrumentID),
+           let market = instrument.marketCode.flatMap(LondonStrategicEdgeMarket.init(rawValue:)) {
+            return try await pairSplits(
+                for: instrument, pairID: pairID, market: market,
+                from: startDate, through: endDate
+            )
+        }
+        // A European share without a pair ID has no safe symbol-only lookup.
+        guard instrument.marketCode != LondonStrategicEdgeMarket.euStocks.rawValue else { return [] }
 
         let restStartDate = try await restReferenceHistoryStartDate().map {
             max(startDate, $0)
@@ -552,11 +720,11 @@ extension LondonStrategicEdgeProvider {
     /// LSE's daily Forex export timestamps each candle at the start of its
     /// New York trading day (the UTC evening before the session date). When
     /// the CSV has no explicit date column, the session date is the next UTC day.
-    static func parseForexCSV(_ text: String) -> [MarketDataExchangeRatePoint] {
+    static func parseForexCSV(_ text: String, base: String = "USD", quote: String = "GBP", inverted: Bool = true) -> [MarketDataExchangeRatePoint] {
         guard let table = CSVTable(text) else { return [] }
 
         let points = table.rows.compactMap { row -> MarketDataExchangeRatePoint? in
-            guard let gbpUSD = table.decimal("close", in: row), gbpUSD > .zero else {
+            guard let close = table.decimal("close", in: row), close > .zero else {
                 return nil
             }
 
@@ -569,9 +737,9 @@ extension LondonStrategicEdgeProvider {
 
             return MarketDataExchangeRatePoint(
                 rateDate: utcStartOfDay(for: rateDate),
-                baseCurrencyCode: "USD",
-                quoteCurrencyCode: "GBP",
-                rate: Decimal(1) / gbpUSD
+                baseCurrencyCode: base,
+                quoteCurrencyCode: quote,
+                rate: inverted ? Decimal(1) / close : close
             )
         }
 
@@ -624,17 +792,29 @@ extension LondonStrategicEdgeProvider {
         }.sorted { $0.exDate < $1.exDate }
     }
 
+    /// Exchange suffixes in the profile catalogue. .PA and .AS appear in
+    /// LSE's data; the others follow the same convention but are unconfirmed.
+    private static let europeanSuffixes = [
+        ".PA", ".AS", ".DE", ".MI", ".MC", ".BR", ".HE", ".ST", ".OL", ".CO", ".LS", ".VI", ".IR", ".SW"
+    ]
+
     /// Picks this listing's symbol from catalogue search results. The country
     /// and company name must match, so an ADR or leveraged ETP isn't chosen.
     static func profileSymbol(
         in series: [CompanyProfileSeries],
         symbol: String,
         countryCode: String,
-        companyName: String
+        companyName: String,
+        marketCode: String? = nil
     ) -> String? {
         func base(_ value: String) -> String {
+            // Only known exchange suffixes are dropped, so share classes
+            // such as BRK.B stay distinct.
             var text = value.uppercased()
-            if text.hasSuffix(".L") { text.removeLast(2) }
+            for suffix in [".TO", ".NE", ".CN", ".L", ".V"] + europeanSuffixes where text.hasSuffix(suffix) {
+                text.removeLast(suffix.count)
+                break
+            }
             return text.trimmingCharacters(in: CharacterSet(charactersIn: "."))
         }
 
@@ -644,15 +824,42 @@ extension LondonStrategicEdgeProvider {
             (country.isEmpty || $0.country?.uppercased() == country)
                 && (firstWord == nil || nameWords($0.name ?? "").first == firstWord)
         }
+        // A bare European ticker also names US and Canadian listings (MC,
+        // OR, ASML), so prefer the entry with a European exchange suffix.
+        if marketCode == LondonStrategicEdgeMarket.euStocks.rawValue,
+           let european = candidates.first(where: {
+               let upper = $0.symbol.uppercased()
+               return europeanSuffixes.contains { upper.hasSuffix($0) } && base($0.symbol) == base(symbol)
+           }) {
+            return european.symbol
+        }
         let exact = candidates.first { $0.symbol.uppercased() == symbol.uppercased() }
         return (exact ?? candidates.first { base($0.symbol) == base(symbol) })?.symbol
     }
 
+    /// Words used to compare names. Accents are folded (Moët is moet).
     private static func nameWords(_ name: String) -> [String] {
-        name.lowercased()
+        words(in: name, foldingAccents: true)
+    }
+
+    /// Words used to search the catalogue. Search is accent-sensitive, so
+    /// accents stay (searching "Oreal" finds Borealis, not L'Oréal).
+    static func searchWords(_ name: String) -> [String] {
+        words(in: name, foldingAccents: false)
+    }
+
+    /// A lone letter from an apostrophe (L'Oréal) is dropped when other
+    /// words remain.
+    private static func words(in name: String, foldingAccents: Bool) -> [String] {
+        let text = foldingAccents
+            ? name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+            : name
+        let words = text.lowercased()
             .split { !$0.isLetter && !$0.isNumber }
             .map(String.init)
             .filter { $0 != "the" }
+        let longer = words.filter { $0.count > 1 }
+        return longer.isEmpty ? words : longer
     }
 
     /// Parses a company profile export for one catalogue symbol.
@@ -668,7 +875,10 @@ extension LondonStrategicEdgeProvider {
             sector: StockClassification.cleaned(table.value("sector", in: row)),
             industry: StockClassification.cleaned(table.value("industry", in: row)),
             beta: beta,
-            providerUpdatedAt: table.date("updated_at", in: row, using: utcTimestampFormatter)
+            providerUpdatedAt: table.date("updated_at", in: row, using: utcTimestampFormatter),
+            countryCode: StockClassification.cleaned(
+                table.value("country", in: row) ?? table.value("country_code", in: row)
+            )
         )
     }
 
@@ -747,7 +957,10 @@ extension LondonStrategicEdgeProvider {
     }
 
     /// Parses a daily share-price export into price points, oldest first.
-    static func parsePriceCSV(_ text: String) throws -> [MarketDataPricePoint] {
+    static func parsePriceCSV(
+        _ text: String,
+        currencyCode: String = "GBX"
+    ) throws -> [MarketDataPricePoint] {
         guard let table = CSVTable(text) else {
             throw LondonStrategicEdgeError.noPriceData
         }
@@ -777,14 +990,17 @@ extension LondonStrategicEdgeProvider {
                 closePrice: close,
                 adjustedClosePrice: nil,
                 volume: volume,
-                currencyCode: "GBX"
+                currencyCode: currencyCode
             )
         }
 
         return points.sorted { $0.tradingDate < $1.tradingDate }
     }
 
-    private static func instrument(from pair: Pair) -> LondonStrategicEdgeInstrument? {
+    private static func instrument(
+        from pair: Pair,
+        market: LondonStrategicEdgeMarket
+    ) -> LondonStrategicEdgeInstrument? {
         guard
             let symbol = pair.symbol?.trimmingCharacters(in: .whitespacesAndNewlines),
             !symbol.isEmpty,
@@ -797,7 +1013,12 @@ extension LondonStrategicEdgeProvider {
             symbol: symbol,
             name: name,
             pairID: pairID,
-            isActive: pair.active ?? true
+            isActive: pair.active ?? true,
+            market: market,
+            quotedCurrency: LondonStrategicEdgeInstrument.quotedCurrency(
+                unit: pair.stockDetails?.priceUnit,
+                currency: pair.stockDetails?.currency
+            )
         )
     }
 }
@@ -859,7 +1080,7 @@ private extension LondonStrategicEdgeProvider {
 
 // MARK: - Response models
 
-private extension LondonStrategicEdgeProvider {
+extension LondonStrategicEdgeProvider {
     struct UsageResponse: Decodable {
         let plan: String?
         let markets: [String]?
@@ -885,12 +1106,38 @@ private extension LondonStrategicEdgeProvider {
         let name: String?
         let pairID: Int64?
         let symbol: String?
+        let stockDetails: StockDetails?
+        let splits: [SplitRow]?
+
+        struct SplitRow: Decodable {
+            let date: String?
+            let priceFactor: Double?
+            let volumeFactor: Double?
+
+            enum CodingKeys: String, CodingKey {
+                case date
+                case priceFactor = "price_factor"
+                case volumeFactor = "volume_factor"
+            }
+        }
+
+        struct StockDetails: Decodable {
+            let currency: String?
+            let priceUnit: String?
+
+            enum CodingKeys: String, CodingKey {
+                case currency
+                case priceUnit = "price_unit"
+            }
+        }
 
         enum CodingKeys: String, CodingKey {
             case active
             case name
             case pairID = "pair_id"
             case symbol
+            case stockDetails = "stock_details"
+            case splits
         }
     }
 }

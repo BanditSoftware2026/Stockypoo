@@ -326,96 +326,48 @@ struct ExchangeRatePreparationService {
         for requests: Set<HistoricalExchangeRateRequest>,
         in context: NSManagedObjectContext
     ) async throws {
-        // The London Strategic Edge feed can return a complete daily USD/GBP
-        // range in one request, avoiding one API call for every dividend date.
-        // Preserve valid rates already stored for a requested payment date.
-        // In particular, do not replace an explicitly stored historical rate
-        // with a provider's newer revision during an otherwise idempotent
-        // backfill.
-        let usdDates = await context.perform {
-            requests
-                .filter { MarketDataCurrencyCode.normalized($0.currencyCode) == "USD" }
-                .filter { request in
-                    do {
-                        _ = try ExchangeRateLookupService().rate(
-                            from: "USD",
-                            to: "GBP",
-                            on: request.date,
-                            in: context
-                        )
-                        return false
-                    } catch {
-                        return true
-                    }
-                }
-                .map(\.date)
+        // One ranged download per currency avoids a call for every date.
+        // Rates already stored are never overwritten.
+        let missing = await context.perform {
+            requests.filter { request in
+                let currency = MarketDataCurrencyCode.normalized(request.currencyCode)
+                return currency != "GBP" && (try? ExchangeRateLookupService().rate(
+                    from: currency, to: "GBP", on: request.date, in: context
+                )) == nil
+            }
         }
-        if let firstDate = usdDates.min(),
-           let lastDate = usdDates.max(),
-           let key = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
+        if let key = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
            !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            do {
-                let provider = LondonStrategicEdgeProvider(apiKey: key)
-                let points = try await provider.fetchDailyExchangeRates(
-                    from: firstDate,
-                    through: lastDate
-                )
-                try await context.perform {
-                    for point in points where point.rate > .zero {
-                        // The requested range may span dates that already
-                        // have valid cached rates. Never overwrite those.
-                        do {
-                            _ = try ExchangeRateLookupService().rate(
-                                from: point.baseCurrencyCode,
-                                to: point.quoteCurrencyCode,
-                                on: point.rateDate,
-                                in: context
+            let provider = LondonStrategicEdgeProvider(apiKey: key)
+            let byCurrency = Dictionary(grouping: missing) { MarketDataCurrencyCode.normalized($0.currencyCode) }
+            for (currency, group) in byCurrency.sorted(by: { $0.key < $1.key }) {
+                guard let first = group.map(\.date).min(), let last = group.map(\.date).max() else { continue }
+                do {
+                    let points = try await provider.fetchDailyExchangeRates(
+                        base: currency, quote: "GBP",
+                        from: Self.lookbackStart(for: first), through: last
+                    )
+                    try await context.perform {
+                        for point in points where point.rate > .zero {
+                            let day = ExchangeRateLookupService.calendar.startOfDay(for: point.rateDate)
+                            let nextDay = ExchangeRateLookupService.calendar.date(byAdding: .day, value: 1, to: day) ?? day
+                            let existing = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
+                            existing.predicate = NSPredicate(
+                                format: "baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@ AND rateDate >= %@ AND rateDate < %@",
+                                currency, "GBP", day as NSDate, nextDay as NSDate
                             )
-                            continue
-                        } catch is ExchangeRateLookupError {
-                            // No usable cached rate for this day; store provider data.
+                            guard try context.count(for: existing) == 0 else { continue }
+                            _ = ExchangeRate(
+                                context: context, rateDate: day,
+                                baseCurrencyCode: currency, quoteCurrencyCode: "GBP",
+                                rate: point.rate, sourceIdentifier: provider.identifier
+                            )
                         }
-
-                        let rateDay = ExchangeRateLookupService.calendar.startOfDay(
-                            for: point.rateDate
-                        )
-                        let nextDay = ExchangeRateLookupService.calendar.date(
-                            byAdding: .day,
-                            value: 1,
-                            to: rateDay
-                        ) ?? rateDay
-                        let rateRequest = NSFetchRequest<ExchangeRate>(
-                            entityName: "ExchangeRate"
-                        )
-                        rateRequest.predicate = NSPredicate(
-                            format: "baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@ AND rateDate >= %@ AND rateDate < %@",
-                            point.baseCurrencyCode,
-                            point.quoteCurrencyCode,
-                            rateDay as NSDate,
-                            nextDay as NSDate
-                        )
-                        rateRequest.fetchLimit = 1
-                        let storedRate = try context.fetch(rateRequest).first
-                            ?? ExchangeRate(
-                                context: context,
-                                rateDate: rateDay,
-                                baseCurrencyCode: point.baseCurrencyCode,
-                                quoteCurrencyCode: point.quoteCurrencyCode,
-                                rate: point.rate,
-                                sourceIdentifier: provider.identifier
-                            )
-                        storedRate.rateDate = rateDay
-                        storedRate.baseCurrencyCode = point.baseCurrencyCode
-                        storedRate.quoteCurrencyCode = point.quoteCurrencyCode
-                        storedRate.rate = NSDecimalNumber(decimal: point.rate)
-                        storedRate.sourceIdentifier = provider.identifier
-                        storedRate.fetchedAt = Date()
+                        if context.hasChanges { try context.save() }
                     }
-                    if context.hasChanges { try context.save() }
+                } catch {
+                    exchangeRateLogger.error("Fetching \(currency, privacy: .public)/GBP history failed: \(error.localizedDescription, privacy: .public)")
                 }
-            } catch {
-                // Fall back to the existing per-date provider lookup below.
-                exchangeRateLogger.error("Fetching historical USD exchange rates failed: \(error.localizedDescription, privacy: .public)")
             }
         }
 
@@ -485,51 +437,39 @@ struct ExchangeRatePreparationService {
         }
     }
 
+    /// Weekends and holidays have no candle, so requests start a week early.
+    private static func lookbackStart(for date: Date) -> Date {
+        ExchangeRateLookupService.calendar.date(byAdding: .day, value: -7, to: date) ?? date
+    }
+
+    /// London Strategic Edge first, then Twelve Data when a key is saved.
     private func fetchRate(
         from currency: String,
         on date: Date
     ) async throws -> (rate: Decimal, rateDate: Date, sourceIdentifier: String) {
-        if let key = try MarketDataCredentialStore.credential(for: .twelveData),
+        var failure: Error = ExchangeRateLookupError.rateNotFound(
+            baseCurrency: currency, quoteCurrency: "GBP", onOrBefore: date
+        )
+        if let key = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
            !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             do {
-                let provider = TwelveDataProvider(apiKey: key)
-                let rate = try await provider.fetchExchangeRate(
-                    from: currency,
-                    to: "GBP",
-                    on: date
+                let provider = LondonStrategicEdgeProvider(apiKey: key)
+                let points = try await provider.fetchDailyExchangeRates(
+                    base: currency, quote: "GBP",
+                    from: Self.lookbackStart(for: date), through: date
                 )
-                return (rate, ExchangeRateLookupService.calendar.startOfDay(for: date), provider.identifier)
-            } catch {
-                // The LSE feed is a useful fallback for USD/GBP.
-                guard currency == "USD" else { throw error }
-            }
+                if let point = points.max(by: { $0.rateDate < $1.rateDate }), point.rate > .zero {
+                    return (point.rate, point.rateDate, provider.identifier)
+                }
+            } catch { failure = error }
         }
-
-        guard currency == "USD",
-              let key = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
-              !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw ExchangeRateLookupError.rateNotFound(
-                baseCurrency: currency,
-                quoteCurrency: "GBP",
-                onOrBefore: date
-            )
+        if let key = try MarketDataCredentialStore.credential(for: .twelveData),
+           !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let provider = TwelveDataProvider(apiKey: key)
+            let rate = try await provider.fetchExchangeRate(from: currency, to: "GBP", on: date)
+            return (rate, ExchangeRateLookupService.calendar.startOfDay(for: date), provider.identifier)
         }
-
-        let provider = LondonStrategicEdgeProvider(apiKey: key)
-        let points = try await provider.fetchDailyExchangeRates(
-            from: date,
-            through: date
-        )
-        guard let point = points.max(by: { $0.rateDate < $1.rateDate }),
-              point.rate > .zero else {
-            throw ExchangeRateLookupError.rateNotFound(
-                baseCurrency: currency,
-                quoteCurrency: "GBP",
-                onOrBefore: date
-            )
-        }
-
-        return (point.rate, point.rateDate, provider.identifier)
+        throw failure
     }
 }
 
