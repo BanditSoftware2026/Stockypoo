@@ -270,6 +270,14 @@ struct InvestmentDetailView: View {
         }
     }
 
+    /// Short ranges need the day, or month labels repeat.
+    private func dateAxisFormat(from start: Date?, to end: Date?) -> Date.FormatStyle {
+        guard let start, let end, end.timeIntervalSince(start) < 100 * 24 * 60 * 60 else {
+            return .dateTime.month(.abbreviated).year()
+        }
+        return .dateTime.day().month(.abbreviated)
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -390,17 +398,23 @@ struct InvestmentDetailView: View {
                     AxisMarks(values: .automatic(desiredCount: 4)) { _ in
                         AxisGridLine()
                         AxisTick()
-                        AxisValueLabel(format: .dateTime.month(.abbreviated).year())
+                        AxisValueLabel(
+                            format: dateAxisFormat(
+                                from: history.first?.date,
+                                to: history.last?.date
+                            )
+                        )
                     }
                 }
                 .chartYAxis {
-                    AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+                    AxisMarks(values: .automatic(desiredCount: 5)) { value in
                         AxisGridLine()
                         AxisTick()
-                        AxisValueLabel(
-                            format: .currency(code: "GBP")
-                                .precision(.fractionLength(0))
-                        )
+                        AxisValueLabel {
+                            if let amount = value.as(Double.self) {
+                                Text(CompactCurrencyAxisFormatter.string(from: amount))
+                            }
+                        }
                     }
                 }
                 .chartYScale(domain: .automatic(includesZero: false))
