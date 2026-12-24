@@ -236,6 +236,34 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
         XCTAssertTrue(splits.isEmpty)
     }
 
+    func testPairSplitsAreReadForTheMatchingPairOnly() throws {
+        let json = """
+        {"pairs":[
+        {"pair_id":1,"symbol":"RY","splits":[
+          {"date":"2006-03-23","price_factor":0.5,"type":"split","volume_factor":2.0}]},
+        {"pair_id":2,"symbol":"TLRY","splits":[
+          {"date":"2025-12-02","price_factor":10.0,"type":"consolidation","volume_factor":0.1}]},
+        {"pair_id":3,"symbol":"FURY","splits":[
+          {"date":"2020-10-09","price_factor":1.4285714285714286,"type":"consolidation","volume_factor":0.7}]}
+        ]}
+        """
+        let data = Data(json.utf8)
+
+        let ry = try XCTUnwrap(LondonStrategicEdgeProvider.stockSplits(fromPairsJSON: data, pairID: 1))
+        XCTAssertEqual(ry.count, 1)
+        XCTAssertEqual(ry[0].ratio, 2)
+
+        let tlry = try XCTUnwrap(LondonStrategicEdgeProvider.stockSplits(fromPairsJSON: data, pairID: 2))
+        XCTAssertEqual(tlry[0].numerator, 1)
+        XCTAssertEqual(tlry[0].denominator, 10)
+
+        let fury = try XCTUnwrap(LondonStrategicEdgeProvider.stockSplits(fromPairsJSON: data, pairID: 3))
+        XCTAssertEqual(fury[0].numerator, 7)
+        XCTAssertEqual(fury[0].denominator, 10)
+
+        XCTAssertNil(try LondonStrategicEdgeProvider.stockSplits(fromPairsJSON: data, pairID: 99))
+    }
+
     func testEuropeanSharesKeepTheirQuotedCurrency() throws {
         let json = """
         {"pairs":[{"active":true,"name":"ASML Holding NV","pair_id":25000000036,"symbol":"ASML",

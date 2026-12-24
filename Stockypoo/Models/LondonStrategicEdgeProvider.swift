@@ -175,7 +175,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         let exactResponse: PairSearchResponse = try await requestJSON(
             path: "/v3/pairs",
             queryItems: [
-                URLQueryItem(name: "market", value: "uk_stocks"),
+                URLQueryItem(name: "market", value: market.rawValue),
                 URLQueryItem(name: "symbol", value: cleanedQuery),
                 URLQueryItem(name: "limit", value: "50")
             ]
@@ -431,21 +431,108 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         }
     }
 
+    /// Splits from the catalogue entry with this pair ID.
+    private func pairSplits(
+        for instrument: MarketDataInstrument,
+        pairID: Int64,
+        market: LondonStrategicEdgeMarket,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataStockSplitEvent] {
+        var data = try await requestData(
+            path: "/v3/pairs",
+            queryItems: [
+                URLQueryItem(name: "market", value: market.rawValue),
+                URLQueryItem(name: "q", value: instrument.symbol),
+                URLQueryItem(name: "limit", value: "50")
+            ]
+        )
+        var events = try Self.stockSplits(fromPairsJSON: data, pairID: pairID)
+        if events == nil {
+            // Tickers with punctuation only resolve through the exact route.
+            data = try await requestData(
+                path: "/v3/pairs",
+                queryItems: [
+                    URLQueryItem(name: "market", value: market.rawValue),
+                    URLQueryItem(name: "symbol", value: instrument.symbol),
+                    URLQueryItem(name: "limit", value: "50")
+                ]
+            )
+            events = try Self.stockSplits(fromPairsJSON: data, pairID: pairID)
+        }
+        let first = Self.utcStartOfDay(for: startDate)
+        let last = Self.utcStartOfDay(for: endDate)
+        return (events ?? []).filter { $0.effectiveDate >= first && $0.effectiveDate <= last }
+    }
+
+    /// Reads one pair's `splits` array from a /v3/pairs response, or nil when
+    /// that pair is not in the response. The volume factor is the share-count
+    /// multiplier: 2.0 is a 2-for-1 split and 0.1 is a 1-for-10 consolidation.
+    static func stockSplits(
+        fromPairsJSON data: Data,
+        pairID: Int64
+    ) throws -> [MarketDataStockSplitEvent]? {
+        let response: PairSearchResponse
+        do {
+            response = try JSONDecoder().decode(PairSearchResponse.self, from: data)
+        } catch {
+            throw LondonStrategicEdgeError.invalidResponse
+        }
+        guard let pair = response.pairs?.first(where: { $0.pairID == pairID }) else { return nil }
+
+        return (pair.splits ?? []).compactMap { row -> MarketDataStockSplitEvent? in
+            guard let dateText = row.date,
+                  let date = utcDateFormatter.date(from: dateText) else { return nil }
+            let volume = row.volumeFactor ?? row.priceFactor.map { 1 / $0 }
+            guard let volume, volume > 0, volume != 1,
+                  let (newShares, oldShares) = shareRatio(volume) else { return nil }
+            return MarketDataStockSplitEvent(
+                effectiveDate: utcStartOfDay(for: date),
+                numerator: Decimal(newShares),
+                denominator: Decimal(oldShares)
+            )
+        }.sorted { $0.effectiveDate < $1.effectiveDate }
+    }
+
+    /// Converts a share-count multiplier to a small integer ratio without
+    /// introducing binary floating-point artefacts.
+    private static func shareRatio(_ value: Double) -> (Int, Int)? {
+        for oldShares in 1...100 {
+            let scaled = value * Double(oldShares)
+            let newShares = scaled.rounded()
+            if newShares >= 1, abs(scaled - newShares) < 1e-6 {
+                return (Int(newShares), oldShares)
+            }
+        }
+        return nil
+    }
+
     func fetchStockSplits(
         for instrument: MarketDataInstrument,
         from startDate: Date,
         through endDate: Date
     ) async throws -> [MarketDataStockSplitEvent] {
         guard startDate <= endDate else { return [] }
-        // Commodities have no splits. European share splits are skipped for
-        // the same reason as their dividends.
-        guard !Self.skipsCorporateActions(instrument) else { return [] }
+        // Commodities have no splits.
+        guard instrument.marketCode != LondonStrategicEdgeMarket.commodities.rawValue else { return [] }
 
         if ["LSE", "AIM"].contains(instrument.exchangeCode.uppercased()) {
             let actions = try await LondonStrategicEdgeMCPClient(apiKey: apiKey, session: session)
                 .corporateActions(for: instrument, from: startDate, through: endDate)
             return actions.splits
         }
+
+        // The pair catalogue lists each listing's splits by pair ID, keeping
+        // same-ticker listings in different markets separate.
+        if let pairID = Int64(instrument.providerInstrumentID),
+           let market = instrument.marketCode.flatMap(LondonStrategicEdgeMarket.init(rawValue:)) {
+            return try await pairSplits(
+                for: instrument, pairID: pairID, market: market,
+                from: startDate, through: endDate
+            )
+        }
+        // A European share without a pair ID has no safe symbol-only lookup.
+        guard instrument.marketCode != LondonStrategicEdgeMarket.euStocks.rawValue else { return [] }
 
         let restStartDate = try await restReferenceHistoryStartDate().map {
             max(startDate, $0)
@@ -1018,6 +1105,19 @@ extension LondonStrategicEdgeProvider {
         let pairID: Int64?
         let symbol: String?
         let stockDetails: StockDetails?
+        let splits: [SplitRow]?
+
+        struct SplitRow: Decodable {
+            let date: String?
+            let priceFactor: Double?
+            let volumeFactor: Double?
+
+            enum CodingKeys: String, CodingKey {
+                case date
+                case priceFactor = "price_factor"
+                case volumeFactor = "volume_factor"
+            }
+        }
 
         struct StockDetails: Decodable {
             let currency: String?
@@ -1035,6 +1135,7 @@ extension LondonStrategicEdgeProvider {
             case pairID = "pair_id"
             case symbol
             case stockDetails = "stock_details"
+            case splits
         }
     }
 }
