@@ -21,6 +21,7 @@ struct SellInvestmentView: View {
     @State private var marketPrice: Decimal?
     @State private var marketPriceDate: Date?
     @State private var priceFetchError: String?
+    @State private var exchangeRateDate: Date?
     @State private var isLoadingPrice = false
     @State private var isSelling = false
     @State private var errorMessage: String?
@@ -322,6 +323,12 @@ struct SellInvestmentView: View {
                       MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP" {
                 TextField("GBP per 1 \(stock.currencyCode ?? "foreign currency")", text: $exchangeRateText)
                     .keyboardType(.decimalPad)
+                if let exchangeRateDate {
+                    LabeledContent(
+                        "Exchange rate date",
+                        value: exchangeRateDate.formatted(date: .abbreviated, time: .omitted)
+                    )
+                }
                 Text("Enter how many pounds one unit of the trading currency is worth. The rate is saved with the simulated sale.")
                     .font(.caption)
                     .foregroundColor(.secondary)
@@ -417,6 +424,7 @@ struct SellInvestmentView: View {
         isLoadingPrice = true
         errorMessage = nil
         priceFetchError = nil
+        exchangeRateDate = nil
 
         Task {
             do {
@@ -473,13 +481,14 @@ struct SellInvestmentView: View {
                     exchangeRateText = "0.01"
                 } else if MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP" {
                     let baseCurrency = MarketDataCurrencyCode.normalized(stock.currencyCode ?? "USD")
-                    if let storedRate = try? ExchangeRateLookupService().rate(
+                    if let storedRate = try? ExchangeRateLookupService().datedRate(
                         from: baseCurrency,
                         to: "GBP",
-                        on: date,
+                        on: Date(),
                         in: context
                     ) {
-                        exchangeRateText = NSDecimalNumber(decimal: storedRate).stringValue
+                        exchangeRateText = NSDecimalNumber(decimal: storedRate.rate).stringValue
+                        exchangeRateDate = storedRate.rateDate
                     } else {
                         guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
                               !apiKey.isEmpty else {
@@ -507,6 +516,7 @@ struct SellInvestmentView: View {
                         )
                         try context.save()
                         exchangeRateText = NSDecimalNumber(decimal: fetchedRate).stringValue
+                        exchangeRateDate = date
                     }
                 }
             } catch {
@@ -549,18 +559,19 @@ struct SellInvestmentView: View {
             )
 
             if MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP" {
+                let rateDay = exchangeRateDate ?? marketPriceDate
                 let rateRequest = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
                 rateRequest.fetchLimit = 1
                 rateRequest.predicate = NSPredicate(
                     format: "rateDate == %@ AND baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@",
-                    marketPriceDate as NSDate,
+                    rateDay as NSDate,
                     MarketDataCurrencyCode.normalized(stock.currencyCode ?? "USD"),
                     "GBP"
                 )
                 if try context.fetch(rateRequest).isEmpty {
                     _ = ExchangeRate(
                         context: context,
-                        rateDate: marketPriceDate,
+                        rateDate: rateDay,
                         baseCurrencyCode: MarketDataCurrencyCode.normalized(stock.currencyCode ?? "USD"),
                         quoteCurrencyCode: "GBP",
                         rate: exchangeRate,
