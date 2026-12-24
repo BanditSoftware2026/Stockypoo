@@ -220,8 +220,6 @@ struct PortfolioDetailView: View {
         priceRefreshFailures = []
 
         Task { @MainActor in
-            defer { isRefreshingPrices = false }
-
             if let marketValuation {
                 priceRefreshFailures = await StalePriceRefreshService().refresh(
                     marketValuation,
@@ -229,6 +227,7 @@ struct PortfolioDetailView: View {
                 )
             }
             refreshMarketValuation()
+            isRefreshingPrices = false
         }
     }
 
