@@ -848,41 +848,6 @@ struct PortfolioDetailView: View {
         }
     }
 
-    private func formattedPortfolioAxisValue(_ value: Double) -> String {
-        let magnitude = abs(value)
-        let divisor: Double
-        let suffix: String
-
-        switch magnitude {
-        case 1_000_000_000...:
-            divisor = 1_000_000_000
-            suffix = "bn"
-        case 1_000_000...:
-            divisor = 1_000_000
-            suffix = "m"
-        case 1_000...:
-            divisor = 1_000
-            suffix = "k"
-        default:
-            divisor = 1
-            suffix = ""
-        }
-
-        let scaledValue = magnitude / divisor
-        let maximumFractionDigits = scaledValue < 10 && !suffix.isEmpty ? 1 : 0
-        let formatter = NumberFormatter()
-        formatter.locale = Locale(identifier: "en_GB")
-        formatter.numberStyle = .decimal
-        formatter.maximumFractionDigits = maximumFractionDigits
-        formatter.minimumFractionDigits = 0
-        formatter.usesGroupingSeparator = true
-
-        let amount = formatter.string(from: NSNumber(value: scaledValue))
-            ?? String(format: maximumFractionDigits == 1 ? "%.1f" : "%.0f", scaledValue)
-        let sign = value < 0 ? "-£" : "£"
-        return "\(sign)\(amount)\(suffix)"
-    }
-
     private var completePerformanceSnapshots: [PortfolioPerformanceSnapshot] {
         performanceSnapshots.filter {
             $0.isValuationComplete && $0.totalPortfolioValueGBP != nil
@@ -955,7 +920,7 @@ struct PortfolioDetailView: View {
                         AxisTick()
                         AxisValueLabel {
                             if let amount = value.as(Double.self) {
-                                Text(formattedPortfolioAxisValue(amount))
+                                Text(CompactCurrencyAxisFormatter.string(from: amount))
                             }
                         }
                     }
