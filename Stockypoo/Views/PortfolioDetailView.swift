@@ -776,6 +776,11 @@ struct PortfolioDetailView: View {
                 )
 
                 InformationRow(
+                    title: "Capital gains tax paid / refunded",
+                    value: (-totalCapitalGainsTaxPaidGBP).formatted(.currency(code: "GBP"))
+                )
+
+                InformationRow(
                     title: "Unrealised gains / losses",
                     value: marketValuation.map { valuation in
                         valuation.hasIncompleteValuation
@@ -800,7 +805,7 @@ struct PortfolioDetailView: View {
                     value: totalBanditBankFeesGBP.formatted(.currency(code: "GBP"))
                 )
 
-                Text("Explained return combines realised gains or losses, unrealised gains or losses, and net dividends. Trading fees are already included in the realised and unrealised calculations, so they are shown separately for visibility and are not deducted again. An incomplete market valuation prevents a complete explained-return figure.")
+                Text("Explained return is realised gains or losses, less capital gains tax paid, plus unrealised gains or losses and net dividends. Trading fees are already included in the realised and unrealised calculations, so they are shown separately for visibility and are not deducted again. An incomplete market valuation prevents a complete explained-return figure.")
                     .font(.caption)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -976,8 +981,10 @@ struct PortfolioDetailView: View {
             issues.append("\(valuation.missingExchangeRateCount) missing exchange rate(s)")
         }
 
-        return "Valuation coverage: " + issues.joined(separator: ", ")
-            + ". Total return is withheld until all holdings have usable prices and exchange rates."
+        let consequence = valuation.hasIncompleteValuation
+            ? "Total return is withheld until all holdings have usable prices and exchange rates."
+            : "Total return is provisional until stale prices are refreshed."
+        return "Valuation coverage: " + issues.joined(separator: ", ") + ". " + consequence
     }
 
     private var holdingsSection: some View {
