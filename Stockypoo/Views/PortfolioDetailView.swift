@@ -23,6 +23,8 @@ struct PortfolioDetailView: View {
     @State private var marketValuation: PortfolioMarketValuation?
     @State private var marketValuationErrorMessage: String?
     @State private var realisedGainLossBreakdown: Decimal?
+    @State private var isRefreshingPrices = false
+    @State private var priceRefreshFailures: [String] = []
 
     private let currencyCode: String
 
@@ -209,6 +211,24 @@ struct PortfolioDetailView: View {
         return changedObjects.contains { object in
             guard let holding = object as? Holding else { return false }
             return holding.portfolio?.objectID == portfolio.objectID
+        }
+    }
+
+    private func refreshPrices() {
+        guard !isRefreshingPrices else { return }
+        isRefreshingPrices = true
+        priceRefreshFailures = []
+
+        Task { @MainActor in
+            defer { isRefreshingPrices = false }
+
+            if let marketValuation {
+                priceRefreshFailures = await StalePriceRefreshService().refresh(
+                    marketValuation,
+                    in: context
+                )
+            }
+            refreshMarketValuation()
         }
     }
 
@@ -671,11 +691,15 @@ struct PortfolioDetailView: View {
                 Spacer()
 
                 Button {
-                    refreshMarketValuation()
+                    refreshPrices()
                 } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                        .font(.caption)
+                    Label(
+                        isRefreshingPrices ? "Refreshing…" : "Refresh",
+                        systemImage: "arrow.clockwise"
+                    )
+                    .font(.caption)
                 }
+                .disabled(isRefreshingPrices)
             }
 
             LazyVGrid(
@@ -742,6 +766,13 @@ struct PortfolioDetailView: View {
                     || marketValuation.missingPriceCount > 0
                     || marketValuation.missingExchangeRateCount > 0 {
                     Text(valuationCoverageMessage(for: marketValuation))
+                        .font(.caption)
+                        .foregroundColor(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                if !priceRefreshFailures.isEmpty {
+                    Text("Price refresh failed. " + priceRefreshFailures.joined(separator: " "))
                         .font(.caption)
                         .foregroundColor(.orange)
                         .fixedSize(horizontal: false, vertical: true)
@@ -984,7 +1015,13 @@ struct PortfolioDetailView: View {
         let consequence = valuation.hasIncompleteValuation
             ? "Total return is withheld until all holdings have usable prices and exchange rates."
             : "Total return is provisional until stale prices are refreshed."
-        return "Valuation coverage: " + issues.joined(separator: ", ") + ". " + consequence
+        let symbols = valuation.holdings
+            .filter { $0.status != .valued }
+            .map(\.symbol)
+            .sorted()
+            .joined(separator: ", ")
+        return "Valuation coverage: " + issues.joined(separator: ", ")
+            + " (" + symbols + "). " + consequence
     }
 
     private var holdingsSection: some View {
