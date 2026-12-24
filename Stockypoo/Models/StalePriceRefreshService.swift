@@ -1,0 +1,87 @@
+import Foundation
+import CoreData
+
+/// Fetches recent prices for holdings whose stored price is stale or missing.
+@MainActor
+struct StalePriceRefreshService {
+
+    /// Holdings that are already current are left alone to save API requests.
+    nonisolated static func stockIDsNeedingPrices(
+        in valuation: PortfolioMarketValuation
+    ) -> Set<UUID> {
+        Set(valuation.holdings
+            .filter { $0.status == .stalePrice || $0.status == .missingPrice }
+            .map(\.stockID))
+    }
+
+    /// Returns one message for each stock that could not be fetched.
+    /// A failure does not stop the remaining stocks.
+    func refresh(
+        _ valuation: PortfolioMarketValuation,
+        asOf endDate: Date = Date(),
+        in context: NSManagedObjectContext
+    ) async -> [String] {
+        let stockIDs = Self.stockIDsNeedingPrices(in: valuation)
+        guard !stockIDs.isEmpty else { return [] }
+
+        let request = NSFetchRequest<Stock>(entityName: "Stock")
+        request.predicate = NSPredicate(format: "id IN %@", Array(stockIDs))
+        request.sortDescriptors = [NSSortDescriptor(key: "symbol", ascending: true)]
+
+        let stocks: [Stock]
+        do {
+            stocks = try context.fetch(request)
+        } catch {
+            return [error.localizedDescription]
+        }
+
+        let startDate = Calendar.current.date(byAdding: .day, value: -30, to: endDate) ?? endDate
+        var failures: [String] = []
+
+        for stock in stocks {
+            do {
+                _ = try await MarketDataSyncService().synchronise(
+                    stock: stock,
+                    from: startDate,
+                    through: endDate,
+                    using: try provider(for: stock),
+                    in: context
+                )
+            } catch {
+                failures.append("\(stock.symbol ?? "Unknown"): \(error.localizedDescription)")
+            }
+        }
+
+        return failures
+    }
+
+    /// Matches the provider choice made by the buy and sell screens.
+    private func provider(for stock: Stock) throws -> MarketDataProvider {
+        let usesLondonStrategicEdge = Int64(stock.providerInstrumentID ?? "") != nil
+
+        if usesLondonStrategicEdge {
+            guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
+                  !apiKey.isEmpty else {
+                throw StalePriceRefreshError.missingCredential("London Strategic Edge")
+            }
+            return LondonStrategicEdgeProvider(apiKey: apiKey)
+        }
+
+        guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
+              !apiKey.isEmpty else {
+            throw StalePriceRefreshError.missingCredential("Twelve Data")
+        }
+        return TwelveDataProvider(apiKey: apiKey)
+    }
+}
+
+enum StalePriceRefreshError: LocalizedError {
+    case missingCredential(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .missingCredential(let provider):
+            return "Add a \(provider) API key in Provider Settings."
+        }
+    }
+}
