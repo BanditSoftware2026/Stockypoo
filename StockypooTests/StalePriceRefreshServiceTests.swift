@@ -62,3 +62,25 @@ final class StalePriceRefreshServiceTests: XCTestCase {
         )
     }
 }
+
+final class InvestmentHistoryEndingTests: XCTestCase {
+
+    func testSeriesEndsOnTodaysValuationWithoutDuplicatingToday() {
+        let yesterday = point(day: 1, value: 10)
+        let storedToday = point(day: 2, value: 11)
+        let valuation = point(day: 2, value: 12)
+
+        let result = InvestmentHistoryPoint.ending([yesterday, storedToday], with: valuation)
+
+        XCTAssertEqual(result.map(\.marketValueGBP), [10, 12])
+        XCTAssertTrue(InvestmentHistoryPoint.ending([], with: valuation).isEmpty)
+    }
+
+    private func point(day: Int, value: Decimal) -> InvestmentHistoryPoint {
+        InvestmentHistoryPoint(
+            date: Date(timeIntervalSince1970: TimeInterval(day * 86_400)),
+            marketValueGBP: value,
+            investedCapitalGBP: 1
+        )
+    }
+}
