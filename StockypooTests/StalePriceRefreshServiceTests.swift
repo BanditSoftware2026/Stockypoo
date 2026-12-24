@@ -20,6 +20,29 @@ final class StalePriceRefreshServiceTests: XCTestCase {
         )
     }
 
+    func testExpectedClosingDateSkipsWeekendsAndFutureTradeDates() {
+        let monday = date(21)
+
+        XCTAssertEqual(ExpectedClosingDate.latest(before: monday, now: monday), date(18))
+        XCTAssertEqual(ExpectedClosingDate.latest(before: date(31), now: date(24)), date(23))
+        XCTAssertTrue(ExpectedClosingDate.isOutdated(date(17), forTradeOn: monday, now: monday))
+        XCTAssertFalse(ExpectedClosingDate.isOutdated(date(18), forTradeOn: monday, now: monday))
+    }
+
+    func testAxisLabelsUseCompactUnits() {
+        XCTAssertEqual(CompactCurrencyAxisFormatter.string(from: 750), "£750")
+        XCTAssertEqual(CompactCurrencyAxisFormatter.string(from: 2_500), "£2.5k")
+        XCTAssertEqual(CompactCurrencyAxisFormatter.string(from: 12_500_000), "£12.5m")
+        XCTAssertEqual(CompactCurrencyAxisFormatter.string(from: -1_000_000), "-£1m")
+    }
+
+    /// A day in December 2026, at midnight UTC.
+    private func date(_ day: Int) -> Date {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar.date(from: DateComponents(year: 2026, month: 12, day: day))!
+    }
+
     private func holding(_ status: PortfolioMarketValuationStatus) -> HoldingMarketValuation {
         HoldingMarketValuation(
             holdingID: UUID(),
