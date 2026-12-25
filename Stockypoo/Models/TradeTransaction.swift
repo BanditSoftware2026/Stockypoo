@@ -62,6 +62,12 @@ extension TradeTransaction {
         set { tradeTypeRawValue = newValue.rawValue }
     }
 
+    /// Order among events sharing a date: splits are 0, then buys, then sales, so
+    /// a sale can always draw on shares bought the same day.
+    var sameDateReplayRank: Int {
+        tradeTypeRawValue == TradeType.sell.rawValue ? 2 : 1
+    }
+
     var status: TransactionStatus {
         get { TransactionStatus(rawValue: statusRawValue ?? "completed") ?? .completed }
         set { statusRawValue = newValue.rawValue }
