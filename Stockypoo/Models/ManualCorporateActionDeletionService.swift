@@ -214,9 +214,8 @@ struct ManualCorporateActionDeletionService {
         let snapshotService = PortfolioPerformanceSnapshotService()
 
         for portfolio in portfolios {
-            let cash = try cashHistory.cashBalance(
+            let cash = try cashHistory.currentCashBalance(
                 for: portfolio,
-                asOf: Date(),
                 in: context
             )
             portfolio.cashBalanceGBP = NSDecimalNumber(decimal: cash)
