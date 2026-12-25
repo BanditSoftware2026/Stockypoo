@@ -564,9 +564,9 @@ struct DividendAutoProcessingService {
             let snapshotService = PortfolioPerformanceSnapshotService()
 
             for (portfolioID, portfolio) in affectedPortfolios {
-                let currentCash = try cashHistory.cashBalance(
+                let currentCash = try cashHistory.currentCashBalance(
                     for: portfolio,
-                    asOf: processingDate,
+                    now: processingDate,
                     in: context
                 )
                 portfolio.cashBalanceGBP = NSDecimalNumber(decimal: currentCash)
