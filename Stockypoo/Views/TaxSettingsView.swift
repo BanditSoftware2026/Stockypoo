@@ -445,9 +445,8 @@ struct TaxYearRecalculationService {
         for portfolio in try context.fetch(portfolioRequest) {
             try portfolio.refreshTaxPaidTotal(in: context)
 
-            let cash = try cashHistory.cashBalance(
+            let cash = try cashHistory.currentCashBalance(
                 for: portfolio,
-                asOf: Date(),
                 in: context
             )
             portfolio.cashBalanceGBP = NSDecimalNumber(decimal: cash)
