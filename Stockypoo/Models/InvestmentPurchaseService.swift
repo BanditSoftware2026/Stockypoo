@@ -103,7 +103,7 @@ struct InvestmentPurchaseService {
             )
         }
 
-        let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        let holdingRequest: NSFetchRequest<Holding> = Holding.fetchRequest()
         holdingRequest.fetchLimit = 1
         holdingRequest.predicate = NSPredicate(
             format: "portfolio == %@ AND stock == %@",
@@ -118,7 +118,7 @@ struct InvestmentPurchaseService {
                 openingBalanceAsOf: transactionDate
             )
 
-        let tradeCountRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        let tradeCountRequest: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
         tradeCountRequest.predicate = NSPredicate(
             format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
             portfolio,
@@ -205,9 +205,8 @@ struct InvestmentPurchaseService {
 
             // Rebuild current cash from the dated ledgers, then refresh any
             // existing daily snapshots affected by this historical transaction.
-            let currentCash = try cashHistory.cashBalance(
+            let currentCash = try cashHistory.currentCashBalance(
                 for: portfolio,
-                asOf: Date(),
                 in: context
             )
             portfolio.cashBalanceGBP = NSDecimalNumber(decimal: currentCash)
@@ -231,17 +230,6 @@ struct InvestmentPurchaseService {
             banditFeeGBP: feeGBP,
             totalCostGBP: totalCostGBP
         )
-    }
-
-    private static func ukTaxYear(for date: Date) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "Europe/London")!
-        let year = calendar.component(.year, from: date)
-        let taxYearStart = calendar.date(
-            from: DateComponents(year: year, month: 4, day: 6)
-        )!
-        let startYear = date >= taxYearStart ? year : year - 1
-        return String(format: "%d/%02d", startYear, (startYear + 1) % 100)
     }
 }
 
@@ -323,7 +311,10 @@ struct InvestmentSaleService {
             throw InvestmentSaleError.missingIdentity
         }
 
-        let tradeCountRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        let transactionDate = UTCDateBoundary.localCalendarDayAsUTC(for: executedAt)
+        let marketPriceDate = UTCDateBoundary.localCalendarDayAsUTC(for: marketPriceAsOf)
+
+        let tradeCountRequest: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
         tradeCountRequest.predicate = NSPredicate(
             format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
             portfolio,
@@ -366,8 +357,8 @@ struct InvestmentSaleService {
             tradeCurrencyCode: stock.currencyCode ?? "GBP",
             exchangeRateToGBP: exchangeRateToGBP,
             banditFeeGBP: feeGBP,
-            executedAt: executedAt,
-            marketPriceAsOf: marketPriceAsOf
+            executedAt: transactionDate,
+            marketPriceAsOf: marketPriceDate
         )
 
         _ = BanditBankEntry(
@@ -400,7 +391,7 @@ struct InvestmentSaleService {
             let taxSale = taxHistory.sales.first { $0.transactionID == transaction.id }
                 ?? realisedSale
 
-            let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+            let holdingRequest: NSFetchRequest<Holding> = Holding.fetchRequest()
             holdingRequest.fetchLimit = 1
             holdingRequest.predicate = NSPredicate(
                 format: "portfolio == %@ AND stock == %@",
@@ -412,7 +403,7 @@ struct InvestmentSaleService {
                     context: context,
                     portfolio: portfolio,
                     stock: stock,
-                    openingBalanceAsOf: executedAt
+                    openingBalanceAsOf: transactionDate
                 )
 
             holding.quantity = NSDecimalNumber(decimal: updatedHistory.endingQuantity)
@@ -430,7 +421,7 @@ struct InvestmentSaleService {
             // rules), including ones just across a tax-year boundary.
             for taxDate in try Section104TaxYearResolver().saleDates(
                 for: stock,
-                from: executedAt,
+                from: transactionDate,
                 in: context
             ) {
                 _ = try RealisedGainLossProcessingService().process(
@@ -477,7 +468,7 @@ struct PortfolioCashHistoryService {
         let startingCapital = (portfolio.startingCapitalGBP ?? .zero).decimalValue
         var cash = startingCapital
 
-        let tradeRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        let tradeRequest: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
         var tradePredicates = [
             NSPredicate(
                 format: "portfolio == %@ AND statusRawValue == %@ AND executedAt <= %@",
@@ -497,7 +488,7 @@ struct PortfolioCashHistoryService {
             cash += (trade.cashChangeGBP ?? .zero).decimalValue
         }
 
-        let dividendRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        let dividendRequest: NSFetchRequest<DividendRecord> = DividendRecord.fetchRequest()
         var dividendPredicates = [
             NSPredicate(
                 format: "portfolio == %@ AND paymentDate <= %@",
@@ -520,6 +511,21 @@ struct PortfolioCashHistoryService {
         }
 
         return cash
+    }
+
+    /// Cash as of now, including every trade dated today. Ledger dates are UTC
+    /// midnight of the local day, which east of UTC can be later than `now`.
+    func currentCashBalance(
+        for portfolio: Portfolio,
+        now: Date = Date(),
+        localCalendar: Calendar = .current,
+        in context: NSManagedObjectContext
+    ) throws -> Decimal {
+        let cutoff = max(
+            now,
+            UTCDateBoundary.localCalendarDayAsUTC(for: now, localCalendar: localCalendar)
+        )
+        return try cashBalance(for: portfolio, asOf: cutoff, in: context)
     }
 
     func availableCash(
