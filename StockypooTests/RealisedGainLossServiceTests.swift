@@ -603,6 +603,96 @@ final class RealisedGainLossServiceTests: XCTestCase {
         )
     }
 
+
+    func testSaleStoresExecutionAndPriceDatesAsUTCDays() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        portfolio.startDate = utcDate(day: 1)
+        let stock = makeStock(in: context)
+        _ = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 10, price: 10, fee: 0, day: 1
+        )
+        let noon = utcDate(day: 2).addingTimeInterval(12 * 60 * 60)
+
+        let result = try InvestmentSaleService(banditFeeRate: 0).sell(
+            stock: stock,
+            from: portfolio,
+            quantity: 5,
+            pricePerShare: 12,
+            exchangeRateToGBP: 1,
+            marketPriceAsOf: noon,
+            executedAt: noon,
+            in: context
+        )
+
+        let expected = UTCDateBoundary.localCalendarDayAsUTC(for: noon)
+        XCTAssertEqual(result.transaction.executedAt, expected)
+        XCTAssertEqual(result.transaction.marketPriceAsOf, expected)
+    }
+
+    func testSameDateBuyIsReplayedBeforeSale() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        portfolio.startDate = utcDate(day: 1)
+        let stock = makeStock(in: context)
+
+        // The sale is created and given its ID first, so ordering by ID alone
+        // would replay it before the shares exist.
+        let sale = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .sell, quantity: 5, price: 12, fee: 0, day: 2
+        )
+        try context.obtainPermanentIDs(for: [sale])
+        let buy = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 10, price: 10, fee: 0, day: 2
+        )
+        try context.obtainPermanentIDs(for: [buy])
+
+        let history = try RealisedGainLossService().calculate(
+            for: portfolio, stock: stock, in: context
+        )
+
+        XCTAssertEqual(history.endingQuantity, 5)
+    }
+
+    func testCurrentCashIncludesTradeDatedTodayBeforeUTCMidnight() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        portfolio.startingCapitalGBP = 1_000
+        let stock = makeStock(in: context)
+
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        var london = Calendar(identifier: .gregorian)
+        london.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/London"))
+        let tradeDate = try XCTUnwrap(
+            utc.date(from: DateComponents(year: 2026, month: 7, day: 10))
+        )
+        portfolio.startDate = try XCTUnwrap(
+            utc.date(from: DateComponents(year: 2026, month: 7, day: 1))
+        )
+        let trade = makeTrade(
+            in: context, portfolio: portfolio, stock: stock,
+            type: .buy, quantity: 10, price: 10, fee: 0, day: 1
+        )
+        trade.executedAt = tradeDate
+
+        // 00:30 BST on 10 July is 23:30 UTC on 9 July.
+        let cash = try PortfolioCashHistoryService().currentCashBalance(
+            for: portfolio,
+            now: tradeDate.addingTimeInterval(-30 * 60),
+            localCalendar: london,
+            in: context
+        )
+
+        XCTAssertEqual(cash, 900)
+    }
+
     private func makePortfolio(
         in context: NSManagedObjectContext,
         name: String = "Test Portfolio"
