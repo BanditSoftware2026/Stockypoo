@@ -17,8 +17,11 @@ enum UTCDateBoundary {
 
     /// Converts the calendar date selected in the user's local time zone
     /// into a stable UTC-midnight date-only value.
-    static func localCalendarDayAsUTC(for date: Date) -> Date {
-        let components = Calendar.current.dateComponents([.year, .month, .day], from: date)
+    static func localCalendarDayAsUTC(
+        for date: Date,
+        localCalendar: Calendar = .current
+    ) -> Date {
+        let components = localCalendar.dateComponents([.year, .month, .day], from: date)
         return calendar.date(from: components)!
     }
 
