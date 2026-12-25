@@ -209,7 +209,9 @@ struct RealisedGainLossService {
             + transactions.map { HistoryEvent.trade($0) }
         let orderedEvents = historyEvents.sorted { lhs, rhs in
             if lhs.date != rhs.date { return lhs.date < rhs.date }
-            if lhs.isSplit != rhs.isSplit { return lhs.isSplit }
+            if lhs.sameDateRank != rhs.sameDateRank {
+                return lhs.sameDateRank < rhs.sameDateRank
+            }
             return lhs.stableID < rhs.stableID
         }
 
