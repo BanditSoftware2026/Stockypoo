@@ -243,9 +243,8 @@ struct RealisedGainLossProcessingService {
         let cashHistory = PortfolioCashHistoryService()
         let snapshotService = PortfolioPerformanceSnapshotService()
         for (_, affected) in affectedPortfolios {
-            let cash = try cashHistory.cashBalance(
+            let cash = try cashHistory.currentCashBalance(
                 for: affected.0,
-                asOf: Date(),
                 in: context
             )
             affected.0.cashBalanceGBP = NSDecimalNumber(decimal: cash)
