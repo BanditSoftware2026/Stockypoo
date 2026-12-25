@@ -186,9 +186,13 @@ struct RealisedGainLossService {
                 }
             }
 
-            var isSplit: Bool {
-                if case .split = self { return true }
-                return false
+            var sameDateRank: Int {
+                switch self {
+                case .split:
+                    return 0
+                case .trade(let transaction):
+                    return transaction.sameDateReplayRank
+                }
             }
 
             var stableID: String {
