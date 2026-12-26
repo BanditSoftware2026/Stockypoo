@@ -4,7 +4,7 @@
   "incomeType": "dividend",
   "rateBasis": "ukTreatyPortfolioMaximum",
   "description": "Maximum source-country withholding rate under the relevant UK double taxation agreement for ordinary portfolio dividends beneficially owned by a UK resident. This is a treaty ceiling, not a guarantee of the amount a broker will deduct.",
-  "generatedAt": "2026-12-23",
+  "generatedAt": "2026-12-26",
   "sourceAuthority": "HM Revenue & Customs",
   "records": [
     {
@@ -112,6 +112,32 @@
       ],
       "reviewStatus": "verified",
       "effectiveFrom": "2011-01-01"
+    },
+    {
+      "sourceCountry": "NO",
+      "treatyRate": 0.15,
+      "article": "10",
+      "hmrcManualReference": "DT14505",
+      "sourceURL": "https://www.gov.uk/hmrc-internal-manuals/double-taxation-relief/dt14505",
+      "treatyTextURL": "https://www.gov.uk/government/publications/norway-tax-treaties/synthesised-text-of-the-multilateral-instrument-and-the-2013-uk-norway-double-taxation-convention-in-force",
+      "specialRates": [
+        {
+          "investorType": "company",
+          "rate": 0,
+          "condition": "Beneficial owner is a company owning, directly or indirectly, at least 10% of the capital of the paying company."
+        },
+        {
+          "investorType": "pensionScheme",
+          "rate": 0,
+          "condition": "Beneficial owner is a pension scheme."
+        }
+      ],
+      "notes": [
+        "Norway normally deducts 25% unless entitlement to the treaty rate is documented before payment; any excess must be reclaimed from Skatteetaten."
+      ],
+      "reviewStatus": "verified",
+      "effectiveFrom": "2014-01-01",
+      "automatedCheck": false
     }
   ]
 }
