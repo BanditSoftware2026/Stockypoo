@@ -411,9 +411,7 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
         }
         // One portfolio has no complete valuation on this trading date.
         let missingDate = dates[10]
-        let missingSnapshotRequest = NSFetchRequest<PortfolioPerformanceSnapshot>(
-            entityName: "PortfolioPerformanceSnapshot"
-        )
+        let missingSnapshotRequest: NSFetchRequest<PortfolioPerformanceSnapshot> = PortfolioPerformanceSnapshot.fetchRequest()
         missingSnapshotRequest.predicate = NSPredicate(
             format: "portfolio == %@ AND snapshotDate == %@",
             first,

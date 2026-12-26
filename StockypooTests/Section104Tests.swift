@@ -248,7 +248,7 @@ final class Section104GainCalculatorTests: XCTestCase {
             in: context
         )
 
-        let request = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+        let request: NSFetchRequest<TaxTransaction> = TaxTransaction.fetchRequest()
         request.predicate = NSPredicate(format: "portfolio == %@", a)
         let records = try context.fetch(request)
         XCTAssertEqual(records.count, 1)

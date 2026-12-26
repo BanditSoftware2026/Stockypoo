@@ -29,9 +29,7 @@ final class MarketDataSyncServiceTests: XCTestCase {
         XCTAssertEqual(provider.requestedRanges[0].end, end)
         XCTAssertEqual(result.imported.insertedCount, 2)
 
-        let stateRequest = NSFetchRequest<MarketDataSyncState>(
-            entityName: "MarketDataSyncState"
-        )
+        let stateRequest: NSFetchRequest<MarketDataSyncState> = MarketDataSyncState.fetchRequest()
         let states = try context.fetch(stateRequest)
         XCTAssertEqual(states.count, 1)
         XCTAssertEqual(states.first?.coveredFromDate, start)
@@ -390,7 +388,7 @@ final class MarketIndexSyncServiceTests: XCTestCase {
     }
 
     private func barCount(in context: NSManagedObjectContext) throws -> Int {
-        try context.count(for: NSFetchRequest<IndexPriceBar>(entityName: "IndexPriceBar"))
+        try context.count(for: IndexPriceBar.fetchRequest() as NSFetchRequest<IndexPriceBar>)
     }
 
     func testFailingIndexDoesNotStopLaterIndices() async throws {

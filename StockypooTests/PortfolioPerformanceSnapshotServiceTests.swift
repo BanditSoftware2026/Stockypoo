@@ -90,9 +90,7 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
             in: context
         )
 
-        let request = NSFetchRequest<PortfolioPerformanceSnapshot>(
-            entityName: "PortfolioPerformanceSnapshot"
-        )
+        let request: NSFetchRequest<PortfolioPerformanceSnapshot> = PortfolioPerformanceSnapshot.fetchRequest()
         request.predicate = NSPredicate(format: "portfolio == %@", portfolio)
 
         XCTAssertEqual(try context.count(for: request), 1)
@@ -186,7 +184,7 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
         let originalTotal = try XCTUnwrap(original.totalPortfolioValueGBP?.decimalValue)
         let originalCreatedAt = try XCTUnwrap(original.createdAt)
 
-        let rateRequest = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
+        let rateRequest: NSFetchRequest<ExchangeRate> = ExchangeRate.fetchRequest()
         let rates = try context.fetch(rateRequest)
         rates.forEach(context.delete)
 
@@ -265,7 +263,7 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
             quantity: 10,
             costBasis: 100
         )
-        let ledgerHoldingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        let ledgerHoldingRequest: NSFetchRequest<Holding> = Holding.fetchRequest()
         ledgerHoldingRequest.predicate = NSPredicate(format: "portfolio == %@ AND stock == %@", portfolio, stock)
         let ledgerHolding = try XCTUnwrap(context.fetch(ledgerHoldingRequest).first)
         ledgerHolding.openingBalanceQuantityDecimal = .zero
@@ -404,7 +402,7 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
             quantity: 10,
             costBasis: 100
         )
-        let ledgerHoldingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        let ledgerHoldingRequest: NSFetchRequest<Holding> = Holding.fetchRequest()
         ledgerHoldingRequest.predicate = NSPredicate(format: "portfolio == %@ AND stock == %@", portfolio, stock)
         let ledgerHolding = try XCTUnwrap(context.fetch(ledgerHoldingRequest).first)
         ledgerHolding.openingBalanceQuantityDecimal = .zero
@@ -421,9 +419,7 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
             in: context
         )
 
-        let request = NSFetchRequest<PortfolioPerformanceSnapshot>(
-            entityName: "PortfolioPerformanceSnapshot"
-        )
+        let request: NSFetchRequest<PortfolioPerformanceSnapshot> = PortfolioPerformanceSnapshot.fetchRequest()
         request.predicate = NSPredicate(format: "portfolio == %@", portfolio)
         request.sortDescriptors = [
             NSSortDescriptor(key: "snapshotDate", ascending: true)
@@ -623,7 +619,7 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
             quantity: 10,
             costBasis: 100
         )
-        let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        let holdingRequest: NSFetchRequest<Holding> = Holding.fetchRequest()
         holdingRequest.predicate = NSPredicate(format: "portfolio == %@ AND stock == %@", portfolio, stock)
         let holding = try XCTUnwrap(context.fetch(holdingRequest).first)
         holding.openingBalanceQuantityDecimal = .zero
@@ -653,9 +649,7 @@ final class PortfolioPerformanceSnapshotServiceTests: XCTestCase {
     ) throws -> [Date: PortfolioPerformanceSnapshot] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let request = NSFetchRequest<PortfolioPerformanceSnapshot>(
-            entityName: "PortfolioPerformanceSnapshot"
-        )
+        let request: NSFetchRequest<PortfolioPerformanceSnapshot> = PortfolioPerformanceSnapshot.fetchRequest()
         request.predicate = NSPredicate(format: "portfolio == %@", portfolio)
         var result: [Date: PortfolioPerformanceSnapshot] = [:]
         for snapshot in try context.fetch(request) {

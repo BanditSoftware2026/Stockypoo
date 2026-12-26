@@ -142,7 +142,7 @@ final class DividendPaymentServiceTests: XCTestCase {
         XCTAssertEqual(first.alreadyProcessedCount, 0)
         XCTAssertEqual(first.noEntitlementCount, 0)
 
-        let dividendRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        let dividendRequest: NSFetchRequest<DividendRecord> = DividendRecord.fetchRequest()
         let records = try context.fetch(dividendRequest)
         XCTAssertEqual(records.count, 1)
         XCTAssertEqual(records.first?.sharesHeld?.decimalValue, 10)
@@ -208,7 +208,7 @@ final class DividendPaymentServiceTests: XCTestCase {
             )
 
         XCTAssertEqual(summary.processedCount, 1)
-        let request = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        let request: NSFetchRequest<DividendRecord> = DividendRecord.fetchRequest()
         let record = try XCTUnwrap(context.fetch(request).first)
         XCTAssertEqual(record.sharesHeld?.decimalValue, 25)
         XCTAssertEqual(record.grossAmountGBP?.decimalValue, 4)
@@ -258,7 +258,7 @@ final class DividendPaymentServiceTests: XCTestCase {
             )
 
         XCTAssertEqual(summary.processedCount, 1)
-        let request = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        let request: NSFetchRequest<DividendRecord> = DividendRecord.fetchRequest()
         let record = try XCTUnwrap(context.fetch(request).first)
         XCTAssertEqual(record.sharesHeld?.decimalValue, 100)
         XCTAssertEqual(record.grossAmountGBP?.decimalValue, 5)

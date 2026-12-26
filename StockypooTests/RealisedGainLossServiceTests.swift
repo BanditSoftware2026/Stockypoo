@@ -51,7 +51,7 @@ final class RealisedGainLossServiceTests: XCTestCase {
         XCTAssertEqual(history.endingQuantity, 7)
 
         let sale = try XCTUnwrap(history.sales.first)
-        let taxRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+        let taxRequest: NSFetchRequest<TaxTransaction> = TaxTransaction.fetchRequest()
         taxRequest.predicate = NSPredicate(format: "portfolio == %@", portfolio)
         let taxRecords = try context.fetch(taxRequest)
         XCTAssertEqual(taxRecords.count, 1)
@@ -310,12 +310,12 @@ final class RealisedGainLossServiceTests: XCTestCase {
         XCTAssertEqual((holding.totalCostBasisGBP ?? .zero).decimalValue, 75)
         XCTAssertEqual((portfolio.cashBalanceGBP ?? .zero).decimalValue, Decimal(string: "29.85")!)
 
-        let bankRequest = NSFetchRequest<BanditBankEntry>(entityName: "BanditBankEntry")
+        let bankRequest: NSFetchRequest<BanditBankEntry> = BanditBankEntry.fetchRequest()
         let bankEntries = try context.fetch(bankRequest)
         XCTAssertEqual(bankEntries.count, 1)
         XCTAssertEqual((bankEntries[0].feeAmountGBP ?? .zero).decimalValue, Decimal(string: "0.15")!)
 
-        let taxRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+        let taxRequest: NSFetchRequest<TaxTransaction> = TaxTransaction.fetchRequest()
         taxRequest.predicate = NSPredicate(format: "portfolio == %@", portfolio)
         let taxRecords = try context.fetch(taxRequest)
         XCTAssertEqual(taxRecords.count, 1)

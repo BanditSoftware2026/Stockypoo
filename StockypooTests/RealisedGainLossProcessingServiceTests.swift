@@ -100,7 +100,7 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
             type: .sell, quantity: 10, price: 20, fee: 0, day: 2
         )
 
-        let rulesRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        let rulesRequest: NSFetchRequest<TaxYearRules> = TaxYearRules.fetchRequest()
         rulesRequest.predicate = NSPredicate(format: "taxYear == %@", "2026/27")
         let rules = try XCTUnwrap(context.fetch(rulesRequest).first)
         rules.annualCGTExemptionGBP = NSDecimalNumber(value: 50)
@@ -190,7 +190,7 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
         )
         XCTAssertEqual(recalculated.processedSaleCount, 1)
 
-        let taxRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+        let taxRequest: NSFetchRequest<TaxTransaction> = TaxTransaction.fetchRequest()
         taxRequest.predicate = NSPredicate(format: "portfolio == %@", portfolio)
         XCTAssertEqual(try context.count(for: taxRequest), 1)
     }
@@ -226,7 +226,7 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
             XCTAssertEqual(error as? RealisedGainLossProcessingError, .invalidTaxRate)
         }
 
-        let request = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+        let request: NSFetchRequest<TaxTransaction> = TaxTransaction.fetchRequest()
         XCTAssertEqual(try context.count(for: request), 0)
     }
 
@@ -261,7 +261,7 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
         XCTAssertEqual(result.totalRealisedGainLossGBP, 7_000)
         XCTAssertEqual(result.totalEstimatedTaxGBP, 960)
 
-        let taxRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+        let taxRequest: NSFetchRequest<TaxTransaction> = TaxTransaction.fetchRequest()
         let records = try context.fetch(taxRequest)
         XCTAssertEqual(records.count, 2)
         XCTAssertEqual(
@@ -316,7 +316,7 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
         XCTAssertEqual(result.totalRealisedGainLossGBP, 5_000)
         XCTAssertEqual(result.totalEstimatedTaxGBP, 480)
 
-        let taxRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+        let taxRequest: NSFetchRequest<TaxTransaction> = TaxTransaction.fetchRequest()
         let records = try context.fetch(taxRequest)
         XCTAssertEqual(records.count, 2)
         XCTAssertEqual(
@@ -377,7 +377,7 @@ final class RealisedGainLossProcessingServiceTests: XCTestCase {
 
         // But the gain lands on A's sale (cost £30 a share, not A's own £10), and B's
         // sale breaks even instead of being a loss.
-        let records = try context.fetch(NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction"))
+        let records = try context.fetch(TaxTransaction.fetchRequest() as NSFetchRequest<TaxTransaction>)
         XCTAssertEqual(records.count, 2)
         XCTAssertEqual(
             (records.first(where: { $0.portfolio == portfolioA })?.taxableAmountGBP ?? .zero).decimalValue,

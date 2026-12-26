@@ -38,7 +38,7 @@ final class MarketDataStockSplitSyncServiceTests: XCTestCase {
         XCTAssertEqual(first.imported.insertedCount, 1)
         XCTAssertEqual(provider.requestedRanges.count, 1)
 
-        let eventRequest = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
+        let eventRequest: NSFetchRequest<StockSplitEvent> = StockSplitEvent.fetchRequest()
         let storedEvents = try context.fetch(eventRequest)
         XCTAssertEqual(storedEvents.count, 1)
         XCTAssertEqual(storedEvents.first?.numerator, NSDecimalNumber(value: 4))

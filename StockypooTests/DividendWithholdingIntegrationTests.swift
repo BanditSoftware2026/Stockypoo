@@ -59,7 +59,7 @@ final class DividendWithholdingIntegrationTests: XCTestCase {
         service.loadWithholdingRates = { dataset }
         _ = try await service.processMaturedDividends(in: context, asOf: date(2026, 6, 20))
 
-        let request = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        let request: NSFetchRequest<DividendRecord> = DividendRecord.fetchRequest()
         let record = try XCTUnwrap(context.fetch(request).first)
 
         XCTAssertEqual(record.withholdingEstimateAmountGBP?.decimalValue, Decimal(string: "1.2"))

@@ -183,7 +183,7 @@ final class DividendCalculationServiceTests: XCTestCase {
             executedAt: utcDate(year: 2026, month: 12, day: 1, hour: 10)
         )
 
-        let rulesRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        let rulesRequest: NSFetchRequest<TaxYearRules> = TaxYearRules.fetchRequest()
         rulesRequest.predicate = NSPredicate(format: "taxYear == %@", "2026/27")
         let rules = try XCTUnwrap(context.fetch(rulesRequest).first)
         rules.dividendTaxRate = NSDecimalNumber(string: "0.10")
@@ -222,7 +222,7 @@ final class DividendCalculationServiceTests: XCTestCase {
             executedAt: utcDate(year: 2026, month: 12, day: 1, hour: 10)
         )
 
-        let rulesRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        let rulesRequest: NSFetchRequest<TaxYearRules> = TaxYearRules.fetchRequest()
         rulesRequest.predicate = NSPredicate(format: "taxYear == %@", "2026/27")
         let rules = try XCTUnwrap(context.fetch(rulesRequest).first)
         rules.dividendTaxRate = NSDecimalNumber(string: "0.10")
@@ -301,7 +301,7 @@ final class DividendCalculationServiceTests: XCTestCase {
             quote: "GBP",
             value: "2.00"
         )
-        let rulesRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        let rulesRequest: NSFetchRequest<TaxYearRules> = TaxYearRules.fetchRequest()
         rulesRequest.predicate = NSPredicate(format: "taxYear == %@", "2026/27")
         try XCTUnwrap(context.fetch(rulesRequest).first).dividendAllowanceGBP = .zero
 

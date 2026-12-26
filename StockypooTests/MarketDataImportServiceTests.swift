@@ -41,7 +41,7 @@ final class MarketDataImportServiceTests: XCTestCase {
         XCTAssertEqual(correctedResult.updatedCount, 2)
         try context.save()
 
-        let request = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+        let request: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
         request.predicate = NSPredicate(format: "stock == %@", stock)
         let savedBars = try context.fetch(request)
 
@@ -79,7 +79,7 @@ final class MarketDataImportServiceTests: XCTestCase {
             in: context
         )
 
-        let request = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+        let request: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
         let savedBar = try XCTUnwrap(context.fetch(request).first)
         XCTAssertEqual(savedBar.currencyCode, "GBX")
         XCTAssertEqual(stock.currencyCode, "GBX")
@@ -112,7 +112,7 @@ final class MarketDataImportServiceTests: XCTestCase {
             )
         )
 
-        let request = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+        let request: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
         XCTAssertEqual(try context.fetch(request).count, 0)
     }
 
@@ -167,7 +167,7 @@ final class MarketDataImportServiceTests: XCTestCase {
             in: context
         )
 
-        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let request: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
         let saved = try XCTUnwrap(context.fetch(request).first)
         XCTAssertEqual(saved.value(forKey: "dividendType") as? String, "Regular")
         XCTAssertEqual((saved.value(forKey: "frequency") as? NSNumber)?.intValue, 4)
@@ -215,7 +215,7 @@ final class MarketDataImportServiceTests: XCTestCase {
         XCTAssertEqual(correctedResult.updatedCount, 1)
         try context.save()
 
-        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let request: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
         request.predicate = NSPredicate(format: "stock == %@", stock)
         let savedEvents = try context.fetch(request)
 
@@ -258,7 +258,7 @@ final class MarketDataImportServiceTests: XCTestCase {
             in: context
         )
 
-        let request = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
+        let request: NSFetchRequest<StockSplitEvent> = StockSplitEvent.fetchRequest()
         let saved = try context.fetch(request)
         XCTAssertEqual(saved.count, 2)
         XCTAssertEqual(Set(saved.compactMap(\.sourceIdentifier)), ["provider-a", "provider-b"])
@@ -297,7 +297,7 @@ final class MarketDataImportServiceTests: XCTestCase {
         )
 
         XCTAssertEqual(result.deletedCount, 0)
-        let request = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
+        let request: NSFetchRequest<StockSplitEvent> = StockSplitEvent.fetchRequest()
         XCTAssertEqual(try context.fetch(request).count, 1)
     }
 
@@ -336,7 +336,7 @@ final class MarketDataImportServiceTests: XCTestCase {
         XCTAssertEqual(result.insertedCount, 1)
         XCTAssertEqual(result.deletedCount, 2)
 
-        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let request: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
         let saved = try context.fetch(request)
         XCTAssertEqual(saved.count, 1)
         XCTAssertEqual(saved.first?.exDate, movedDate)
@@ -362,7 +362,7 @@ final class MarketDataImportServiceTests: XCTestCase {
             in: context
         )
 
-        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let request: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
         let saved = try XCTUnwrap(context.fetch(request).first)
         XCTAssertEqual(saved.currencyCode, "GBX")
         XCTAssertEqual(saved.amountPerShare?.decimalValue, Decimal(string: "12.5"))
@@ -388,7 +388,7 @@ final class MarketDataImportServiceTests: XCTestCase {
             in: context
         )
 
-        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let request: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
         let saved = try context.fetch(request)
         XCTAssertEqual(saved.count, 2)
         XCTAssertEqual(Set(saved.compactMap(\.sourceIdentifier)), ["provider-a", "provider-b"])
@@ -422,7 +422,7 @@ final class MarketDataImportServiceTests: XCTestCase {
         )
 
         XCTAssertEqual(result.deletedCount, 0)
-        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let request: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
         XCTAssertEqual(try context.fetch(request).count, 1)
     }
 
@@ -447,7 +447,7 @@ final class MarketDataImportServiceTests: XCTestCase {
         )
 
         XCTAssertEqual(result.insertedCount, 1)
-        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let request: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
         let saved = try XCTUnwrap(context.fetch(request).first)
         XCTAssertEqual(saved.currencyCode, "USD")
         XCTAssertEqual(saved.amountPerShare?.decimalValue, Decimal(string: "0.42"))
@@ -472,7 +472,7 @@ final class MarketDataImportServiceTests: XCTestCase {
             )
         )
 
-        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let request: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
         XCTAssertEqual(try context.fetch(request).count, 0)
     }
 

@@ -36,11 +36,11 @@ final class MarketDataDividendSyncServiceTests: XCTestCase {
         XCTAssertEqual(provider.requestedRanges[0].end, end)
         XCTAssertEqual(result.imported.insertedCount, 1)
 
-        let eventRequest = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let eventRequest: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
         let events = try context.fetch(eventRequest)
         XCTAssertEqual(events.count, 1)
 
-        let stateRequest = NSFetchRequest<MarketDataSyncState>(entityName: "MarketDataSyncState")
+        let stateRequest: NSFetchRequest<MarketDataSyncState> = MarketDataSyncState.fetchRequest()
         let states = try context.fetch(stateRequest)
         XCTAssertEqual(states.count, 1)
         XCTAssertEqual(states.first?.providerIdentifier, "dividend-sync-test-provider:dividends")
@@ -75,7 +75,7 @@ final class MarketDataDividendSyncServiceTests: XCTestCase {
         XCTAssertEqual(provider.requestedRanges.count, 1)
         XCTAssertEqual(result.requestedRangeCount, 1)
 
-        let stateRequest = NSFetchRequest<MarketDataSyncState>(entityName: "MarketDataSyncState")
+        let stateRequest: NSFetchRequest<MarketDataSyncState> = MarketDataSyncState.fetchRequest()
         let states = try context.fetch(stateRequest)
         XCTAssertEqual(states.count, 2)
     }

@@ -45,9 +45,7 @@ final class PersistenceControllerTests: XCTestCase {
 
         try persistence.save()
 
-        let request = NSFetchRequest<Portfolio>(
-            entityName: "Portfolio"
-        )
+        let request: NSFetchRequest<Portfolio> = Portfolio.fetchRequest()
 
         request.predicate = NSPredicate(
             format: "name == %@",
@@ -88,7 +86,7 @@ final class PersistenceControllerTests: XCTestCase {
 
         try persistence.save()
 
-        let request = NSFetchRequest<Stock>(entityName: "Stock")
+        let request: NSFetchRequest<Stock> = Stock.fetchRequest()
         request.predicate = NSPredicate(format: "symbol == %@", "VOD")
         let fetched = try XCTUnwrap(context.fetch(request).first)
 
@@ -155,19 +153,19 @@ final class PersistenceControllerTests: XCTestCase {
 
         try persistence.save()
 
-        let priceRequest = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+        let priceRequest: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
         let savedPrice = try XCTUnwrap(context.fetch(priceRequest).first)
         XCTAssertEqual(savedPrice.stock?.symbol, "VOD")
         XCTAssertEqual(savedPrice.closePrice?.decimalValue, Decimal(string: "70.95"))
         XCTAssertEqual(savedPrice.volume, 1_250_000)
         XCTAssertEqual(savedPrice.currencyCode, "GBP")
 
-        let dividendRequest = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let dividendRequest: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
         let savedDividend = try XCTUnwrap(context.fetch(dividendRequest).first)
         XCTAssertEqual(savedDividend.stock?.symbol, "VOD")
         XCTAssertEqual(savedDividend.amountPerShare?.decimalValue, Decimal(string: "0.045"))
 
-        let rateRequest = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
+        let rateRequest: NSFetchRequest<ExchangeRate> = ExchangeRate.fetchRequest()
         let savedRate = try XCTUnwrap(context.fetch(rateRequest).first)
         XCTAssertEqual(savedRate.baseCurrencyCode, "USD")
         XCTAssertEqual(savedRate.quoteCurrencyCode, "GBP")
@@ -181,7 +179,7 @@ final class PersistenceControllerTests: XCTestCase {
 
         try SimulationRulesSeeder.seedDefaultsIfNeeded(in: context)
 
-        let taxYearRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        let taxYearRequest: NSFetchRequest<TaxYearRules> = TaxYearRules.fetchRequest()
         taxYearRequest.predicate = NSPredicate(format: "taxYear == %@", "2026/27")
         let rules = try XCTUnwrap(context.fetch(taxYearRequest).first)
 
@@ -210,10 +208,10 @@ final class PersistenceControllerTests: XCTestCase {
         XCTAssertEqual(endComponents.day, 5)
         XCTAssertEqual(endComponents.hour, 0)
 
-        let bandRequest = NSFetchRequest<TaxBand>(entityName: "TaxBand")
+        let bandRequest: NSFetchRequest<TaxBand> = TaxBand.fetchRequest()
         XCTAssertEqual(try context.count(for: bandRequest), 0)
 
-        let settingsRequest = NSFetchRequest<SimulationSettings>(entityName: "SimulationSettings")
+        let settingsRequest: NSFetchRequest<SimulationSettings> = SimulationSettings.fetchRequest()
         settingsRequest.predicate = NSPredicate(format: "settingsKey == %@", "default")
         let settings = try XCTUnwrap(context.fetch(settingsRequest).first)
 
@@ -228,12 +226,12 @@ final class PersistenceControllerTests: XCTestCase {
 
         try SimulationRulesSeeder.seedDefaultsIfNeeded(in: context)
 
-        let request = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        let request: NSFetchRequest<TaxYearRules> = TaxYearRules.fetchRequest()
         let rules = try context.fetch(request)
         XCTAssertEqual(rules.count, 11)
 
         func rule(_ year: String) throws -> TaxYearRules {
-            let lookup = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+            let lookup: NSFetchRequest<TaxYearRules> = TaxYearRules.fetchRequest()
             lookup.fetchLimit = 1
             lookup.predicate = NSPredicate(format: "taxYear == %@", year)
             return try XCTUnwrap(context.fetch(lookup).first)
@@ -298,7 +296,7 @@ final class PersistenceControllerTests: XCTestCase {
         XCTAssertEqual(rules.dividendAllowanceGBP?.decimalValue, Decimal(500))
         XCTAssertEqual(rules.rulesVersion, "2.0")
 
-        let bandRequest = NSFetchRequest<TaxBand>(entityName: "TaxBand")
+        let bandRequest: NSFetchRequest<TaxBand> = TaxBand.fetchRequest()
         XCTAssertEqual(try context.count(for: bandRequest), 0)
     }
 
@@ -405,7 +403,7 @@ final class PersistenceControllerTests: XCTestCase {
         // Update that row rather than inserting a duplicate settingsKey == "default".
         try SimulationRulesSeeder.seedDefaultsIfNeeded(in: context)
 
-        let request = NSFetchRequest<SimulationSettings>(entityName: "SimulationSettings")
+        let request: NSFetchRequest<SimulationSettings> = SimulationSettings.fetchRequest()
         request.fetchLimit = 1
         request.predicate = NSPredicate(format: "settingsKey == %@", "default")
         let settings = try XCTUnwrap(context.fetch(request).first)
@@ -430,11 +428,11 @@ final class PersistenceControllerTests: XCTestCase {
 
         try SimulationRulesSeeder.seedDefaultsIfNeeded(in: context)
 
-        let taxYearRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        let taxYearRequest: NSFetchRequest<TaxYearRules> = TaxYearRules.fetchRequest()
         taxYearRequest.predicate = NSPredicate(format: "taxYear == %@", "2026/27")
         let rules = try XCTUnwrap(context.fetch(taxYearRequest).first)
 
-        let settingsRequest = NSFetchRequest<SimulationSettings>(entityName: "SimulationSettings")
+        let settingsRequest: NSFetchRequest<SimulationSettings> = SimulationSettings.fetchRequest()
         settingsRequest.predicate = NSPredicate(format: "settingsKey == %@", "default")
         let settings = try XCTUnwrap(context.fetch(settingsRequest).first)
 
