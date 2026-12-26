@@ -15,6 +15,7 @@ The dataset deliberately does not populate a domestic statutory rate. HMRC treat
 - Australia (AU)
 - France (FR)
 - Germany (DE)
+- Norway (NO), checked by hand: HMRC page DT14505 has no rates table, so the record sets `automatedCheck` to `false`
 
 The rates and special-case notes are sourced from the linked HMRC Double Taxation Relief Manual treaty summaries. Source URLs are stored alongside each record so the app and maintainers can trace the basis for a rate.
 
