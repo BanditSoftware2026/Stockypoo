@@ -104,6 +104,11 @@ def main() -> int:
     # Fetch and validate every source before changing any record. A partial
     # scrape must never produce a partially updated dataset.
     for record in records:
+        # Some HMRC pages are prose with no rates table; review those by hand.
+        if record.get("automatedCheck") is False:
+            print(f"{record.get('sourceCountry')}: skipped, manual review only")
+            continue
+
         source_url = record.get("sourceURL")
         country = record.get("sourceCountry")
         if not source_url or not country:
