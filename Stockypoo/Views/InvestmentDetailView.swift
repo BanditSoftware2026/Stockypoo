@@ -52,7 +52,7 @@ private struct InvestmentHistoryService {
         asOf date: Date,
         in context: NSManagedObjectContext
     ) throws -> [InvestmentHistoryPoint] {
-        let priceRequest = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+        let priceRequest: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
         priceRequest.predicate = NSPredicate(
             format: "stock == %@ AND tradingDate < %@ AND closePrice > 0",
             stock,
@@ -97,7 +97,7 @@ private struct InvestmentHistoryService {
 
         let fxLookup = ExchangeRateLookupService()
         let gainLossService = RealisedGainLossService()
-        let tradeRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        let tradeRequest: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
         tradeRequest.predicate = NSPredicate(
             format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
             portfolio,
@@ -112,7 +112,7 @@ private struct InvestmentHistoryService {
             && openingDate != nil
             && (holding.quantity ?? .zero).decimalValue > .zero
 
-        let splitRequest = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
+        let splitRequest: NSFetchRequest<StockSplitEvent> = StockSplitEvent.fetchRequest()
         splitRequest.predicate = NSPredicate(format: "stock == %@", stock)
         splitRequest.sortDescriptors = [
             NSSortDescriptor(key: "effectiveDate", ascending: true)

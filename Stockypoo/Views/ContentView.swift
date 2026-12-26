@@ -790,9 +790,7 @@ private struct PortfolioPerformanceView: View {
     @State private var benchmarkSyncMessage: String?
 
     init() {
-        let request = NSFetchRequest<PortfolioPerformanceSnapshot>(
-            entityName: "PortfolioPerformanceSnapshot"
-        )
+        let request: NSFetchRequest<PortfolioPerformanceSnapshot> = PortfolioPerformanceSnapshot.fetchRequest()
         request.sortDescriptors = [NSSortDescriptor(key: "snapshotDate", ascending: true)]
         request.predicate = NSPredicate(format: "portfolio.isArchived == NO")
         request.fetchBatchSize = 250
@@ -1156,7 +1154,7 @@ private struct PortfolioPerformanceView: View {
         do {
             try await backgroundContext.perform {
                 do {
-                    let request = NSFetchRequest<Portfolio>(entityName: "Portfolio")
+                    let request: NSFetchRequest<Portfolio> = Portfolio.fetchRequest()
                     request.predicate = NSPredicate(format: "id IN %@", idsNeedingRepair)
                     let backgroundPortfolios = try backgroundContext.fetch(request)
 
@@ -1698,7 +1696,7 @@ private struct PerformanceHistoryGeneratorView: View {
             let targetPortfolioIDs = Set(targetPortfolios.map(\.objectID))
             var retainedGeneratedIDs: [String] = []
             if !previousIDs.isEmpty {
-                let previousRequest = NSFetchRequest<PortfolioPerformanceSnapshot>(entityName: "PortfolioPerformanceSnapshot")
+                let previousRequest: NSFetchRequest<PortfolioPerformanceSnapshot> = PortfolioPerformanceSnapshot.fetchRequest()
                 previousRequest.predicate = NSPredicate(format: "id IN %@", previousIDs)
                 let previousSnapshots = try context.fetch(previousRequest)
                 for snapshot in previousSnapshots {
@@ -1750,7 +1748,7 @@ private struct PerformanceHistoryGeneratorView: View {
                 let targetReturn = -0.15 + seed * 0.50
                 let startValue = currentValue / Decimal(1.0 + targetReturn)
                 let costBasis = valuation.valuedCostBasisGBP
-                let existingRequest = NSFetchRequest<PortfolioPerformanceSnapshot>(entityName: "PortfolioPerformanceSnapshot")
+                let existingRequest: NSFetchRequest<PortfolioPerformanceSnapshot> = PortfolioPerformanceSnapshot.fetchRequest()
                 existingRequest.predicate = NSPredicate(format: "portfolio == %@ AND snapshotDate >= %@ AND snapshotDate <= %@", portfolio, startDate as NSDate, today as NSDate)
                 let existing = try context.fetch(existingRequest)
                 let existingDates = Set(existing.compactMap { $0.snapshotDate })
@@ -1815,7 +1813,7 @@ private struct PerformanceHistoryGeneratorView: View {
     private func clearHistory() {
         isWorking = true
         let ids = generatedSnapshotIDs.compactMap(UUID.init(uuidString:))
-        let request = NSFetchRequest<PortfolioPerformanceSnapshot>(entityName: "PortfolioPerformanceSnapshot")
+        let request: NSFetchRequest<PortfolioPerformanceSnapshot> = PortfolioPerformanceSnapshot.fetchRequest()
         request.predicate = NSPredicate(format: "id IN %@", ids)
         do {
             let snapshots = try context.fetch(request)
@@ -2209,7 +2207,7 @@ private struct DividendIncomeView: View {
 
     private func dividendEvent(for record: DividendRecord) -> MarketDividendEvent? {
         if let eventID = record.dividendEventID {
-            let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+            let request: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
             request.fetchLimit = 1
             request.predicate = NSPredicate(format: "id == %@", eventID as NSUUID)
             if let event = try? context.fetch(request).first {
@@ -2224,7 +2222,7 @@ private struct DividendIncomeView: View {
             return nil
         }
 
-        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let request: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
         request.predicate = NSPredicate(format: "stock == %@", stock)
         guard let events = try? context.fetch(request) else { return nil }
 
@@ -2267,7 +2265,7 @@ private struct DividendIncomeView: View {
     private func inferredDividendFrequency(for event: MarketDividendEvent) -> Int? {
         guard let stock = event.stock else { return nil }
 
-        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let request: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
         request.predicate = NSPredicate(
             format: "stock == %@ AND eventTypeRawValue ==[c] %@",
             stock,

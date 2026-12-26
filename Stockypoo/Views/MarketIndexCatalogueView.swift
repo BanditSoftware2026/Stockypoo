@@ -126,7 +126,7 @@ struct MarketIndexCatalogueView: View {
     }
 
     private func benchmark(for index: MarketIndex, in portfolio: Portfolio) -> PortfolioBenchmark? {
-        let request = NSFetchRequest<PortfolioBenchmark>(entityName: "PortfolioBenchmark")
+        let request: NSFetchRequest<PortfolioBenchmark> = PortfolioBenchmark.fetchRequest()
         request.fetchLimit = 1
         request.predicate = NSPredicate(
             format: "portfolio == %@ AND marketIndex == %@",

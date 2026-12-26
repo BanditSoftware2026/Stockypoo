@@ -26,7 +26,7 @@ struct DividendWithholdingBackfillService {
                   let gross = record.grossAmountGBP?.decimalValue else {
                 continue
             }
-            let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+            let request: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
             request.fetchLimit = 1
             request.predicate = NSPredicate(format: "id == %@", eventID as NSUUID)
             guard let event = try context.fetch(request).first else { continue }
@@ -58,7 +58,7 @@ struct DividendWithholdingBackfillService {
     }
 
     private func candidates(in context: NSManagedObjectContext) throws -> [DividendRecord] {
-        let request = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        let request: NSFetchRequest<DividendRecord> = DividendRecord.fetchRequest()
         request.predicate = NSPredicate(format: "withholdingEstimateAmountGBP == nil")
         return try context.fetch(request).filter { record in
             let country = (record.stock?.countryCode ?? "").uppercased()

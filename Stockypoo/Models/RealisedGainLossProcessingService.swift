@@ -73,7 +73,7 @@ struct RealisedGainLossProcessingService {
         // Confirm that every sale supplied by the caller still matches the ledger.
         // The sale service passes the freshly recalculated stock history here.
         for sale in summary.sales {
-            let request = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+            let request: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
             request.fetchLimit = 1
             request.predicate = NSPredicate(format: "id == %@", sale.transactionID as NSUUID)
 
@@ -129,7 +129,7 @@ struct RealisedGainLossProcessingService {
 
         // Section 104 matching is stock-wide, not portfolio-specific. The 30-day
         // rule and the pool both span every portfolio in this installation.
-        let tradeRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        let tradeRequest: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
         tradeRequest.predicate = NSPredicate(
             format: "statusRawValue == %@ AND tradeTypeRawValue == %@",
             TransactionStatus.completed.rawValue,
@@ -177,7 +177,7 @@ struct RealisedGainLossProcessingService {
         // Replace this year's CGT records, but preserve the amount already
         // deducted from each sale. The difference is the only cash adjustment
         // required, making repeated and backdated recalculations idempotent.
-        let existingRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+        let existingRequest: NSFetchRequest<TaxTransaction> = TaxTransaction.fetchRequest()
         existingRequest.predicate = NSPredicate(
             format: "taxYear == %@ AND eventTypeRawValue == %@",
             taxYear,
@@ -234,7 +234,7 @@ struct RealisedGainLossProcessingService {
         }
 
         // The persisted total is a reporting aggregate, never a cash restriction.
-        let portfolioRequest = NSFetchRequest<Portfolio>(entityName: "Portfolio")
+        let portfolioRequest: NSFetchRequest<Portfolio> = Portfolio.fetchRequest()
         for item in try context.fetch(portfolioRequest) {
             try item.refreshTaxPaidTotal(in: context)
         }
@@ -280,7 +280,7 @@ struct RealisedGainLossProcessingService {
         let (yearStart, yearEnd) = taxYearBounds(containing: executedAt)
         let isInYear = { (date: Date) in date >= yearStart && date < yearEnd }
 
-        let request = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        let request: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
         request.predicate = NSPredicate(
             format: "statusRawValue == %@ AND tradeTypeRawValue == %@ AND executedAt >= %@ AND executedAt < %@",
             TransactionStatus.completed.rawValue,
@@ -321,7 +321,7 @@ struct RealisedGainLossProcessingService {
         for taxYear: String,
         in context: NSManagedObjectContext
     ) throws -> TaxYearRules? {
-        let request = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        let request: NSFetchRequest<TaxYearRules> = TaxYearRules.fetchRequest()
         request.fetchLimit = 1
         request.predicate = NSPredicate(format: "taxYear == %@", taxYear)
         return try context.fetch(request).first

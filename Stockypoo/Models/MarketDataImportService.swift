@@ -119,7 +119,7 @@ struct MarketDataImportService {
             return MarketDataImportSummary(insertedCount: 0, updatedCount: 0)
         }
 
-        let request = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+        let request: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
         request.predicate = NSPredicate(
             format: "stock == %@ AND tradingDate >= %@ AND tradingDate <= %@",
             stock,
@@ -207,7 +207,7 @@ struct MarketDataImportService {
         let existingEvents: [MarketDividendEvent]
 
         if let earliestDate, let latestDate {
-            let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+            let request: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
             request.predicate = NSPredicate(
                 format: "stock == %@ AND exDate >= %@ AND exDate <= %@",
                 stock,
@@ -220,7 +220,7 @@ struct MarketDataImportService {
         }
         var staleEvents: [MarketDividendEvent] = []
         for range in replacingRanges {
-            let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+            let request: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
             request.predicate = NSPredicate(
                 format: "stock == %@ AND sourceIdentifier == %@ AND exDate >= %@ AND exDate <= %@",
                 stock,
@@ -342,7 +342,7 @@ struct MarketDataImportService {
         let existing: [StockSplitEvent]
 
         if let earliestDate, let latestDate {
-            let request = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
+            let request: NSFetchRequest<StockSplitEvent> = StockSplitEvent.fetchRequest()
             request.predicate = NSPredicate(
                 format: "stock == %@ AND sourceIdentifier == %@ AND effectiveDate >= %@ AND effectiveDate <= %@",
                 stock,
@@ -356,7 +356,7 @@ struct MarketDataImportService {
         }
         var staleEvents: [StockSplitEvent] = []
         for range in replacingRanges {
-            let request = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
+            let request: NSFetchRequest<StockSplitEvent> = StockSplitEvent.fetchRequest()
             request.predicate = NSPredicate(
                 format: "stock == %@ AND sourceIdentifier == %@ AND effectiveDate >= %@ AND effectiveDate <= %@",
                 stock,
@@ -596,7 +596,7 @@ struct ManualStockSplitService {
     }
 
     static func dates(for stock: Stock, in context: NSManagedObjectContext) throws -> [Date] {
-        let request = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
+        let request: NSFetchRequest<StockSplitEvent> = StockSplitEvent.fetchRequest()
         request.predicate = NSPredicate(
             format: "stock == %@ AND sourceIdentifier == %@",
             stock, sourceIdentifier
@@ -617,7 +617,7 @@ struct ManualStockSplitService {
         }
         let day = ManualDividendService.utcDay(effectiveDate)
 
-        let request = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
+        let request: NSFetchRequest<StockSplitEvent> = StockSplitEvent.fetchRequest()
         request.predicate = NSPredicate(format: "stock == %@", stock)
         let existing = try context.fetch(request).compactMap { $0.effectiveDate }
         guard !existing.contains(where: { Self.isSameSplit($0, day) }) else {

@@ -31,7 +31,7 @@ enum HistoricalTaxYearDefaultsSeeder {
         var changed = false
         for item in defaults {
             let taxYear = String(format: "%d/%02d", item.startYear, (item.startYear + 1) % 100)
-            let request = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+            let request: NSFetchRequest<TaxYearRules> = TaxYearRules.fetchRequest()
             request.fetchLimit = 1
             request.predicate = NSPredicate(format: "taxYear == %@", taxYear)
             if let existing = try context.fetch(request).first {

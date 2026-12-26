@@ -455,7 +455,7 @@ struct BuyInvestmentView: View {
     }
 
     private func latestStoredPrice(for stock: Stock, onOrBefore date: Date) -> DailyPriceBar? {
-        let request = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+        let request: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
         request.fetchLimit = 1
         request.sortDescriptors = [
             NSSortDescriptor(key: "tradingDate", ascending: false)
@@ -498,7 +498,7 @@ struct BuyInvestmentView: View {
 
             if MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP" {
                 let rateDay = exchangeRateDate ?? marketPriceDate
-                let rateRequest = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
+                let rateRequest: NSFetchRequest<ExchangeRate> = ExchangeRate.fetchRequest()
                 rateRequest.fetchLimit = 1
                 rateRequest.predicate = NSPredicate(
                     format: "rateDate == %@ AND baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@",

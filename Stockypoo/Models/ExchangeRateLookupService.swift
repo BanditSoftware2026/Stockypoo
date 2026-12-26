@@ -99,7 +99,7 @@ struct ExchangeRateLookupService {
                 )
             }
 
-            let request = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
+            let request: NSFetchRequest<ExchangeRate> = ExchangeRate.fetchRequest()
             request.predicate = NSPredicate(
                 format: "rateDate >= %@ AND rateDate < %@",
                 earliestAllowedDay as NSDate,
@@ -198,7 +198,7 @@ struct ExchangeRatePreparationService {
                 var currencies = Set<String>()
 
                 for portfolio in portfolios {
-                    let holdingsRequest = NSFetchRequest<Holding>(entityName: "Holding")
+                    let holdingsRequest: NSFetchRequest<Holding> = Holding.fetchRequest()
                     holdingsRequest.predicate = NSPredicate(
                         format: "portfolio == %@ AND quantity > 0",
                         portfolio
@@ -207,9 +207,7 @@ struct ExchangeRatePreparationService {
                     for holding in try context.fetch(holdingsRequest) {
                         guard let stock = holding.stock else { continue }
 
-                        let priceRequest = NSFetchRequest<DailyPriceBar>(
-                            entityName: "DailyPriceBar"
-                        )
+                        let priceRequest: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
                         priceRequest.predicate = NSPredicate(
                             format: "stock == %@ AND tradingDate < %@ AND closePrice > 0",
                             stock,
@@ -278,9 +276,7 @@ struct ExchangeRatePreparationService {
                         to: rateDay
                     ) ?? rateDay
 
-                    let request = NSFetchRequest<ExchangeRate>(
-                        entityName: "ExchangeRate"
-                    )
+                    let request: NSFetchRequest<ExchangeRate> = ExchangeRate.fetchRequest()
                     request.predicate = NSPredicate(
                         format: "baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@ AND rateDate >= %@ AND rateDate < %@",
                         currency,
@@ -351,7 +347,7 @@ struct ExchangeRatePreparationService {
                         for point in points where point.rate > .zero {
                             let day = ExchangeRateLookupService.calendar.startOfDay(for: point.rateDate)
                             let nextDay = ExchangeRateLookupService.calendar.date(byAdding: .day, value: 1, to: day) ?? day
-                            let existing = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
+                            let existing: NSFetchRequest<ExchangeRate> = ExchangeRate.fetchRequest()
                             existing.predicate = NSPredicate(
                                 format: "baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@ AND rateDate >= %@ AND rateDate < %@",
                                 currency, "GBP", day as NSDate, nextDay as NSDate
@@ -406,7 +402,7 @@ struct ExchangeRatePreparationService {
                     value: 1,
                     to: rateDay
                 ) ?? rateDay
-                let rateRequest = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
+                let rateRequest: NSFetchRequest<ExchangeRate> = ExchangeRate.fetchRequest()
                 rateRequest.predicate = NSPredicate(
                     format: "baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@ AND rateDate >= %@ AND rateDate < %@",
                     currency,

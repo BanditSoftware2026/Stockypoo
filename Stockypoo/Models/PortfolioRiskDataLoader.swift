@@ -11,7 +11,7 @@ struct PortfolioRiskDataLoader {
     func holdings(for portfolios: [Portfolio]) throws -> [[Holding]] {
         var holdingsByPortfolio: [[Holding]] = []
         for portfolio in portfolios {
-            let request = NSFetchRequest<Holding>(entityName: "Holding")
+            let request: NSFetchRequest<Holding> = Holding.fetchRequest()
             request.predicate = NSPredicate(format: "portfolio == %@", portfolio)
             holdingsByPortfolio.append(try context.fetch(request))
         }
@@ -30,7 +30,7 @@ struct PortfolioRiskDataLoader {
             $0.compactMap(\.stock)
         }
 
-        let tradeRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        let tradeRequest: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
         var tradePredicates = [
             NSPredicate(
                 format: "portfolio IN %@ AND statusRawValue == %@ AND executedAt < %@",
@@ -63,9 +63,7 @@ struct PortfolioRiskDataLoader {
         periodStart: Date?,
         asOf date: Date
     ) throws -> [PortfolioPerformanceSnapshot] {
-        let request = NSFetchRequest<PortfolioPerformanceSnapshot>(
-            entityName: "PortfolioPerformanceSnapshot"
-        )
+        let request: NSFetchRequest<PortfolioPerformanceSnapshot> = PortfolioPerformanceSnapshot.fetchRequest()
         let snapshotStart = periodStart ?? .distantPast
         request.predicate = NSPredicate(
             format: "portfolio IN %@ AND snapshotDate >= %@ AND snapshotDate < %@",
@@ -91,7 +89,7 @@ struct PortfolioRiskDataLoader {
         guard !stocks.isEmpty else { return [] }
 
         // Fetch only the trading-date range needed by this analysis.
-        let request = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+        let request: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
         request.predicate = NSPredicate(
             format: "stock IN %@ AND tradingDate >= %@ AND tradingDate < %@",
             stocks,

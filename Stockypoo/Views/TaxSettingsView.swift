@@ -352,7 +352,7 @@ struct TaxYearRecalculationService {
             to: endDate
         ) ?? endDate.addingTimeInterval(86_400)
 
-        let salesRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        let salesRequest: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
         salesRequest.predicate = NSPredicate(
             format: "statusRawValue == %@ AND tradeTypeRawValue == %@ AND executedAt >= %@ AND executedAt < %@",
             TransactionStatus.completed.rawValue,
@@ -379,7 +379,7 @@ struct TaxYearRecalculationService {
                 in: context
             )
         } else {
-            let oldCGTRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+            let oldCGTRequest: NSFetchRequest<TaxTransaction> = TaxTransaction.fetchRequest()
             oldCGTRequest.predicate = NSPredicate(
                 format: "taxYear == %@ AND eventTypeRawValue == %@",
                 taxYear,
@@ -392,7 +392,7 @@ struct TaxYearRecalculationService {
 
         let dividendRate = rules.dividendTaxRate?.decimalValue ?? .zero
         let dividendAllowance = rules.dividendAllowanceGBP?.decimalValue ?? 500
-        let dividendRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        let dividendRequest: NSFetchRequest<DividendRecord> = DividendRecord.fetchRequest()
         dividendRequest.predicate = NSPredicate(
             format: "paymentDate >= %@ AND paymentDate < %@",
             startDate as NSDate,
@@ -425,7 +425,7 @@ struct TaxYearRecalculationService {
             }
 
             guard let dividendID = dividend.id else { continue }
-            let taxRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+            let taxRequest: NSFetchRequest<TaxTransaction> = TaxTransaction.fetchRequest()
             taxRequest.fetchLimit = 1
             taxRequest.predicate = NSPredicate(
                 format: "dividendRecordID == %@",
@@ -438,7 +438,7 @@ struct TaxYearRecalculationService {
             }
         }
 
-        let portfolioRequest = NSFetchRequest<Portfolio>(entityName: "Portfolio")
+        let portfolioRequest: NSFetchRequest<Portfolio> = Portfolio.fetchRequest()
         let cashHistory = PortfolioCashHistoryService()
         let snapshotService = PortfolioPerformanceSnapshotService()
 

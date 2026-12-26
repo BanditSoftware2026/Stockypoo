@@ -123,7 +123,7 @@ struct StockCatalogueView: View {
     }
 
     private func removeFromCatalogue(_ stock: Stock) {
-        let request = NSFetchRequest<Holding>(entityName: "Holding")
+        let request: NSFetchRequest<Holding> = Holding.fetchRequest()
         request.fetchLimit = 1
         request.predicate = NSPredicate(
             format: "stock == %@ AND quantity > 0",
@@ -209,7 +209,7 @@ private struct StockDetailView: View {
 
     init(stock: Stock) {
         self.stock = stock
-        let priceRequest = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+        let priceRequest: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
         priceRequest.sortDescriptors = [
             NSSortDescriptor(key: "tradingDate", ascending: false)
         ]
@@ -217,7 +217,7 @@ private struct StockDetailView: View {
         priceRequest.fetchLimit = 30
         _priceBars = FetchRequest(fetchRequest: priceRequest)
 
-        let dividendRequest = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let dividendRequest: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
         dividendRequest.sortDescriptors = [
             NSSortDescriptor(key: "exDate", ascending: false)
         ]
@@ -225,7 +225,7 @@ private struct StockDetailView: View {
         dividendRequest.fetchLimit = 10
         _dividendEvents = FetchRequest(fetchRequest: dividendRequest)
 
-        let splitRequest = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
+        let splitRequest: NSFetchRequest<StockSplitEvent> = StockSplitEvent.fetchRequest()
         splitRequest.sortDescriptors = [
             NSSortDescriptor(key: "effectiveDate", ascending: false)
         ]
@@ -728,7 +728,7 @@ private struct AddStockView: View {
     }
 
     private func save(_ instrument: StockSearchResult) {
-        let request = NSFetchRequest<Stock>(entityName: "Stock")
+        let request: NSFetchRequest<Stock> = Stock.fetchRequest()
         request.predicate = NSPredicate(format: "symbol ==[c] %@", instrument.symbol)
 
         do {

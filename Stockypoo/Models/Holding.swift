@@ -75,7 +75,7 @@ struct HoldingPositionProjectionService {
 
     @discardableResult
     func synchronise(for stock: Stock, in context: NSManagedObjectContext) throws -> Int {
-        let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        let holdingRequest: NSFetchRequest<Holding> = Holding.fetchRequest()
         holdingRequest.predicate = NSPredicate(format: "stock == %@", stock)
         let holdings = try context.fetch(holdingRequest)
 
@@ -84,7 +84,7 @@ struct HoldingPositionProjectionService {
         for holding in holdings {
             guard let portfolio = holding.portfolio else { continue }
 
-            let tradeRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+            let tradeRequest: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
             tradeRequest.predicate = NSPredicate(
                 format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
                 portfolio,

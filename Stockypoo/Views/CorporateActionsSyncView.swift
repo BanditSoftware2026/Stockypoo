@@ -611,7 +611,7 @@ struct ManualDividendView: View {
             try context.save()
             _ = try await DividendAutoProcessingService().processMaturedDividends(in: context)
 
-            let request = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+            let request: NSFetchRequest<DividendRecord> = DividendRecord.fetchRequest()
             request.predicate = NSPredicate(format: "dividendEventID == %@", event.id! as NSUUID)
             let credited = try context.count(for: request)
             message = credited > 0
@@ -695,7 +695,7 @@ struct ManualStockSplitView: View {
             try context.save()
 
             // Share counts changed, so redraw the performance history.
-            let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+            let holdingRequest: NSFetchRequest<Holding> = Holding.fetchRequest()
             holdingRequest.predicate = NSPredicate(format: "stock == %@", stock)
             for holding in try context.fetch(holdingRequest) {
                 guard let portfolio = holding.portfolio else { continue }

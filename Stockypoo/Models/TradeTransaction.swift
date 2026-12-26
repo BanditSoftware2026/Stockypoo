@@ -92,7 +92,7 @@ struct InvestmentShareHistory {
         in context: NSManagedObjectContext
     ) throws -> Decimal {
 
-        let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        let holdingRequest: NSFetchRequest<Holding> = Holding.fetchRequest()
         holdingRequest.fetchLimit = 1
         holdingRequest.predicate = NSPredicate(
             format: "portfolio == %@ AND stock == %@",
@@ -101,9 +101,7 @@ struct InvestmentShareHistory {
         )
         let holding = try context.fetch(holdingRequest).first
 
-        let tradeRequest = NSFetchRequest<TradeTransaction>(
-            entityName: "TradeTransaction"
-        )
+        let tradeRequest: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
         tradeRequest.predicate = NSPredicate(
             format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
             portfolio,
@@ -138,9 +136,7 @@ struct InvestmentShareHistory {
             return .zero
         }
 
-        let splitRequest = NSFetchRequest<StockSplitEvent>(
-            entityName: "StockSplitEvent"
-        )
+        let splitRequest: NSFetchRequest<StockSplitEvent> = StockSplitEvent.fetchRequest()
         var splitPredicates = [
             NSPredicate(
                 format: "stock == %@ AND effectiveDate < %@",

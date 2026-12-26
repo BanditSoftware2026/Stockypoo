@@ -239,7 +239,7 @@ enum MarketIndexCatalogueSeeder {
         symbol: String,
         in context: NSManagedObjectContext
     ) throws -> MarketIndex? {
-        let request = NSFetchRequest<MarketIndex>(entityName: "MarketIndex")
+        let request: NSFetchRequest<MarketIndex> = MarketIndex.fetchRequest()
         request.fetchLimit = 1
         request.predicate = NSPredicate(format: "symbol == %@", symbol)
         return try context.fetch(request).first
@@ -586,7 +586,7 @@ struct MarketIndexSyncService {
         in context: NSManagedObjectContext
     ) throws {
         let day = UTCDateBoundary.startOfDay(for: point.tradingDate)
-        let request = NSFetchRequest<IndexPriceBar>(entityName: "IndexPriceBar")
+        let request: NSFetchRequest<IndexPriceBar> = IndexPriceBar.fetchRequest()
         request.fetchLimit = 1
         request.predicate = NSPredicate(
             format: "marketIndex == %@ AND tradingDate == %@ AND returnTypeRawValue == %@",

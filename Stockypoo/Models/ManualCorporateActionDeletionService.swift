@@ -16,7 +16,7 @@ struct ManualCorporateActionDeletionService {
 
         let eventDate = event.paymentDate ?? event.exDate ?? Date()
         var affectedPortfolios: [NSManagedObjectID: Portfolio] = [:]
-        let recordRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        let recordRequest: NSFetchRequest<DividendRecord> = DividendRecord.fetchRequest()
         recordRequest.predicate = NSPredicate(
             format: "dividendEventID == %@",
             eventID as NSUUID
@@ -65,7 +65,7 @@ struct ManualCorporateActionDeletionService {
         var affectedPortfolios: [NSManagedObjectID: Portfolio] = [:]
         var earliestAffectedDateByPortfolio: [NSManagedObjectID: Date] = [:]
 
-        let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        let holdingRequest: NSFetchRequest<Holding> = Holding.fetchRequest()
         holdingRequest.predicate = NSPredicate(format: "stock == %@", stock)
         for holding in try context.fetch(holdingRequest) {
             if let portfolio = holding.portfolio {
@@ -73,7 +73,7 @@ struct ManualCorporateActionDeletionService {
             }
         }
 
-        let tradeRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        let tradeRequest: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
         tradeRequest.predicate = NSPredicate(format: "stock == %@", stock)
         for trade in try context.fetch(tradeRequest) {
             if let portfolio = trade.portfolio {
@@ -84,7 +84,7 @@ struct ManualCorporateActionDeletionService {
         // A removed split can change entitlement for every dividend whose
         // ex-date falls on or after the split date. Remove those derived
         // credits and let the normal processor calculate them again.
-        let eventRequest = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let eventRequest: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
         eventRequest.predicate = NSPredicate(
             format: "stock == %@ AND exDate >= %@",
             stock,
@@ -93,7 +93,7 @@ struct ManualCorporateActionDeletionService {
         let affectedEventIDs = try context.fetch(eventRequest).compactMap(\.id)
 
         if !affectedEventIDs.isEmpty {
-            let dividendRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+            let dividendRequest: NSFetchRequest<DividendRecord> = DividendRecord.fetchRequest()
             dividendRequest.predicate = NSPredicate(
                 format: "dividendEventID IN %@",
                 affectedEventIDs.map { $0 as NSUUID }
@@ -124,7 +124,7 @@ struct ManualCorporateActionDeletionService {
                 in: context
             )
 
-            let affectedHoldingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+            let affectedHoldingRequest: NSFetchRequest<Holding> = Holding.fetchRequest()
             affectedHoldingRequest.fetchLimit = 1
             affectedHoldingRequest.predicate = NSPredicate(
                 format: "portfolio == %@ AND stock == %@",
@@ -195,7 +195,7 @@ struct ManualCorporateActionDeletionService {
         in context: NSManagedObjectContext
     ) throws {
         guard let recordID = record.id else { return }
-        let request = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+        let request: NSFetchRequest<TaxTransaction> = TaxTransaction.fetchRequest()
         request.predicate = NSPredicate(
             format: "dividendRecordID == %@",
             recordID as NSUUID

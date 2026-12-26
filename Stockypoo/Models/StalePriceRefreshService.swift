@@ -24,7 +24,7 @@ struct StalePriceRefreshService {
         let stockIDs = Self.stockIDsNeedingPrices(in: valuation)
         guard !stockIDs.isEmpty else { return [] }
 
-        let request = NSFetchRequest<Stock>(entityName: "Stock")
+        let request: NSFetchRequest<Stock> = Stock.fetchRequest()
         request.predicate = NSPredicate(format: "id IN %@", Array(stockIDs))
         request.sortDescriptors = [NSSortDescriptor(key: "symbol", ascending: true)]
 

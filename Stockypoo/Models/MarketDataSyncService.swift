@@ -467,7 +467,7 @@ extension NSManagedObjectContext {
         for stock: Stock,
         providerIdentifier: String
     ) throws -> MarketDataSyncState? {
-        let request = NSFetchRequest<MarketDataSyncState>(entityName: "MarketDataSyncState")
+        let request: NSFetchRequest<MarketDataSyncState> = MarketDataSyncState.fetchRequest()
         request.predicate = NSPredicate(
             format: "stock == %@ AND providerIdentifier == %@",
             stock,

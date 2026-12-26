@@ -21,7 +21,7 @@ struct PortfolioDiversificationDataLoader {
             guard let selectedPortfolioID else { return true }
             return portfolio.id == selectedPortfolioID
         }
-        let holdingsRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        let holdingsRequest: NSFetchRequest<Holding> = Holding.fetchRequest()
         holdingsRequest.predicate = NSPredicate(format: "portfolio IN %@", active)
         let currentHoldings = try context.fetch(holdingsRequest)
         let stocks = Array(Set(currentHoldings.compactMap(\.stock)))
@@ -79,7 +79,7 @@ struct PortfolioDiversificationDataLoader {
         converter: PortfolioGBPPriceConverter,
         in context: NSManagedObjectContext
     ) throws -> [UUID: [Date: Decimal]] {
-        let priceRequest = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+        let priceRequest: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
         priceRequest.predicate = NSPredicate(
             format: "stock IN %@ AND tradingDate >= %@ AND tradingDate < %@",
             stocks,
@@ -142,7 +142,7 @@ struct PortfolioDiversificationDataLoader {
         var data = IndexPriceData()
         guard !benchmarkIndices.isEmpty else { return data }
 
-        let indexRequest = NSFetchRequest<IndexPriceBar>(entityName: "IndexPriceBar")
+        let indexRequest: NSFetchRequest<IndexPriceBar> = IndexPriceBar.fetchRequest()
         indexRequest.predicate = NSPredicate(
             format: "marketIndex IN %@ AND tradingDate >= %@ AND tradingDate < %@",
             benchmarkIndices,

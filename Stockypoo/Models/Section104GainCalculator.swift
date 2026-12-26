@@ -229,7 +229,7 @@ struct Section104GainCalculator {
 
         // Opening balances. Same eligibility rules as RealisedGainLossService:
         // reviewed date, positive quantity, date present.
-        let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        let holdingRequest: NSFetchRequest<Holding> = Holding.fetchRequest()
         holdingRequest.predicate = NSPredicate(format: "stock == %@", stock)
         var openingDateByPortfolio: [NSManagedObjectID: Date] = [:]
         for holding in try context.fetch(holdingRequest) {
@@ -251,7 +251,7 @@ struct Section104GainCalculator {
         }
 
         // Trades from every portfolio.
-        let tradeRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        let tradeRequest: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
         tradeRequest.predicate = NSPredicate(
             format: "stock == %@ AND statusRawValue == %@",
             stock,
@@ -314,7 +314,7 @@ struct Section104GainCalculator {
         }
 
         // Splits, stock-wide.
-        let splitRequest = NSFetchRequest<StockSplitEvent>(entityName: "StockSplitEvent")
+        let splitRequest: NSFetchRequest<StockSplitEvent> = StockSplitEvent.fetchRequest()
         splitRequest.predicate = NSPredicate(format: "stock == %@", stock)
         var splits: [Section104.Split] = []
         for event in try context.fetch(splitRequest) {
@@ -356,7 +356,7 @@ struct Section104TaxYearResolver {
     ) throws -> [Date] {
         let windowStart = Calendar.london.date(byAdding: .day, value: -30, to: date) ?? date
 
-        let request = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        let request: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
         request.predicate = NSPredicate(
             format: "stock == %@ AND statusRawValue == %@ AND tradeTypeRawValue == %@ AND executedAt >= %@",
             stock,

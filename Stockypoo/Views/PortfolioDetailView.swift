@@ -1469,7 +1469,7 @@ private struct DividendPaymentDetailRow: View {
     /// True when the credited date did not come from the data provider.
     private var isDateEstimated: Bool {
         guard let eventID = record.dividendEventID else { return false }
-        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let request: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
         request.predicate = NSPredicate(format: "id == %@", eventID as NSUUID)
         request.fetchLimit = 1
         guard let event = try? context.fetch(request).first else { return false }
@@ -1478,7 +1478,7 @@ private struct DividendPaymentDetailRow: View {
 
     private var isManualDividend: Bool {
         guard let eventID = record.dividendEventID else { return false }
-        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let request: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
         request.fetchLimit = 1
         request.predicate = NSPredicate(format: "id == %@", eventID as NSUUID)
         return (try? context.fetch(request).first?.sourceIdentifier) == ManualDividendService.sourceIdentifier

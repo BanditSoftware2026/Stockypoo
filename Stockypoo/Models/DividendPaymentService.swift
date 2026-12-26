@@ -70,7 +70,7 @@ struct DividendPaymentService {
             throw DividendPaymentError.paymentDateNotReached
         }
 
-        let duplicateRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        let duplicateRequest: NSFetchRequest<DividendRecord> = DividendRecord.fetchRequest()
         duplicateRequest.fetchLimit = 1
         duplicateRequest.predicate = NSPredicate(
             format: "portfolio == %@ AND dividendEventID == %@",
@@ -105,7 +105,7 @@ struct DividendPaymentService {
         }
 
         let taxYear = ukTaxYear(for: paymentDate)
-        let rulesRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        let rulesRequest: NSFetchRequest<TaxYearRules> = TaxYearRules.fetchRequest()
         rulesRequest.fetchLimit = 1
         rulesRequest.predicate = NSPredicate(format: "taxYear == %@", taxYear)
         let storedRules = try context.fetch(rulesRequest).first
@@ -181,7 +181,7 @@ struct DividendPaymentDatePolicy {
     static func paymentDate(for event: MarketDividendEvent) -> Date? {
         guard let exDate = event.exDate else { return event.paymentDate }
         let siblings = event.stock.flatMap { stock -> [MarketDividendEvent]? in
-            let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+            let request: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
             request.predicate = NSPredicate(format: "stock == %@", stock)
             return try? event.managedObjectContext?.fetch(request)
         } ?? []
@@ -230,7 +230,7 @@ struct ManualDividendService {
         let paymentDay = Self.utcDay(paymentDate)
         guard paymentDay >= exDay else { throw ManualDividendError.paymentBeforeExDate }
 
-        let request = NSFetchRequest<MarketDividendEvent>(entityName: "MarketDividendEvent")
+        let request: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
         request.predicate = NSPredicate(
             format: "stock == %@ AND exDate >= %@ AND exDate < %@",
             stock, exDay as NSDate, exDay.addingTimeInterval(86_400) as NSDate
@@ -305,12 +305,10 @@ struct DividendAutoProcessingService {
         // The explicit type keeps Swift on the throwing, value-returning
         // overload of perform.
         let preparation: ([PaymentJob], Int, Int, Int, Int, Int, Int, [String]) = try await context.perform {
-            let portfolioRequest = NSFetchRequest<Portfolio>(entityName: "Portfolio")
+            let portfolioRequest: NSFetchRequest<Portfolio> = Portfolio.fetchRequest()
             let portfolios = try context.fetch(portfolioRequest)
 
-            let eventRequest = NSFetchRequest<MarketDividendEvent>(
-                entityName: "MarketDividendEvent"
-            )
+            let eventRequest: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
             eventRequest.predicate = NSPredicate(
                 format: "exDate <= %@ AND amountPerShare > 0",
                 processingDate as NSDate
@@ -373,9 +371,7 @@ struct DividendAutoProcessingService {
                         continue
                     }
 
-                    let duplicateRequest = NSFetchRequest<DividendRecord>(
-                        entityName: "DividendRecord"
-                    )
+                    let duplicateRequest: NSFetchRequest<DividendRecord> = DividendRecord.fetchRequest()
                     duplicateRequest.fetchLimit = 1
                     duplicateRequest.predicate = NSPredicate(
                         format: "portfolio == %@ AND dividendEventID == %@",
@@ -480,20 +476,18 @@ struct DividendAutoProcessingService {
                 // preparation. Managed-object IDs are store-specific and can
                 // become unresolvable across contexts/store resets (notably
                 // with in-memory stores used by tests).
-                let eventRequest = NSFetchRequest<MarketDividendEvent>(
-                    entityName: "MarketDividendEvent"
-                )
+                let eventRequest: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
                 eventRequest.fetchLimit = 1
                 eventRequest.predicate = NSPredicate(format: "id == %@", job.eventID as NSUUID)
 
-                let portfolioRequest = NSFetchRequest<Portfolio>(entityName: "Portfolio")
+                let portfolioRequest: NSFetchRequest<Portfolio> = Portfolio.fetchRequest()
                 portfolioRequest.fetchLimit = 1
                 portfolioRequest.predicate = NSPredicate(
                     format: "id == %@",
                     job.portfolioID as NSUUID
                 )
 
-                let stockRequest = NSFetchRequest<Stock>(entityName: "Stock")
+                let stockRequest: NSFetchRequest<Stock> = Stock.fetchRequest()
                 stockRequest.fetchLimit = 1
                 stockRequest.predicate = NSPredicate(format: "id == %@", job.stockID as NSUUID)
 

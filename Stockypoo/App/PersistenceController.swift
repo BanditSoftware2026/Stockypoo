@@ -111,7 +111,7 @@ final class PersistenceController {
         guard !UserDefaults.standard.bool(forKey: migrationKey) else { return }
 
         context.perform {
-            let request = NSFetchRequest<Holding>(entityName: "Holding")
+            let request: NSFetchRequest<Holding> = Holding.fetchRequest()
             request.predicate = NSPredicate(format: "openingBalanceAsOf == nil")
 
             do {
@@ -124,9 +124,7 @@ final class PersistenceController {
                         continue
                     }
 
-                    let tradeRequest = NSFetchRequest<TradeTransaction>(
-                        entityName: "TradeTransaction"
-                    )
+                    let tradeRequest: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
                     tradeRequest.predicate = NSPredicate(
                         format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
                         portfolio,
@@ -176,14 +174,14 @@ final class PersistenceController {
 
         context.perform {
             do {
-                let portfolioRequest = NSFetchRequest<Portfolio>(entityName: "Portfolio")
+                let portfolioRequest: NSFetchRequest<Portfolio> = Portfolio.fetchRequest()
                 for portfolio in try context.fetch(portfolioRequest) {
                     if let startDate = portfolio.startDate {
                         portfolio.startDate = UTCDateBoundary.localCalendarDayAsUTC(for: startDate)
                     }
                 }
 
-                let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+                let holdingRequest: NSFetchRequest<Holding> = Holding.fetchRequest()
                 for holding in try context.fetch(holdingRequest) {
                     if let openingDate = holding.openingBalanceDate {
                         holding.openingBalanceDate =
@@ -194,9 +192,7 @@ final class PersistenceController {
                 // Historical purchase dates were previously stored as local
                 // date-picker midnights. Convert them once so ex-date comparisons
                 // and historical replay use the same UTC calendar-day boundary.
-                let tradeRequest = NSFetchRequest<TradeTransaction>(
-                    entityName: "TradeTransaction"
-                )
+                let tradeRequest: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
                 for trade in try context.fetch(tradeRequest) {
                     if let executedAt = trade.executedAt {
                         trade.executedAt =
@@ -230,7 +226,7 @@ final class PersistenceController {
         guard !UserDefaults.standard.bool(forKey: migrationKey) else { return }
 
         context.perform {
-            let request = NSFetchRequest<Holding>(entityName: "Holding")
+            let request: NSFetchRequest<Holding> = Holding.fetchRequest()
             request.predicate = NSPredicate(format: "openingBalanceQuantity == nil")
 
             do {
@@ -241,9 +237,7 @@ final class PersistenceController {
                         continue
                     }
 
-                    let tradeRequest = NSFetchRequest<TradeTransaction>(
-                        entityName: "TradeTransaction"
-                    )
+                    let tradeRequest: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
                     tradeRequest.predicate = NSPredicate(
                         format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
                         portfolio,
@@ -287,7 +281,7 @@ final class PersistenceController {
 
         await context.perform {
             do {
-                let salesRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+                let salesRequest: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
                 salesRequest.predicate = NSPredicate(
                     format: "statusRawValue == %@ AND tradeTypeRawValue == %@",
                     TransactionStatus.completed.rawValue,
@@ -333,7 +327,7 @@ final class PersistenceController {
                 }
 
                 let cashHistory = PortfolioCashHistoryService()
-                let portfolioRequest = NSFetchRequest<Portfolio>(entityName: "Portfolio")
+                let portfolioRequest: NSFetchRequest<Portfolio> = Portfolio.fetchRequest()
                 for portfolio in try context.fetch(portfolioRequest) {
                     try portfolio.refreshTaxPaidTotal(in: context)
                     let cash = try cashHistory.currentCashBalance(
@@ -371,7 +365,7 @@ final class PersistenceController {
     /// were normalised on insertion.
     private static func normaliseStoredExchangeRates(in context: NSManagedObjectContext) {
         context.perform {
-            let request = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
+            let request: NSFetchRequest<ExchangeRate> = ExchangeRate.fetchRequest()
             request.fetchBatchSize = 100
 
             do {

@@ -59,7 +59,7 @@ struct SellInvestmentView: View {
 
     private var hasTradeHistory: Bool {
         guard let stock = selectedStock else { return false }
-        let request = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        let request: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
         request.predicate = NSPredicate(
             format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
             portfolio,
@@ -534,7 +534,7 @@ struct SellInvestmentView: View {
     }
 
     private func latestStoredPrice(for stock: Stock) -> DailyPriceBar? {
-        let request = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+        let request: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
         request.fetchLimit = 1
         request.sortDescriptors = [
             NSSortDescriptor(key: "tradingDate", ascending: false)
@@ -567,7 +567,7 @@ struct SellInvestmentView: View {
 
             if MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP" {
                 let rateDay = exchangeRateDate ?? marketPriceDate
-                let rateRequest = NSFetchRequest<ExchangeRate>(entityName: "ExchangeRate")
+                let rateRequest: NSFetchRequest<ExchangeRate> = ExchangeRate.fetchRequest()
                 rateRequest.fetchLimit = 1
                 rateRequest.predicate = NSPredicate(
                     format: "rateDate == %@ AND baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@",

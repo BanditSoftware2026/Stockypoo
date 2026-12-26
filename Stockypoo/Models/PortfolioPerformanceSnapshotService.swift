@@ -262,9 +262,7 @@ struct PortfolioPerformanceSnapshotService {
             in: context
         )
 
-        let request = NSFetchRequest<PortfolioPerformanceSnapshot>(
-            entityName: "PortfolioPerformanceSnapshot"
-        )
+        let request: NSFetchRequest<PortfolioPerformanceSnapshot> = PortfolioPerformanceSnapshot.fetchRequest()
         request.predicate = NSPredicate(
             format: "portfolio == %@ AND snapshotDate == %@",
             portfolio,
@@ -360,9 +358,7 @@ struct PortfolioPerformanceSnapshotService {
     ) throws {
         let firstSnapshotDate = utcStartOfDay(for: transactionDate)
         let lastSnapshotDate = utcStartOfDay(for: Date())
-        let request = NSFetchRequest<PortfolioPerformanceSnapshot>(
-            entityName: "PortfolioPerformanceSnapshot"
-        )
+        let request: NSFetchRequest<PortfolioPerformanceSnapshot> = PortfolioPerformanceSnapshot.fetchRequest()
         request.predicate = NSPredicate(
             format: "portfolio == %@ AND snapshotDate >= %@ AND snapshotDate <= %@",
             portfolio,
@@ -443,7 +439,7 @@ struct PortfolioPerformanceSnapshotService {
         let lastDay = utcStartOfDay(for: date)
         guard firstDay <= lastDay else { return 0 }
 
-        let tradeRequest = NSFetchRequest<TradeTransaction>(entityName: "TradeTransaction")
+        let tradeRequest: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
         tradeRequest.predicate = NSPredicate(
             format: "portfolio == %@ AND statusRawValue == %@",
             portfolio,
@@ -451,7 +447,7 @@ struct PortfolioPerformanceSnapshotService {
         )
         let trades = try context.fetch(tradeRequest)
 
-        let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        let holdingRequest: NSFetchRequest<Holding> = Holding.fetchRequest()
         holdingRequest.predicate = NSPredicate(format: "portfolio == %@", portfolio)
         let holdings = try context.fetch(holdingRequest)
 
@@ -470,7 +466,7 @@ struct PortfolioPerformanceSnapshotService {
             }
         }
 
-        let dividendRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        let dividendRequest: NSFetchRequest<DividendRecord> = DividendRecord.fetchRequest()
         dividendRequest.predicate = NSPredicate(
             format: "portfolio == %@ AND paymentDate >= %@ AND paymentDate < %@",
             portfolio,
@@ -484,7 +480,7 @@ struct PortfolioPerformanceSnapshotService {
         }
 
         if !stocksByID.isEmpty {
-            let priceRequest = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+            let priceRequest: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
             priceRequest.predicate = NSPredicate(
                 format: "stock IN %@ AND tradingDate >= %@ AND tradingDate < %@ AND closePrice > 0",
                 Array(stocksByID.values),
@@ -498,9 +494,7 @@ struct PortfolioPerformanceSnapshotService {
             }
         }
 
-        let existingRequest = NSFetchRequest<PortfolioPerformanceSnapshot>(
-            entityName: "PortfolioPerformanceSnapshot"
-        )
+        let existingRequest: NSFetchRequest<PortfolioPerformanceSnapshot> = PortfolioPerformanceSnapshot.fetchRequest()
         existingRequest.predicate = NSPredicate(
             format: "portfolio == %@ AND snapshotDate >= %@ AND snapshotDate <= %@",
             portfolio,

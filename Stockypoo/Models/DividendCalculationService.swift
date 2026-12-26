@@ -78,7 +78,7 @@ struct DividendCalculationService {
         let resolvedPaymentDate = paymentDate ?? event.paymentDate
         let conversionDate = resolvedPaymentDate ?? exDate
         let taxYear = ukTaxYear(for: conversionDate)
-        let rulesRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        let rulesRequest: NSFetchRequest<TaxYearRules> = TaxYearRules.fetchRequest()
         rulesRequest.fetchLimit = 1
         rulesRequest.predicate = NSPredicate(format: "taxYear == %@", taxYear)
         let storedRules = try context.fetch(rulesRequest).first
@@ -127,7 +127,7 @@ struct DividendCalculationService {
         let withholdingTaxGBP = grossAmountGBP * withholdingTaxRate
 
         let dividendAllowanceGBP = storedRules?.dividendAllowanceGBP?.decimalValue ?? 500
-        let priorDividendsRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        let priorDividendsRequest: NSFetchRequest<DividendRecord> = DividendRecord.fetchRequest()
         // The dividend allowance is taxpayer-level and shared across
         // portfolios. Filter in memory so pending, unsaved records in the
         // current context are included consistently by Core Data.

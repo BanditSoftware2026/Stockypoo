@@ -70,7 +70,7 @@ enum SimulationRulesSeeder {
             let migratedBands = try migrateLegacyTaxBands(in: context)
             changed = changed || migratedBands
 
-            let taxYearRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+            let taxYearRequest: NSFetchRequest<TaxYearRules> = TaxYearRules.fetchRequest()
             taxYearRequest.fetchLimit = 1
             taxYearRequest.predicate = NSPredicate(format: "taxYear == %@", initialTaxYear)
 
@@ -88,7 +88,7 @@ enum SimulationRulesSeeder {
                 changed = true
             }
 
-            let settingsRequest = NSFetchRequest<SimulationSettings>(entityName: "SimulationSettings")
+            let settingsRequest: NSFetchRequest<SimulationSettings> = SimulationSettings.fetchRequest()
             settingsRequest.fetchLimit = 1
             settingsRequest.predicate = NSPredicate(format: "settingsKey == %@", "default")
 
@@ -112,7 +112,7 @@ enum SimulationRulesSeeder {
     private static func migrateLegacyTaxYearDates(
         in context: NSManagedObjectContext
     ) throws -> Bool {
-        let request = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        let request: NSFetchRequest<TaxYearRules> = TaxYearRules.fetchRequest()
         let allRules = try context.fetch(request)
         var changed = false
 
@@ -157,7 +157,7 @@ enum SimulationRulesSeeder {
     private static func migrateLegacyTaxBands(
         in context: NSManagedObjectContext
     ) throws -> Bool {
-        let rulesRequest = NSFetchRequest<TaxYearRules>(entityName: "TaxYearRules")
+        let rulesRequest: NSFetchRequest<TaxYearRules> = TaxYearRules.fetchRequest()
         let allRules = try context.fetch(rulesRequest)
         var changed = false
 
@@ -165,7 +165,7 @@ enum SimulationRulesSeeder {
             var rulesChanged = false
             let isLegacy = isLegacyRulesVersion(rules.rulesVersion)
 
-            let bandRequest = NSFetchRequest<TaxBand>(entityName: "TaxBand")
+            let bandRequest: NSFetchRequest<TaxBand> = TaxBand.fetchRequest()
             bandRequest.predicate = NSPredicate(format: "taxYearRules == %@", rules)
             let bands = try context.fetch(bandRequest)
 
@@ -293,7 +293,7 @@ extension SimulationSettings {
         in context: NSManagedObjectContext
     ) throws -> Decimal {
         try context.performAndWait {
-            let request = NSFetchRequest<SimulationSettings>(entityName: "SimulationSettings")
+            let request: NSFetchRequest<SimulationSettings> = SimulationSettings.fetchRequest()
             request.fetchLimit = 1
             request.predicate = NSPredicate(format: "settingsKey == %@", "default")
 

@@ -128,9 +128,7 @@ struct DividendForecastService {
         var eventsByStock: [NSManagedObjectID: [MarketDividendEvent]] = [:]
         func cashEvents(for stock: Stock) throws -> [MarketDividendEvent] {
             if let cached = eventsByStock[stock.objectID] { return cached }
-            let request = NSFetchRequest<MarketDividendEvent>(
-                entityName: "MarketDividendEvent"
-            )
+            let request: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
             request.predicate = NSPredicate(format: "stock == %@", stock)
             request.sortDescriptors = [
                 NSSortDescriptor(key: "paymentDate", ascending: true)
@@ -153,7 +151,7 @@ struct DividendForecastService {
         }
 
         for portfolio in portfolios where !portfolio.isArchived {
-            let holdingsRequest = NSFetchRequest<Holding>(entityName: "Holding")
+            let holdingsRequest: NSFetchRequest<Holding> = Holding.fetchRequest()
             holdingsRequest.predicate = NSPredicate(format: "portfolio == %@", portfolio)
             let holdings = try context.fetch(holdingsRequest)
 

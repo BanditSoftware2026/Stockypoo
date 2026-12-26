@@ -95,7 +95,7 @@ struct PortfolioMarketValuationService {
             throw PortfolioMarketValuationError.missingPortfolioIdentity
         }
 
-        let request = NSFetchRequest<Holding>(entityName: "Holding")
+        let request: NSFetchRequest<Holding> = Holding.fetchRequest()
         request.predicate = NSPredicate(
             format: "portfolio == %@",
             portfolio
@@ -143,9 +143,7 @@ struct PortfolioMarketValuationService {
                 quantity = investmentHistory.endingQuantity
                 costBasis = investmentHistory.endingCostBasisGBP
             } else {
-                let tradeCountRequest = NSFetchRequest<TradeTransaction>(
-                    entityName: "TradeTransaction"
-                )
+                let tradeCountRequest: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
                 tradeCountRequest.predicate = NSPredicate(
                     format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
                     portfolio,
@@ -186,9 +184,7 @@ struct PortfolioMarketValuationService {
                     continue
                 }
 
-                let splitRequest = NSFetchRequest<StockSplitEvent>(
-                    entityName: "StockSplitEvent"
-                )
+                let splitRequest: NSFetchRequest<StockSplitEvent> = StockSplitEvent.fetchRequest()
                 splitRequest.predicate = NSPredicate(
                     format: "stock == %@ AND effectiveDate >= %@ AND effectiveDate < %@",
                     stock,
@@ -323,7 +319,7 @@ struct PortfolioMarketValuationService {
         onOrBefore date: Date,
         in context: NSManagedObjectContext
     ) throws -> DailyPriceBar? {
-        let request = NSFetchRequest<DailyPriceBar>(entityName: "DailyPriceBar")
+        let request: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
         request.predicate = NSPredicate(
             format: "stock == %@ AND tradingDate < %@ AND closePrice > 0",
             stock,

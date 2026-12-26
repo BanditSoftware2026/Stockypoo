@@ -32,7 +32,7 @@ extension Portfolio {
     /// Refreshes the reporting total of tax already deducted from portfolio cash.
     /// Dividend withholding is included because it is deducted before net cash is credited.
     func refreshTaxPaidTotal(in context: NSManagedObjectContext) throws {
-        let taxRequest = NSFetchRequest<TaxTransaction>(entityName: "TaxTransaction")
+        let taxRequest: NSFetchRequest<TaxTransaction> = TaxTransaction.fetchRequest()
         taxRequest.predicate = NSPredicate(format: "portfolio == %@", self)
         let capitalGainsTax = try context.fetch(taxRequest)
             .filter { $0.eventType == .capitalGain }
@@ -40,7 +40,7 @@ extension Portfolio {
                 $0 + (($1.estimatedTaxGBP ?? .zero).decimalValue)
             }
 
-        let dividendRequest = NSFetchRequest<DividendRecord>(entityName: "DividendRecord")
+        let dividendRequest: NSFetchRequest<DividendRecord> = DividendRecord.fetchRequest()
         dividendRequest.predicate = NSPredicate(format: "portfolio == %@", self)
         let dividendTax = try context.fetch(dividendRequest).reduce(Decimal.zero) {
             $0

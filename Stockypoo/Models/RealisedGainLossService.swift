@@ -90,7 +90,7 @@ struct RealisedGainLossService {
             throw RealisedGainLossError.missingIdentity
         }
 
-        let holdingRequest = NSFetchRequest<Holding>(entityName: "Holding")
+        let holdingRequest: NSFetchRequest<Holding> = Holding.fetchRequest()
         holdingRequest.fetchLimit = 1
         holdingRequest.predicate = NSPredicate(
             format: "portfolio == %@ AND stock == %@",
@@ -113,9 +113,7 @@ struct RealisedGainLossService {
             ? (holding?.openingBalanceCostBasisGBPDecimal ?? .zero)
             : .zero
 
-        let request = NSFetchRequest<TradeTransaction>(
-            entityName: "TradeTransaction"
-        )
+        let request: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
         var tradePredicates = [
             NSPredicate(format: "portfolio == %@ AND stock == %@ AND statusRawValue == %@",
                         portfolio, stock, TransactionStatus.completed.rawValue)
@@ -148,9 +146,7 @@ struct RealisedGainLossService {
                 < rhs.objectID.uriRepresentation().absoluteString
         }
 
-        let splitRequest = NSFetchRequest<StockSplitEvent>(
-            entityName: "StockSplitEvent"
-        )
+        let splitRequest: NSFetchRequest<StockSplitEvent> = StockSplitEvent.fetchRequest()
         var splitPredicates = [
             NSPredicate(format: "stock == %@", stock)
         ]
