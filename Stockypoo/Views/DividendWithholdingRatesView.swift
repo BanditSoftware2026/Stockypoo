@@ -113,6 +113,11 @@ struct DividendWithholdingRatesView: View {
                 Text("Effective from \(effectiveDateText(record))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if let note = rateNote(for: record.sourceCountry) {
+                    Text(note)
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
                 if let reference = record.hmrcManualReference {
                     Text("HMRC reference: \(reference)")
                         .font(.caption2)
@@ -139,12 +144,19 @@ struct DividendWithholdingRatesView: View {
         return date.formatted(style)
     }
 
+    /// Warns where the usual deduction is higher than the treaty rate shown.
+    private func rateNote(for code: String) -> String? {
+        guard code.uppercased() == "NO" else { return nil }
+        return "Norway usually deducts 25% unless treaty entitlement is documented before payment."
+    }
+
     private func countryName(for code: String) -> String {
         let names: [String: String] = [
             "AU": "Australia",
             "CA": "Canada",
             "DE": "Germany",
             "FR": "France",
+            "NO": "Norway",
             "US": "United States"
         ]
         return names[code.uppercased()] ?? code.uppercased()
