@@ -417,7 +417,7 @@ private struct StockDetailView: View {
         let numerator = event.numerator?.decimalValue ?? .zero
         let denominator = event.denominator?.decimalValue ?? .zero
 
-        return "Split · \(numerator.formatted()) : \(denominator.formatted())"
+        return "\(event.actionType.displayName) · \(numerator.formatted()) : \(denominator.formatted())"
     }
 
     private func stockSplitDateText(for event: StockSplitEvent) -> String {
