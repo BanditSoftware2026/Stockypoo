@@ -917,7 +917,8 @@ extension LondonStrategicEdgeProvider {
             return MarketDataStockSplitEvent(
                 effectiveDate: utcStartOfDay(for: effectiveDate),
                 numerator: newShares,
-                denominator: oldShares
+                denominator: oldShares,
+                actionTypeRawValue: table.value("type", in: row)
             )
         }.sorted { $0.effectiveDate < $1.effectiveDate }
     }
