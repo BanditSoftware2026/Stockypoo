@@ -103,7 +103,8 @@ enum LondonStrategicEdgeCorporateActionsParser {
         return MarketDataStockSplitEvent(
             effectiveDate: effectiveDate,
             numerator: volumeFactor,
-            denominator: Decimal(1)
+            denominator: Decimal(1),
+            actionTypeRawValue: string(row["type"])
         )
     }
 
