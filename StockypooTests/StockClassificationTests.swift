@@ -221,6 +221,32 @@ final class StockClassificationTests: XCTestCase {
         XCTAssertNil(stocks.first?.value(forKey: "providerBeta"))
     }
 
+    func testMigrationAddsOptionalStockSplitActionType() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".sqlite")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let oldStore = try loadContainer(model: "StockypooV15", at: url)
+        let old = NSEntityDescription.insertNewObject(forEntityName: "StockSplitEvent", into: oldStore.viewContext)
+        old.setValue(UUID(), forKey: "id")
+        old.setValue(Date(timeIntervalSince1970: 0), forKey: "effectiveDate")
+        old.setValue(NSDecimalNumber(value: 4), forKey: "numerator")
+        old.setValue(NSDecimalNumber(value: 1), forKey: "denominator")
+        old.setValue("test", forKey: "sourceIdentifier")
+        let stock = NSEntityDescription.insertNewObject(forEntityName: "Stock", into: oldStore.viewContext)
+        stock.setValue(UUID(), forKey: "id")
+        for key in ["symbol", "companyName", "exchangeCode", "countryCode"] { stock.setValue("X", forKey: key) }
+        old.setValue(stock, forKey: "stock")
+        try oldStore.viewContext.save()
+        for store in oldStore.persistentStoreCoordinator.persistentStores {
+            try oldStore.persistentStoreCoordinator.remove(store)
+        }
+
+        let newStore = try loadContainer(model: "StockypooV16", at: url)
+        let events = try newStore.viewContext.fetch(NSFetchRequest<NSManagedObject>(entityName: "StockSplitEvent"))
+        XCTAssertEqual(events.count, 1)
+        XCTAssertNil(events.first?.value(forKey: "actionTypeRawValue"))
+    }
+
     private func loadContainer(model name: String, at url: URL) throws -> NSPersistentContainer {
         let modelURL = try XCTUnwrap(Bundle(for: PersistenceController.self).url(forResource: name, withExtension: "mom", subdirectory: "Stockypoo.momd"))
         let model = try XCTUnwrap(NSManagedObjectModel(contentsOf: modelURL))
