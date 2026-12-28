@@ -401,6 +401,10 @@ struct MarketDataImportService {
 
             stored.numerator = NSDecimalNumber(decimal: split.numerator)
             stored.denominator = NSDecimalNumber(decimal: split.denominator)
+            // A source without labels must not erase one already stored.
+            if let actionType = split.actionTypeRawValue {
+                stored.actionTypeRawValue = actionType
+            }
             stored.sourceIdentifier = source
         }
 
