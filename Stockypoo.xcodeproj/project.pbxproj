@@ -241,6 +241,7 @@
 		AB2000000000000000000009 /* StockypooV13.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV13.xcdatamodel; sourceTree = "<group>"; };
         120000000000000000000003 /* StockypooV14.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV14.xcdatamodel; sourceTree = "<group>"; };
         120000000000000000000004 /* StockypooV15.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV15.xcdatamodel; sourceTree = "<group>"; };
+        120000000000000000000005 /* StockypooV16.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV16.xcdatamodel; sourceTree = "<group>"; };
         120000000000000000000002 /* DividendWithholdingRatesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingRatesView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 		110000000000000000000101 /* DividendWithholdingRateModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingRateModels.swift; sourceTree = "<group>"; };
@@ -945,8 +946,9 @@
 				AB2000000000000000000009 /* StockypooV13.xcdatamodel */,
                 120000000000000000000003 /* StockypooV14.xcdatamodel */,
                 120000000000000000000004 /* StockypooV15.xcdatamodel */,
+                120000000000000000000005 /* StockypooV16.xcdatamodel */,
             );
-            currentVersion = 120000000000000000000004 /* StockypooV15.xcdatamodel */;
+            currentVersion = 120000000000000000000005 /* StockypooV16.xcdatamodel */;
 			path = Stockypoo.xcdatamodeld;
 			sourceTree = "<group>";
 			versionGroupType = wrapper.xcdatamodel;
