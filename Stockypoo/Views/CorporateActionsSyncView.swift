@@ -446,7 +446,7 @@ struct ManualCorporateActionsView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("\(split.stock?.symbol ?? "Stock") — \(split.effectiveDate?.formatted(date: .abbreviated, time: .omitted) ?? "Unknown date")")
                                     .font(.body)
-                                Text("\(split.numerator?.stringValue ?? "—") new for \(split.denominator?.stringValue ?? "—") old")
+                                Text("\(split.actionType.displayName): \(split.numerator?.stringValue ?? "—") new for \(split.denominator?.stringValue ?? "—") old")
                                     .font(.footnote)
                                     .foregroundColor(.secondary)
                             }
