@@ -114,6 +114,14 @@ extension StockSplitEvent {
     }
 }
 
+extension StockSplitEvent {
+    var actionType: StockSplitActionType {
+        let old = denominator?.decimalValue ?? .zero
+        let ratio = old > .zero ? (numerator?.decimalValue ?? .zero) / old : 1
+        return StockSplitActionType(providerValue: actionTypeRawValue, ratio: ratio)
+    }
+}
+
 extension ExchangeRate {
     // Direction is explicit: 1 unit of baseCurrencyCode equals rate units
     // of quoteCurrencyCode on rateDate.
