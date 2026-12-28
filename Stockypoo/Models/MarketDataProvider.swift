@@ -256,9 +256,42 @@ struct MarketDataStockSplitEvent {
     let effectiveDate: Date
     let numerator: Decimal
     let denominator: Decimal
+    /// The provider's label, when it gives one.
+    var actionTypeRawValue: String? = nil
 
     var ratio: Decimal {
         numerator / denominator
+    }
+}
+
+/// How a change in share count is described. All types adjust quantities the
+/// same way, using numerator / denominator.
+enum StockSplitActionType: String {
+    case split
+    case consolidation
+    case bonusIssue = "bonus_issue"
+
+    /// Without a recognised label, a ratio below 1 is a consolidation. A bonus
+    /// issue cannot be told apart from a split by its ratio.
+    init(providerValue: String?, ratio: Decimal) {
+        switch providerValue?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "bonus_issue", "bonus_shares", "bonus":
+            self = .bonusIssue
+        case "consolidation":
+            self = .consolidation
+        case "split":
+            self = .split
+        default:
+            self = ratio < 1 ? .consolidation : .split
+        }
+    }
+
+    var displayName: String {
+        switch self {
+        case .split: return "Split"
+        case .consolidation: return "Consolidation"
+        case .bonusIssue: return "Bonus issue"
+        }
     }
 }
 
