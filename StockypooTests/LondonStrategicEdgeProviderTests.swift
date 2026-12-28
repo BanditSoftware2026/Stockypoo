@@ -264,6 +264,28 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
         XCTAssertNil(try LondonStrategicEdgeProvider.stockSplits(fromPairsJSON: data, pairID: 99))
     }
 
+    func testPairBonusIssueWithoutASimpleRatioIsKept() throws {
+        let json = """
+        {"pairs":[{"pair_id":1,"symbol":"EXA","splits":[
+          {"date":"2026-08-07","price_factor":0.24745738,"type":"bonus_issue","volume_factor":4.0411}]}]}
+        """
+
+        let events = try XCTUnwrap(
+            LondonStrategicEdgeProvider.stockSplits(fromPairsJSON: Data(json.utf8), pairID: 1)
+        )
+
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events.first?.numerator, Decimal(string: "4.0411"))
+        XCTAssertEqual(events.first?.denominator, 1)
+        XCTAssertEqual(events.first?.actionTypeRawValue, "bonus_issue")
+    }
+
+    func testActionTypeUsesTheLabelThenTheRatio() {
+        XCTAssertEqual(StockSplitActionType(providerValue: "bonus_shares", ratio: 2), .bonusIssue)
+        XCTAssertEqual(StockSplitActionType(providerValue: nil, ratio: Decimal(19) / 25), .consolidation)
+        XCTAssertEqual(StockSplitActionType(providerValue: nil, ratio: 4), .split)
+    }
+
     func testEuropeanSharesKeepTheirQuotedCurrency() throws {
         let json = """
         {"pairs":[{"active":true,"name":"ASML Holding NV","pair_id":25000000036,"symbol":"ASML",
