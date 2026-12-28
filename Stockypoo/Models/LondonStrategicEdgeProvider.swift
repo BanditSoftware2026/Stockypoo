@@ -485,13 +485,27 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
                   let date = utcDateFormatter.date(from: dateText) else { return nil }
             let volume = row.volumeFactor ?? row.priceFactor.map { 1 / $0 }
             guard let volume, volume > 0, volume != 1,
-                  let (newShares, oldShares) = shareRatio(volume) else { return nil }
+                  let (newShares, oldShares) = exactShareRatio(volume) else { return nil }
             return MarketDataStockSplitEvent(
                 effectiveDate: utcStartOfDay(for: date),
-                numerator: Decimal(newShares),
-                denominator: Decimal(oldShares)
+                numerator: newShares,
+                denominator: oldShares,
+                actionTypeRawValue: row.type
             )
         }.sorted { $0.effectiveDate < $1.effectiveDate }
+    }
+
+    /// A small integer ratio where one exists, otherwise the provider factor
+    /// per one old share. Bonus issues often have no simple ratio.
+    private static func exactShareRatio(_ value: Double) -> (Decimal, Decimal)? {
+        if let (newShares, oldShares) = shareRatio(value) {
+            return (Decimal(newShares), Decimal(oldShares))
+        }
+        guard value.isFinite,
+              let factor = Decimal(string: String(value), locale: Locale(identifier: "en_US_POSIX")) else {
+            return nil
+        }
+        return (factor, Decimal(1))
     }
 
     /// Converts a share-count multiplier to a small integer ratio without
@@ -1111,11 +1125,13 @@ extension LondonStrategicEdgeProvider {
 
         struct SplitRow: Decodable {
             let date: String?
+            let type: String?
             let priceFactor: Double?
             let volumeFactor: Double?
 
             enum CodingKeys: String, CodingKey {
                 case date
+                case type
                 case priceFactor = "price_factor"
                 case volumeFactor = "volume_factor"
             }
