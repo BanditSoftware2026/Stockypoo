@@ -46,7 +46,7 @@ struct TaxSettingsView: View {
                         .foregroundColor(.secondary)
                 } else {
                     Picker("Financial year", selection: $selectedTaxYear) {
-                        ForEach(Array(taxYears), id: \.objectID) { rules in
+                        ForEach(Array(taxYears.reversed()), id: \.objectID) { rules in
                             Text(rules.taxYear ?? "Unknown")
                                 .tag(rules.taxYear as String?)
                         }
@@ -189,7 +189,7 @@ struct TaxSettingsView: View {
     }
 
     private func loadFields() {
-        guard let rules = selectedRules ?? taxYears.first else { return }
+        guard let rules = selectedRules ?? taxYears.last else { return }
         if selectedTaxYear == nil {
             selectedTaxYear = rules.taxYear
         }
