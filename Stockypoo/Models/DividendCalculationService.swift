@@ -41,6 +41,36 @@ struct DividendCalculation {
     let taxableDividendAmountGBP: Decimal
     let estimatedDividendTaxGBP: Decimal
     let netAmountGBP: Decimal
+
+    /// Deducts a treaty-rate estimate and credits it against UK dividend tax.
+    /// A calculation that already has withholding is returned unchanged.
+    func deductingEstimatedWithholding(_ amountGBP: Decimal) -> DividendCalculation {
+        guard withholdingTaxGBP == .zero else { return self }
+
+        let ukTax = DividendForeignTaxCredit.ukTax(
+            beforeCredit: estimatedDividendTaxGBP,
+            withheld: amountGBP,
+            treatyAmount: amountGBP
+        )
+
+        return DividendCalculation(
+            portfolioID: portfolioID,
+            stockID: stockID,
+            dividendEventID: dividendEventID,
+            exDate: exDate,
+            paymentDate: paymentDate,
+            currencyCode: currencyCode,
+            amountPerShare: amountPerShare,
+            sharesHeld: sharesHeld,
+            grossAmount: grossAmount,
+            exchangeRateToGBP: exchangeRateToGBP,
+            grossAmountGBP: grossAmountGBP,
+            withholdingTaxGBP: amountGBP,
+            taxableDividendAmountGBP: taxableDividendAmountGBP,
+            estimatedDividendTaxGBP: ukTax,
+            netAmountGBP: grossAmountGBP - amountGBP - ukTax
+        )
+    }
 }
 
 /// Calculates a portfolio's dividend entitlement from its completed trade history.
