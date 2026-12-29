@@ -224,12 +224,12 @@ struct ExchangeRatePreparationService {
 
                         let rawCurrency = priceBar.currencyCode
                             ?? stock.currencyCode
-                            ?? "GBP"
+                            ?? CurrencyCode.gbp
                         let currency = MarketDataCurrencyCode.isPence(rawCurrency)
-                            ? "GBP"
+                            ? CurrencyCode.gbp
                             : MarketDataCurrencyCode.normalized(rawCurrency)
 
-                        if currency != "GBP" {
+                        if currency != CurrencyCode.gbp {
                             currencies.insert(currency)
                         }
                     }
@@ -250,7 +250,7 @@ struct ExchangeRatePreparationService {
                     do {
                         _ = try ExchangeRateLookupService().rate(
                             from: currency,
-                            to: "GBP",
+                            to: CurrencyCode.gbp,
                             on: date,
                             in: context
                         )
@@ -280,7 +280,7 @@ struct ExchangeRatePreparationService {
                     request.predicate = NSPredicate(
                         format: "baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@ AND rateDate >= %@ AND rateDate < %@",
                         currency,
-                        "GBP",
+                        CurrencyCode.gbp,
                         rateDay as NSDate,
                         nextDay as NSDate
                     )
@@ -291,7 +291,7 @@ struct ExchangeRatePreparationService {
                             context: context,
                             rateDate: rateDay,
                             baseCurrencyCode: currency,
-                            quoteCurrencyCode: "GBP",
+                            quoteCurrencyCode: CurrencyCode.gbp,
                             rate: fetched.rate,
                             sourceIdentifier: fetched.sourceIdentifier,
                             fetchedAt: Date()
@@ -299,7 +299,7 @@ struct ExchangeRatePreparationService {
 
                     storedRate.rateDate = rateDay
                     storedRate.baseCurrencyCode = currency
-                    storedRate.quoteCurrencyCode = "GBP"
+                    storedRate.quoteCurrencyCode = CurrencyCode.gbp
                     storedRate.rate = NSDecimalNumber(decimal: fetched.rate)
                     storedRate.sourceIdentifier = fetched.sourceIdentifier
                     storedRate.fetchedAt = Date()
@@ -327,8 +327,8 @@ struct ExchangeRatePreparationService {
         let missing = await context.perform {
             requests.filter { request in
                 let currency = MarketDataCurrencyCode.normalized(request.currencyCode)
-                return currency != "GBP" && (try? ExchangeRateLookupService().rate(
-                    from: currency, to: "GBP", on: request.date, in: context
+                return currency != CurrencyCode.gbp && (try? ExchangeRateLookupService().rate(
+                    from: currency, to: CurrencyCode.gbp, on: request.date, in: context
                 )) == nil
             }
         }
@@ -340,7 +340,7 @@ struct ExchangeRatePreparationService {
                 guard let first = group.map(\.date).min(), let last = group.map(\.date).max() else { continue }
                 do {
                     let points = try await provider.fetchDailyExchangeRates(
-                        base: currency, quote: "GBP",
+                        base: currency, quote: CurrencyCode.gbp,
                         from: Self.lookbackStart(for: first), through: last
                     )
                     try await context.perform {
@@ -350,12 +350,12 @@ struct ExchangeRatePreparationService {
                             let existing: NSFetchRequest<ExchangeRate> = ExchangeRate.fetchRequest()
                             existing.predicate = NSPredicate(
                                 format: "baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@ AND rateDate >= %@ AND rateDate < %@",
-                                currency, "GBP", day as NSDate, nextDay as NSDate
+                                currency, CurrencyCode.gbp, day as NSDate, nextDay as NSDate
                             )
                             guard try context.count(for: existing) == 0 else { continue }
                             _ = ExchangeRate(
                                 context: context, rateDate: day,
-                                baseCurrencyCode: currency, quoteCurrencyCode: "GBP",
+                                baseCurrencyCode: currency, quoteCurrencyCode: CurrencyCode.gbp,
                                 rate: point.rate, sourceIdentifier: provider.identifier
                             )
                         }
@@ -375,13 +375,13 @@ struct ExchangeRatePreparationService {
         }) {
             try Task.checkCancellation()
             let currency = MarketDataCurrencyCode.normalized(request.currencyCode)
-            guard currency != "GBP" else { continue }
+            guard currency != CurrencyCode.gbp else { continue }
 
             let alreadyStored = try await context.perform {
                 do {
                     _ = try ExchangeRateLookupService().rate(
                         from: currency,
-                        to: "GBP",
+                        to: CurrencyCode.gbp,
                         on: request.date,
                         in: context
                     )
@@ -406,7 +406,7 @@ struct ExchangeRatePreparationService {
                 rateRequest.predicate = NSPredicate(
                     format: "baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@ AND rateDate >= %@ AND rateDate < %@",
                     currency,
-                    "GBP",
+                    CurrencyCode.gbp,
                     rateDay as NSDate,
                     nextDay as NSDate
                 )
@@ -416,13 +416,13 @@ struct ExchangeRatePreparationService {
                         context: context,
                         rateDate: rateDay,
                         baseCurrencyCode: currency,
-                        quoteCurrencyCode: "GBP",
+                        quoteCurrencyCode: CurrencyCode.gbp,
                         rate: fetched.rate,
                         sourceIdentifier: fetched.sourceIdentifier
                     )
                 storedRate.rateDate = rateDay
                 storedRate.baseCurrencyCode = currency
-                storedRate.quoteCurrencyCode = "GBP"
+                storedRate.quoteCurrencyCode = CurrencyCode.gbp
                 storedRate.rate = NSDecimalNumber(decimal: fetched.rate)
                 storedRate.sourceIdentifier = fetched.sourceIdentifier
                 storedRate.fetchedAt = Date()
@@ -444,14 +444,14 @@ struct ExchangeRatePreparationService {
         on date: Date
     ) async throws -> (rate: Decimal, rateDate: Date, sourceIdentifier: String) {
         var failure: Error = ExchangeRateLookupError.rateNotFound(
-            baseCurrency: currency, quoteCurrency: "GBP", onOrBefore: date
+            baseCurrency: currency, quoteCurrency: CurrencyCode.gbp, onOrBefore: date
         )
         if let key = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
            !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             do {
                 let provider = LondonStrategicEdgeProvider(apiKey: key)
                 let points = try await provider.fetchDailyExchangeRates(
-                    base: currency, quote: "GBP",
+                    base: currency, quote: CurrencyCode.gbp,
                     from: Self.lookbackStart(for: date), through: date
                 )
                 if let point = points.max(by: { $0.rateDate < $1.rateDate }), point.rate > .zero {
@@ -462,7 +462,7 @@ struct ExchangeRatePreparationService {
         if let key = try MarketDataCredentialStore.credential(for: .twelveData),
            !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let provider = TwelveDataProvider(apiKey: key)
-            let rate = try await provider.fetchExchangeRate(from: currency, to: "GBP", on: date)
+            let rate = try await provider.fetchExchangeRate(from: currency, to: CurrencyCode.gbp, on: date)
             return (rate, ExchangeRateLookupService.calendar.startOfDay(for: date), provider.identifier)
         }
         throw failure
