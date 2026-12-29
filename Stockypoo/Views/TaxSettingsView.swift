@@ -412,7 +412,11 @@ struct TaxYearRecalculationService {
             let allowanceUsed = min(gross, remainingDividendAllowance)
             remainingDividendAllowance = max(.zero, remainingDividendAllowance - allowanceUsed)
             let taxableDividend = max(.zero, gross - allowanceUsed)
-            let newTax = taxableDividend * dividendRate
+            let newTax = DividendForeignTaxCredit.ukTax(
+                beforeCredit: taxableDividend * dividendRate,
+                withheld: withholding,
+                treatyAmount: dividend.withholdingEstimateAmountGBP?.decimalValue
+            )
             guard withholding + newTax <= gross else {
                 throw TaxYearRecalculationError.dividendTaxesExceedGross
             }

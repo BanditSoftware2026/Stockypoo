@@ -1916,7 +1916,9 @@ private struct DividendIncomeView: View {
     private var withholdingEstimates: DividendWithholdingSummary {
         let records = selectedRecords.filter { record in
             record.stock?.countryCode?.uppercased() != "GB"
-                && (record.withholdingTaxGBP ?? .zero).decimalValue == .zero
+                && ((record.withholdingTaxGBP ?? .zero).decimalValue == .zero
+                    || record.withholdingTaxGBP?.decimalValue
+                        == record.withholdingEstimateAmountGBP?.decimalValue)
         }
         return DividendWithholdingSummary(items: records.map {
             DividendWithholdingSummary.Item(
@@ -1931,7 +1933,7 @@ private struct DividendIncomeView: View {
         let base = "Amounts are recorded in GBP. Net income is the amount credited to the portfolio after any recorded withholding and estimated dividend tax."
         let estimates = withholdingEstimates
         guard estimates.dividendCount > 0 else { return base }
-        return base + " The treaty-rate estimate is for information only and is not deducted. It covers \(estimates.estimatedCount) of \(estimates.dividendCount) foreign dividends in this period."
+        return base + " Treaty-rate estimates marked as deducted are included in net income and credited against UK dividend tax; others are for information only. Estimates cover \(estimates.estimatedCount) of \(estimates.dividendCount) foreign dividends in this period."
     }
 
     private var estimatedTax: Decimal {

@@ -35,20 +35,38 @@ struct DividendWithholdingSummary: Equatable {
 
 /// Wording for the withholding line on one recorded dividend.
 struct DividendWithholdingRowText {
-    /// Returns nil when no estimate applies: a UK stock or an actual deduction.
+    /// Returns nil when no estimate applies: a UK stock or a deduction that
+    /// differs from the estimate. A deducted estimate is marked as such.
     static func estimate(
         countryCode: String?,
         actualGBP: Decimal,
         item: DividendWithholdingSummary.Item,
         rate: Decimal?
     ) -> String? {
-        guard actualGBP == .zero, countryCode?.uppercased() != "GB" else { return nil }
+        guard countryCode?.uppercased() != "GB",
+              actualGBP == .zero || actualGBP == item.estimateGBP else { return nil }
         guard let amount = item.estimateGBP, let rate else {
             return "Treaty-rate estimate unavailable"
         }
         let backfilled = DividendWithholdingSummary(items: [item]).backfilledCount > 0
         return "Treaty-rate estimate \(amount.formatted(.currency(code: CurrencyCode.gbp))) "
             + "(\(rate.formatted(.percent)))"
+            + (actualGBP > .zero ? " · deducted" : "")
             + (backfilled ? " · backfilled" : "")
+    }
+}
+
+/// Credit for simulated foreign withholding against estimated UK dividend tax.
+enum DividendForeignTaxCredit {
+
+    /// The credit never exceeds the amount withheld, the treaty-rate amount
+    /// or the UK tax on the same dividend. Without a treaty amount there is none.
+    static func ukTax(
+        beforeCredit: Decimal,
+        withheld: Decimal,
+        treatyAmount: Decimal?
+    ) -> Decimal {
+        let credit = max(.zero, min(withheld, treatyAmount ?? .zero))
+        return max(.zero, beforeCredit - credit)
     }
 }
