@@ -51,7 +51,7 @@ final class StockClassificationTests: XCTestCase {
         XCTAssertEqual(stock.classification.sector, "Financials")
     }
 
-    func testRefreshWithoutProfileChangesNothing() async throws {
+    func testRefreshWithoutProfileRecordsCompletedLookupWithoutChangingClassification() async throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
         let stock = makeStock(in: context)
@@ -59,7 +59,8 @@ final class StockClassificationTests: XCTestCase {
         let found = try await StockClassificationService(context: context).refresh(stock, using: StubProvider(profile: nil))
         XCTAssertFalse(found)
         XCTAssertEqual(stock.providerSector, "Technology")
-        XCTAssertNil(stock.providerClassificationFetchedAt)
+        XCTAssertEqual(stock.classificationProvider, "stub")
+        XCTAssertNotNil(stock.providerClassificationFetchedAt)
     }
 
     func testProfileSymbolMatchesCanadianSuffixButKeepsShareClasses() {
