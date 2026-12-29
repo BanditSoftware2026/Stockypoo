@@ -12,6 +12,7 @@ struct StockClassificationSection: View {
     @State private var industryDraft = ""
     @State private var message: String?
     @State private var isRefreshing = false
+    @State private var hasStartedInitialRefresh = false
     @State private var showingReplaceConfirmation = false
 
     var body: some View {
@@ -32,6 +33,15 @@ struct StockClassificationSection: View {
                 saveManual(sector: sectorDraft, industry: industryDraft)
             }
 
+            if isRefreshing {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Checking company classification…")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             Button(isRefreshing ? "Refreshing…" : "Refresh from London Strategic Edge", action: refresh)
                 .disabled(isRefreshing)
             if stock.classification.hasManualOverride {
@@ -45,7 +55,10 @@ struct StockClassificationSection: View {
         } footer: {
             Text(message ?? "A manual entry overrides the provider. Leave it blank to use the provider's value.")
         }
-        .onAppear(perform: loadDrafts)
+        .onAppear {
+            loadDrafts()
+            refreshIfNeeded()
+        }
         .confirmationDialog("Remove your manual entries?", isPresented: $showingReplaceConfirmation,
                             titleVisibility: .visible) {
             Button("Replace", role: .destructive) {
@@ -105,7 +118,17 @@ struct StockClassificationSection: View {
         }
     }
 
+    /// Existing catalogue entries are checked once automatically. A failed
+    /// request remains eligible for another attempt the next time the screen opens.
+    private func refreshIfNeeded() {
+        guard !hasStartedInitialRefresh,
+              stock.providerClassificationFetchedAt == nil else { return }
+        hasStartedInitialRefresh = true
+        refresh()
+    }
+
     private func refresh() {
+        guard !isRefreshing else { return }
         isRefreshing = true
         message = nil
         Task { @MainActor in
