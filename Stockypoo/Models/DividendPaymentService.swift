@@ -245,7 +245,7 @@ struct ManualDividendService {
         event.exDate = exDay
         event.paymentDate = paymentDay
         event.amountPerShare = NSDecimalNumber(decimal: pencePerShare)
-        event.currencyCode = "GBX"
+        event.currencyCode = CurrencyCode.gbx
         event.eventTypeRawValue = "cash"
         event.sourceIdentifier = Self.sourceIdentifier
         return event
@@ -432,7 +432,7 @@ struct DividendAutoProcessingService {
 
         let fxRequests = Set(preparation.0.compactMap { job -> HistoricalExchangeRateRequest? in
             let currency = MarketDataCurrencyCode.normalized(job.currencyCode)
-            guard currency != "GBP",
+            guard currency != CurrencyCode.gbp,
                   !MarketDataCurrencyCode.isPence(job.currencyCode) else {
                 return nil
             }
