@@ -391,8 +391,15 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         // Two words narrow common names; one word is the fallback.
         let words = Self.searchWords(companyName)
         var queries = [words.prefix(2).joined(separator: " "), words.first ?? ""]
-        if words.isEmpty { queries = [symbol] }
+        if words.isEmpty { queries = [] }
         if words.count < 2 { queries = Array(queries.prefix(1)) }
+        // Some provider catalogues index a company under its legal or brand
+        // name rather than the name stored in Stockypoo. Always try the
+        // listing ticker as a final lookup key as well.
+        if !symbol.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            queries.append(symbol)
+        }
+        queries = Array(NSOrderedSet(array: queries.filter { !$0.isEmpty }).array as? [String] ?? queries)
 
         for query in queries {
             let catalogue: CompanyProfileCatalogue = try await requestJSON(
@@ -834,18 +841,35 @@ extension LondonStrategicEdgeProvider {
 
         let country = countryCode.uppercased() == "UK" ? "GB" : countryCode.uppercased()
         let firstWord = nameWords(companyName).first
+        let countryMatches: (CompanyProfileSeries) -> Bool = {
+            country.isEmpty || $0.country?.uppercased() == country
+        }
         let candidates = series.filter {
-            (country.isEmpty || $0.country?.uppercased() == country)
+            countryMatches($0)
                 && (firstWord == nil || nameWords($0.name ?? "").first == firstWord)
         }
         // A bare European ticker also names US and Canadian listings (MC,
         // OR, ASML), so prefer the entry with a European exchange suffix.
-        if marketCode == LondonStrategicEdgeMarket.euStocks.rawValue,
-           let european = candidates.first(where: {
-               let upper = $0.symbol.uppercased()
-               return europeanSuffixes.contains { upper.hasSuffix($0) } && base($0.symbol) == base(symbol)
-           }) {
-            return european.symbol
+        if marketCode == LondonStrategicEdgeMarket.euStocks.rawValue {
+            if let european = candidates.first(where: {
+                let upper = $0.symbol.uppercased()
+                return europeanSuffixes.contains { upper.hasSuffix($0) } && base($0.symbol) == base(symbol)
+            }) {
+                return european.symbol
+            }
+
+            // Legal-name differences can defeat the name filter even when
+            // the provider has the exact European listing. A matching base
+            // ticker plus a recognised European suffix and country (when
+            // supplied) is a sufficiently specific fallback.
+            if let european = series.first(where: {
+                let upper = $0.symbol.uppercased()
+                return countryMatches($0)
+                    && europeanSuffixes.contains { upper.hasSuffix($0) }
+                    && base($0.symbol) == base(symbol)
+            }) {
+                return european.symbol
+            }
         }
         let exact = candidates.first { $0.symbol.uppercased() == symbol.uppercased() }
         return (exact ?? candidates.first { base($0.symbol) == base(symbol) })?.symbol
