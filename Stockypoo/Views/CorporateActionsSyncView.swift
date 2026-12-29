@@ -70,7 +70,7 @@ struct CorporateActionsSyncView: View {
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 } else {
-                    Text(dividendResult == nil ? dividendProgress : "Finished")
+                    Text(dividendResult ?? dividendProgress)
                         .font(.footnote)
                         .foregroundColor(.secondary)
                     if let dividendFailureDetails {
@@ -250,27 +250,12 @@ struct CorporateActionsSyncView: View {
                     ? "payments deferred (processing not requested or dividend catalogue incomplete)"
                     : "\(summary.paymentsProcessedCount) historical payments credited, \(summary.paymentsFailedCount) payment failures; skipped: \(summary.noEntitlementCount) without eligible shares, \(summary.missingPaymentDateCount) missing payment date, \(summary.futurePaymentDateCount) not yet payable, \(summary.nonCashEventCount) non-cash events, \(summary.beforePortfolioStartCount) before portfolio start date"
                 let paymentError = summary.paymentProcessingError.map { "; payment processing issue: \($0)" } ?? ""
-                let noEntitlementDetails = summary.noEntitlementDetails.isEmpty
-                    ? ""
-                    : "; zero-share details: \(summary.noEntitlementDetails.joined(separator: "; "))"
                 let rangeNotice = range.limitedStart.map { " Plan history begins \($0.formatted(date: .abbreviated, time: .omitted))." } ?? ""
                 let emptyDividendSymbols = summary.symbolsWithNoEvents.isEmpty
                     ? ""
                     : "; no events returned for: \(summary.symbolsWithNoEvents.joined(separator: ", "))"
                 let refreshStatus = forceRefresh ? " (forced full-range refresh)" : ""
-                dividendResult = "Completed\(refreshStatus): \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.downloadedEventCount) events returned, \(summary.insertedOrUpdatedCount) inserted or refreshed, \(paymentStatus)\(paymentError)\(noEntitlementDetails); \(summary.deletedCount) removed\(emptyDividendSymbols).\(rangeNotice)"
-                dividendStockDetails = summary.results.map { result in
-                    let count = result.syncSummary?.downloadedEventCount ?? 0
-                    let imported = (result.syncSummary?.imported.insertedCount ?? 0)
-                        + (result.syncSummary?.imported.updatedCount ?? 0)
-                    let ranges = result.syncSummary?.requestedRangeCount ?? 0
-                    let requestStatus = result.syncSummary == nil
-                        ? ""
-                        : ranges == 0 ? " (already covered; no API request)" : " (\(ranges) API range(s) requested)"
-                    let status = result.failureMessage.map { " — FAILED: \($0)" }
-                        ?? (result.isDeferred ? " — queued" : "")
-                    return "\(result.symbol): \(count) events returned, \(imported) imported/refreshed\(requestStatus)\(status)"
-                }.joined(separator: "\n")
+                dividendResult = "Completed\(refreshStatus): \(summary.succeededCount) successful, \(summary.failedCount) sync failures, \(summary.pendingCount) queued; \(summary.downloadedEventCount) events returned, \(summary.insertedOrUpdatedCount) inserted or refreshed, \(paymentStatus)\(paymentError); \(summary.deletedCount) removed\(emptyDividendSymbols).\(rangeNotice)"
                 dividendProgress = "Finished"
                 if summary.failedCount > 0 {
                     dividendFailureDetails = summary.results.compactMap {
