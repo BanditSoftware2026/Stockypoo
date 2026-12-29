@@ -106,7 +106,7 @@ struct PortfolioDiversificationDataLoader {
                 ? bar.closePrice : (bar.adjustedClosePrice ?? bar.closePrice)
             let rawPrice = priceValue?.decimalValue ?? .zero
             guard rawPrice > .zero else { continue }
-            let currency = bar.currencyCode ?? stock.currencyCode ?? "GBP"
+            let currency = bar.currencyCode ?? stock.currencyCode ?? CurrencyCode.gbp
             let day = UTCDateBoundary.startOfDay(for: tradingDate)
             guard let gbpPrice = converter.convert(rawPrice, currencyCode: currency, on: day) else { continue }
             pricesByStock[stockID, default: [:]][day] = gbpPrice
@@ -169,7 +169,7 @@ struct PortfolioDiversificationDataLoader {
             }
             let day = UTCDateBoundary.startOfDay(for: tradingDate)
             guard let gbpValue = converter.convert(storedValue.decimalValue,
-                currencyCode: index.currencyCode ?? "GBP", on: day) else {
+                currencyCode: index.currencyCode ?? CurrencyCode.gbp, on: day) else {
                 data.diagnostics[indexID, default: PortfolioIndexBarDiagnostics()].missingExchangeRate += 1
                 continue
             }
