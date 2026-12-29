@@ -399,7 +399,8 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         if !symbol.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             queries.append(symbol)
         }
-        queries = Array(NSOrderedSet(array: queries.filter { !$0.isEmpty }).array as? [String] ?? queries)
+        var seenQueries = Set<String>()
+        queries = queries.filter { !$0.isEmpty && seenQueries.insert($0).inserted }
 
         for query in queries {
             let catalogue: CompanyProfileCatalogue = try await requestJSON(
