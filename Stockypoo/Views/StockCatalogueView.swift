@@ -732,23 +732,43 @@ private struct AddStockView: View {
         request.predicate = NSPredicate(format: "symbol ==[c] %@", instrument.symbol)
 
         do {
-            if try context.fetch(request).contains(where: { $0.londonStrategicEdgeMarket == instrument.market }) {
+            let matchingStocks = try context.fetch(request).filter {
+                $0.londonStrategicEdgeMarket == instrument.market
+            }
+
+            if matchingStocks.contains(where: \.isActive) {
                 errorMessage = "\(instrument.symbol) (\(instrument.market.displayName)) is already in your Stockypoo catalogue."
                 return
             }
 
-            let stock = Stock(
-                context: context,
-                symbol: instrument.symbol,
-                companyName: instrument.name,
-                exchangeCode: instrument.exchangeCode,
-                countryCode: instrument.countryCode,
-                currencyCode: instrument.currencyCode,
-                providerInstrumentID: instrument.providerInstrumentID,
-                assetType: instrument.assetType,
-                isWatchlisted: addToWatchlist,
-                marketCode: instrument.market.rawValue
-            )
+            let stock: Stock
+            if let archivedStock = matchingStocks.first {
+                // Reactivate the existing record so historical trades,
+                // dividends and other relationships remain attached to it.
+                stock = archivedStock
+                stock.companyName = instrument.name
+                stock.exchangeCode = instrument.exchangeCode
+                stock.countryCode = instrument.countryCode
+                stock.currencyCode = instrument.currencyCode
+                stock.providerInstrumentID = instrument.providerInstrumentID
+                stock.assetType = instrument.assetType
+                stock.marketCode = instrument.market.rawValue
+                stock.isActive = true
+                stock.isWatchlisted = addToWatchlist
+            } else {
+                stock = Stock(
+                    context: context,
+                    symbol: instrument.symbol,
+                    companyName: instrument.name,
+                    exchangeCode: instrument.exchangeCode,
+                    countryCode: instrument.countryCode,
+                    currencyCode: instrument.currencyCode,
+                    providerInstrumentID: instrument.providerInstrumentID,
+                    assetType: instrument.assetType,
+                    isWatchlisted: addToWatchlist,
+                    marketCode: instrument.market.rawValue
+                )
+            }
 
             try context.save()
             classify(stock)
