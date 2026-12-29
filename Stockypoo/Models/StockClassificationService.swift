@@ -24,7 +24,14 @@ struct StockClassificationService {
             marketCode: stock.marketCode
         )
         guard let profile,
-              profile.sector != nil || profile.industry != nil || profile.beta != nil else { return false }
+              profile.sector != nil || profile.industry != nil || profile.beta != nil else {
+            // Record the completed lookup even when no usable profile exists.
+            // This prevents every visit to the detail screen from repeating it.
+            stock.classificationProvider = provider.identifier
+            stock.providerClassificationFetchedAt = now
+            try save()
+            return false
+        }
 
         if let sector = profile.sector { stock.providerSector = sector }
         if let industry = profile.industry { stock.providerIndustry = industry }
