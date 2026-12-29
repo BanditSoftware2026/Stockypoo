@@ -78,11 +78,11 @@ struct SellInvestmentView: View {
 
     private var exchangeRate: Decimal? {
         guard let stock = selectedStock else { return nil }
-        let currencyCode = stock.currencyCode ?? "GBP"
+        let currencyCode = stock.currencyCode ?? CurrencyCode.gbp
         if MarketDataCurrencyCode.isPence(currencyCode) {
             return Decimal(string: "0.01")!
         }
-        if MarketDataCurrencyCode.normalized(currencyCode) == "GBP" { return 1 }
+        if MarketDataCurrencyCode.normalized(currencyCode) == CurrencyCode.gbp { return 1 }
         return Decimal(
             string: exchangeRateText.trimmingCharacters(in: .whitespacesAndNewlines),
             locale: Locale(identifier: "en_GB")
@@ -224,7 +224,7 @@ struct SellInvestmentView: View {
             }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("Sell \(quantityText) \(selectedStock?.symbol ?? "units") for \(netProceedsGBP.formatted(.currency(code: "GBP"))) after the \(banditFeeRate.formatted(.percent)) Bandit Bank fee and before any capital gains tax.")
+            Text("Sell \(quantityText) \(selectedStock?.symbol ?? "units") for \(netProceedsGBP.formatted(.currency(code: CurrencyCode.gbp))) after the \(banditFeeRate.formatted(.percent)) Bandit Bank fee and before any capital gains tax.")
         }
         .sheet(isPresented: $showingSaleComplete, onDismiss: { dismiss() }) {
             SaleCompleteView(summary: saleSummary, explanation: saleExplanation)
@@ -236,7 +236,7 @@ struct SellInvestmentView: View {
             LabeledContent("Name", value: portfolio.name ?? "Portfolio")
             LabeledContent(
                 "Available cash",
-                value: portfolio.availableCashGBP.formatted(.currency(code: "GBP"))
+                value: portfolio.availableCashGBP.formatted(.currency(code: CurrencyCode.gbp))
             )
         } header: {
             Text("Portfolio")
@@ -259,7 +259,7 @@ struct SellInvestmentView: View {
                 }
                 if selectedStock != nil {
                     LabeledContent("Shares held", value: availableQuantity.formatted())
-                    LabeledContent("Average cost", value: ((selectedHolding?.averageCostPerShareGBP ?? .zero).decimalValue).formatted(.currency(code: "GBP")))
+                    LabeledContent("Average cost", value: ((selectedHolding?.averageCostPerShareGBP ?? .zero).decimalValue).formatted(.currency(code: CurrencyCode.gbp)))
                     if hasTradeHistory {
                         Text("Only shares currently recorded in this portfolio can be sold.")
                             .font(.caption)
@@ -290,7 +290,7 @@ struct SellInvestmentView: View {
                     "Latest closing price",
                     value: MarketDataCurrencyCode.isPence(stock.currencyCode ?? "")
                         ? "\(marketPrice.formatted())p"
-                        : marketPrice.formatted(.currency(code: stock.currencyCode ?? "GBP"))
+                        : marketPrice.formatted(.currency(code: stock.currencyCode ?? CurrencyCode.gbp))
                 )
                 if let marketPriceDate {
                     LabeledContent(
@@ -320,7 +320,7 @@ struct SellInvestmentView: View {
                MarketDataCurrencyCode.isPence(stock.currencyCode ?? "") {
                 LabeledContent("Currency conversion", value: "0.010000 (GBP per GBX)")
             } else if let stock = selectedStock,
-                      MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP" {
+                      MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.gbp) != CurrencyCode.gbp {
                 TextField("GBP per 1 \(stock.currencyCode ?? "foreign currency")", text: $exchangeRateText)
                     .keyboardType(.decimalPad)
                 if let exchangeRateDate {
@@ -364,28 +364,28 @@ struct SellInvestmentView: View {
         Section {
             LabeledContent(
                 "Sale value",
-                value: (grossValueGBP ?? .zero).formatted(.currency(code: "GBP"))
+                value: (grossValueGBP ?? .zero).formatted(.currency(code: CurrencyCode.gbp))
             )
             LabeledContent(
                 "Bandit Bank fee (\(banditFeeRate.formatted(.percent)))",
-                value: banditFeeGBP.formatted(.currency(code: "GBP"))
+                value: banditFeeGBP.formatted(.currency(code: CurrencyCode.gbp))
             )
             LabeledContent(
                 "Net proceeds before CGT",
-                value: netProceedsGBP.formatted(.currency(code: "GBP"))
+                value: netProceedsGBP.formatted(.currency(code: CurrencyCode.gbp))
             )
             .fontWeight(.semibold)
 
             if let taxPreview {
                 LabeledContent(
                     "Estimated gain / loss",
-                    value: taxPreview.gainGBP.formatted(.currency(code: "GBP"))
+                    value: taxPreview.gainGBP.formatted(.currency(code: CurrencyCode.gbp))
                 )
                 if let taxEstimate {
                     let tax = taxEstimate.estimatedTaxGBP
                     LabeledContent(
                         tax < .zero ? "Estimated tax refund" : "Estimated capital gains tax",
-                        value: abs(tax).formatted(.currency(code: "GBP"))
+                        value: abs(tax).formatted(.currency(code: CurrencyCode.gbp))
                     )
                 }
                 DisclosureGroup("How the cost is worked out") {
@@ -395,11 +395,11 @@ struct SellInvestmentView: View {
             if let dividendImpact {
                 LabeledContent(
                     "Forecast dividends, next 12 months",
-                    value: "\(dividendImpact.beforeGBP.formatted(.currency(code: "GBP"))) → \(dividendImpact.afterGBP.formatted(.currency(code: "GBP")))"
+                    value: "\(dividendImpact.beforeGBP.formatted(.currency(code: CurrencyCode.gbp))) → \(dividendImpact.afterGBP.formatted(.currency(code: CurrencyCode.gbp)))"
                 )
                 LabeledContent(
                     "Change in forecast dividends",
-                    value: dividendImpact.changeGBP.formatted(.currency(code: "GBP"))
+                    value: dividendImpact.changeGBP.formatted(.currency(code: CurrencyCode.gbp))
                 )
             }
         } header: {
@@ -485,13 +485,13 @@ struct SellInvestmentView: View {
 
                 if MarketDataCurrencyCode.isPence(stock.currencyCode ?? "") {
                     exchangeRateText = "0.01"
-                } else if MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP" {
-                    let baseCurrency = MarketDataCurrencyCode.normalized(stock.currencyCode ?? "USD")
+                } else if MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.gbp) != CurrencyCode.gbp {
+                    let baseCurrency = MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.usd)
                     let lookupService = ExchangeRateLookupService()
 
                     if let storedRate = try? lookupService.datedRate(
                         from: baseCurrency,
-                        to: "GBP",
+                        to: CurrencyCode.gbp,
                         on: date,
                         in: context
                     ) {
@@ -510,13 +510,13 @@ struct SellInvestmentView: View {
 
                         guard let preparedRate = try? lookupService.datedRate(
                             from: baseCurrency,
-                            to: "GBP",
+                            to: CurrencyCode.gbp,
                             on: date,
                             in: context
                         ) else {
                             throw ExchangeRateLookupError.rateNotFound(
                                 baseCurrency: baseCurrency,
-                                quoteCurrency: "GBP",
+                                quoteCurrency: CurrencyCode.gbp,
                                 onOrBefore: date
                             )
                         }
@@ -565,22 +565,22 @@ struct SellInvestmentView: View {
                 in: context
             )
 
-            if MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP" {
+            if MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.gbp) != CurrencyCode.gbp {
                 let rateDay = exchangeRateDate ?? marketPriceDate
                 let rateRequest: NSFetchRequest<ExchangeRate> = ExchangeRate.fetchRequest()
                 rateRequest.fetchLimit = 1
                 rateRequest.predicate = NSPredicate(
                     format: "rateDate == %@ AND baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@",
                     rateDay as NSDate,
-                    MarketDataCurrencyCode.normalized(stock.currencyCode ?? "USD"),
-                    "GBP"
+                    MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.usd),
+                    CurrencyCode.gbp
                 )
                 if try context.fetch(rateRequest).isEmpty {
                     _ = ExchangeRate(
                         context: context,
                         rateDate: rateDay,
-                        baseCurrencyCode: MarketDataCurrencyCode.normalized(stock.currencyCode ?? "USD"),
-                        quoteCurrencyCode: "GBP",
+                        baseCurrencyCode: MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.usd),
+                        quoteCurrencyCode: CurrencyCode.gbp,
                         rate: exchangeRate,
                         sourceIdentifier: "user-entered"
                     )
@@ -588,7 +588,7 @@ struct SellInvestmentView: View {
                 }
             }
 
-            saleSummary = "Sold \(quantityText) \(stock.symbol ?? "units"). Net cash credited \(result.netProceedsGBP.formatted(.currency(code: "GBP"))), after a Bandit Bank fee of \(result.banditFeeGBP.formatted(.currency(code: "GBP"))) and capital gains tax deducted / refunded of \((result.transaction.capitalGainsTaxPaidGBP ?? .zero).decimalValue.formatted(.currency(code: "GBP"))). Realised gain / loss: \(result.realisedSale.realisedGainLossGBP.formatted(.currency(code: "GBP")))."
+            saleSummary = "Sold \(quantityText) \(stock.symbol ?? "units"). Net cash credited \(result.netProceedsGBP.formatted(.currency(code: CurrencyCode.gbp))), after a Bandit Bank fee of \(result.banditFeeGBP.formatted(.currency(code: CurrencyCode.gbp))) and capital gains tax deducted / refunded of \((result.transaction.capitalGainsTaxPaidGBP ?? .zero).decimalValue.formatted(.currency(code: CurrencyCode.gbp))). Realised gain / loss: \(result.realisedSale.realisedGainLossGBP.formatted(.currency(code: CurrencyCode.gbp)))."
             saleExplanation = result.taxExplanation
             showingSaleComplete = true
         } catch {
@@ -626,9 +626,9 @@ struct Section104BreakdownRows: View {
                     Text(line.rule.title)
                         .font(.subheadline.weight(.semibold))
                     Spacer()
-                    Text(line.costGBP.formatted(.currency(code: "GBP")))
+                    Text(line.costGBP.formatted(.currency(code: CurrencyCode.gbp)))
                 }
-                Text("\(Self.shares(line.quantity)) shares at \(line.costPerShareGBP.formatted(.currency(code: "GBP"))) each. \(line.rule.explanation)")
+                Text("\(Self.shares(line.quantity)) shares at \(line.costPerShareGBP.formatted(.currency(code: CurrencyCode.gbp))) each. \(line.rule.explanation)")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -659,15 +659,15 @@ struct SaleCompleteView: View {
                     Section {
                         LabeledContent(
                             "Net proceeds",
-                            value: explanation.netProceedsGBP.formatted(.currency(code: "GBP"))
+                            value: explanation.netProceedsGBP.formatted(.currency(code: CurrencyCode.gbp))
                         )
                         LabeledContent(
                             "Cost of shares sold",
-                            value: explanation.allowableCostGBP.formatted(.currency(code: "GBP"))
+                            value: explanation.allowableCostGBP.formatted(.currency(code: CurrencyCode.gbp))
                         )
                         LabeledContent(
                             "Gain / loss",
-                            value: explanation.gainGBP.formatted(.currency(code: "GBP"))
+                            value: explanation.gainGBP.formatted(.currency(code: CurrencyCode.gbp))
                         )
                         .fontWeight(.semibold)
                     } header: {
