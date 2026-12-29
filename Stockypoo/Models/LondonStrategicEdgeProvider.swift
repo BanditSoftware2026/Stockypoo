@@ -242,16 +242,16 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
     /// LSE publishes GBP_USD as USD per GBP; Stockypoo stores one USD in GBP.
     /// USD/GBP, as required by MarketDataExchangeRateProvider.
     func fetchDailyExchangeRates(from startDate: Date, through endDate: Date) async throws -> [MarketDataExchangeRatePoint] {
-        try await fetchDailyExchangeRates(base: "USD", quote: "GBP", from: startDate, through: endDate)
+        try await fetchDailyExchangeRates(base: CurrencyCode.usd, quote: CurrencyCode.gbp, from: startDate, through: endDate)
     }
 
     /// Daily rates for any pair. Uses direct, inverse, or USD-cross rates.
     func fetchDailyExchangeRates(base: String, quote: String, from startDate: Date, through endDate: Date) async throws -> [MarketDataExchangeRatePoint] {
         guard startDate <= endDate else { return [] }
         if let direct = try await listedRates(base: base, quote: quote, from: startDate, through: endDate) { return direct }
-        guard base != "USD", quote != "USD",
-              let first = try await listedRates(base: base, quote: "USD", from: startDate, through: endDate),
-              let second = try await listedRates(base: "USD", quote: quote, from: startDate, through: endDate)
+        guard base != CurrencyCode.usd, quote != CurrencyCode.usd,
+              let first = try await listedRates(base: base, quote: CurrencyCode.usd, from: startDate, through: endDate),
+              let second = try await listedRates(base: CurrencyCode.usd, quote: quote, from: startDate, through: endDate)
         else { throw LondonStrategicEdgeError.noExchangeRateData }
         let secondByDay = Dictionary(second.map { ($0.rateDate, $0.rate) }, uniquingKeysWith: { $1 })
         let crossed = first.compactMap { point in
@@ -310,7 +310,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         // Non-sterling listings (such as US shares) are not under GB. Ask
         // without a country and keep rows in the listing's own currency.
         let listingCurrency = MarketDataCurrencyCode.normalized(instrument.currencyCode)
-        if !["GBP", "GBX"].contains(listingCurrency) {
+        if ![CurrencyCode.gbp, CurrencyCode.gbx].contains(listingCurrency) {
             let rows = try await dividendRows(
                 for: instrument, country: nil, from: restStartDate, through: endDate
             ) ?? []
@@ -332,7 +332,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
             for: instrument, country: nil, from: restStartDate, through: endDate
         ) ?? []
         return untagged.filter {
-            ["GBP", "GBX"].contains(MarketDataCurrencyCode.normalized($0.currencyCode))
+            [CurrencyCode.gbp, CurrencyCode.gbx].contains(MarketDataCurrencyCode.normalized($0.currencyCode))
         }
     }
 
@@ -556,7 +556,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         // US and other non-sterling listings are not found under GB. London
         // stocks keep the filter: split rows carry no currency to tell
         // same-named listings apart.
-        let isSterling = ["GBP", "GBX"].contains(
+        let isSterling = [CurrencyCode.gbp, CurrencyCode.gbx].contains(
             MarketDataCurrencyCode.normalized(instrument.currencyCode)
         )
 
@@ -734,7 +734,7 @@ extension LondonStrategicEdgeProvider {
     /// LSE's daily Forex export timestamps each candle at the start of its
     /// New York trading day (the UTC evening before the session date). When
     /// the CSV has no explicit date column, the session date is the next UTC day.
-    static func parseForexCSV(_ text: String, base: String = "USD", quote: String = "GBP", inverted: Bool = true) -> [MarketDataExchangeRatePoint] {
+    static func parseForexCSV(_ text: String, base: String = CurrencyCode.usd, quote: String = CurrencyCode.gbp, inverted: Bool = true) -> [MarketDataExchangeRatePoint] {
         guard let table = CSVTable(text) else { return [] }
 
         let points = table.rows.compactMap { row -> MarketDataExchangeRatePoint? in
@@ -764,7 +764,7 @@ extension LondonStrategicEdgeProvider {
     /// quoted in pence (GBX); the response currency is retained when supplied.
     static func parseDividendCSV(
         _ text: String,
-        fallbackCurrencyCode: String = "GBX"
+        fallbackCurrencyCode: String = CurrencyCode.gbx
     ) throws -> [MarketDataDividendEvent] {
         guard let table = CSVTable(text) else { return [] }
         guard table.hasColumns(["effective_date", "dividend_amount"]) else {
@@ -974,7 +974,7 @@ extension LondonStrategicEdgeProvider {
     /// Parses a daily share-price export into price points, oldest first.
     static func parsePriceCSV(
         _ text: String,
-        currencyCode: String = "GBX"
+        currencyCode: String = CurrencyCode.gbx
     ) throws -> [MarketDataPricePoint] {
         guard let table = CSVTable(text) else {
             throw LondonStrategicEdgeError.noPriceData
