@@ -240,18 +240,18 @@ struct PortfolioMarketValuationService {
                 continue
             }
 
-            let rawCurrency = priceBar.currencyCode ?? stock.currencyCode ?? "GBP"
+            let rawCurrency = priceBar.currencyCode ?? stock.currencyCode ?? CurrencyCode.gbp
             let isPence = MarketDataCurrencyCode.isPence(rawCurrency)
             let rawPrice = (priceBar.closePrice ?? .zero).decimalValue
             let price = isPence ? rawPrice / 100 : rawPrice
-            let priceCurrency = isPence ? "GBP" : MarketDataCurrencyCode.normalized(rawCurrency)
+            let priceCurrency = isPence ? CurrencyCode.gbp : MarketDataCurrencyCode.normalized(rawCurrency)
             let priceDate = priceBar.tradingDate ?? valuationDate
 
             let exchangeRate: Decimal
             do {
                 exchangeRate = try exchangeRateLookup.rate(
                     from: priceCurrency,
-                    to: "GBP",
+                    to: CurrencyCode.gbp,
                     on: valuationDate,
                     in: context
                 )

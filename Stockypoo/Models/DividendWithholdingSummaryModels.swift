@@ -47,7 +47,7 @@ struct DividendWithholdingRowText {
             return "Treaty-rate estimate unavailable"
         }
         let backfilled = DividendWithholdingSummary(items: [item]).backfilledCount > 0
-        return "Treaty-rate estimate \(amount.formatted(.currency(code: "GBP"))) "
+        return "Treaty-rate estimate \(amount.formatted(.currency(code: CurrencyCode.gbp))) "
             + "(\(rate.formatted(.percent)))"
             + (backfilled ? " · backfilled" : "")
     }

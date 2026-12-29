@@ -101,7 +101,7 @@ struct DividendCalculationService {
         } else {
             exchangeRateToGBP = try ExchangeRateLookupService().rate(
                 from: currencyCode,
-                to: "GBP",
+                to: CurrencyCode.gbp,
                 on: conversionDate,
                 in: context
             )

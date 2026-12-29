@@ -214,7 +214,7 @@ struct TaxSummaryView: View {
                 Text("Treaty-rate estimate")
                 Spacer()
                 if summary.estimatedCount > 0 {
-                    Text(summary.totalGBP, format: .currency(code: "GBP"))
+                    Text(summary.totalGBP, format: .currency(code: CurrencyCode.gbp))
                         .monospacedDigit()
                 } else {
                     Text("Unavailable")
@@ -286,7 +286,7 @@ struct TaxSummaryView: View {
                         .fontWeight(.semibold)
                         .foregroundColor(.secondary)
 
-                    Text(totalTaxPaidGBP, format: .currency(code: "GBP"))
+                    Text(totalTaxPaidGBP, format: .currency(code: CurrencyCode.gbp))
                         .font(.system(size: 34, weight: .bold, design: .rounded))
                         .minimumScaleFactor(0.7)
                         .lineLimit(1)
@@ -295,7 +295,7 @@ struct TaxSummaryView: View {
                     HStack {
                         Text("Capital gains tax")
                         Spacer()
-                        Text(estimatedCapitalGainsTaxGBP, format: .currency(code: "GBP"))
+                        Text(estimatedCapitalGainsTaxGBP, format: .currency(code: CurrencyCode.gbp))
                             .monospacedDigit()
                     }
                     .font(.subheadline)
@@ -303,7 +303,7 @@ struct TaxSummaryView: View {
                     HStack {
                         Text("Dividend tax")
                         Spacer()
-                        Text(estimatedDividendTaxGBP, format: .currency(code: "GBP"))
+                        Text(estimatedDividendTaxGBP, format: .currency(code: CurrencyCode.gbp))
                             .monospacedDigit()
                     }
                     .font(.subheadline)
@@ -311,7 +311,7 @@ struct TaxSummaryView: View {
                     HStack {
                         Text("Withholding tax")
                         Spacer()
-                        Text(totalWithholdingTaxGBP, format: .currency(code: "GBP"))
+                        Text(totalWithholdingTaxGBP, format: .currency(code: CurrencyCode.gbp))
                             .monospacedDigit()
                     }
                     .font(.subheadline)
@@ -364,7 +364,7 @@ struct TaxSummaryView: View {
             } header: {
                 Text("Capital gains calculation")
             } footer: {
-                Text("The \(annualCGTExemptionGBP.formatted(.currency(code: "GBP"))) capital gains exemption and \(dividendAllowanceGBP.formatted(.currency(code: "GBP"))) dividend allowance are each shared across all portfolios for the selected UK tax year.")
+                Text("The \(annualCGTExemptionGBP.formatted(.currency(code: CurrencyCode.gbp))) capital gains exemption and \(dividendAllowanceGBP.formatted(.currency(code: CurrencyCode.gbp))) dividend allowance are each shared across all portfolios for the selected UK tax year.")
             }
 
             Section {
@@ -420,7 +420,7 @@ struct TaxSummaryView: View {
                 HStack {
                     Text("Annual CGT exemption")
                     Spacer()
-                    Text(annualCGTExemptionGBP, format: .currency(code: "GBP"))
+                    Text(annualCGTExemptionGBP, format: .currency(code: CurrencyCode.gbp))
                         .foregroundColor(.secondary)
                 }
                 HStack {
@@ -432,7 +432,7 @@ struct TaxSummaryView: View {
                 HStack {
                     Text("Dividend allowance")
                     Spacer()
-                    Text(dividendAllowanceGBP, format: .currency(code: "GBP"))
+                    Text(dividendAllowanceGBP, format: .currency(code: CurrencyCode.gbp))
                         .foregroundColor(.secondary)
                 }
                 HStack {
@@ -450,7 +450,7 @@ struct TaxSummaryView: View {
                 HStack {
                     Text("Total fees collected by Bandit Bank")
                     Spacer()
-                    Text(totalBanditBankFeesGBP, format: .currency(code: "GBP"))
+                    Text(totalBanditBankFeesGBP, format: .currency(code: CurrencyCode.gbp))
                         .foregroundColor(.secondary)
                 }
                 HStack {
@@ -497,7 +497,7 @@ struct TaxSummaryView: View {
         HStack {
             Text(title)
             Spacer()
-            Text(amount, format: .currency(code: "GBP"))
+            Text(amount, format: .currency(code: CurrencyCode.gbp))
                 .monospacedDigit()
                 .foregroundColor(amount < .zero ? .red : .primary)
         }
@@ -513,14 +513,14 @@ struct TaxSummaryView: View {
                 Text(sale?.stock?.symbol ?? "Sale")
                     .font(.headline)
                 Spacer()
-                Text(gain, format: .currency(code: "GBP"))
+                Text(gain, format: .currency(code: CurrencyCode.gbp))
                     .monospacedDigit()
                     .foregroundColor(gain < .zero ? .red : .primary)
             }
             HStack {
                 Text("\(saleDateText(sale?.executedAt)) · \(record.portfolio?.name ?? "Portfolio")")
                 Spacer()
-                Text("Tax \(tax.formatted(.currency(code: "GBP")))")
+                Text("Tax \(tax.formatted(.currency(code: CurrencyCode.gbp)))")
                     .monospacedDigit()
             }
             .font(.caption)
@@ -543,7 +543,7 @@ struct TaxSummaryView: View {
                 Text(portfolio.name ?? "Untitled Portfolio")
                     .font(.headline)
                 Spacer()
-                Text(tax, format: .currency(code: "GBP"))
+                Text(tax, format: .currency(code: CurrencyCode.gbp))
                     .font(.headline)
                     .monospacedDigit()
             }
@@ -551,7 +551,7 @@ struct TaxSummaryView: View {
             HStack {
                 Text("Realised gain / loss")
                 Spacer()
-                Text(gainLoss, format: .currency(code: "GBP"))
+                Text(gainLoss, format: .currency(code: CurrencyCode.gbp))
                     .monospacedDigit()
                     .foregroundColor(gainLoss < .zero ? .red : .secondary)
             }
@@ -560,7 +560,7 @@ struct TaxSummaryView: View {
             HStack {
                 Text("Tax Paid · all recorded years")
                 Spacer()
-                Text(taxPaid, format: .currency(code: "GBP"))
+                Text(taxPaid, format: .currency(code: CurrencyCode.gbp))
                     .monospacedDigit()
             }
             .font(.caption)
@@ -746,7 +746,7 @@ struct SaleTaxBreakdownView: View {
         HStack {
             Text(title)
             Spacer()
-            Text(amount, format: .currency(code: "GBP"))
+            Text(amount, format: .currency(code: CurrencyCode.gbp))
                 .monospacedDigit()
                 .foregroundColor(amount < .zero ? .red : .primary)
         }

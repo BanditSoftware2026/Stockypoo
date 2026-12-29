@@ -134,7 +134,7 @@ enum MarketIndexCatalogueSeeder {
             symbol: "UKX",
             market: "London",
             countryCode: "GB",
-            currencyCode: "GBP",
+            currencyCode: CurrencyCode.gbp,
             providerSymbol: "BUK100N",
             providerReturnType: .totalReturn
         ),
@@ -143,7 +143,7 @@ enum MarketIndexCatalogueSeeder {
             symbol: "SPX",
             market: "United States",
             countryCode: "US",
-            currencyCode: "USD",
+            currencyCode: CurrencyCode.usd,
             providerSymbol: "SPX",
             providerReturnType: .price
         ),
@@ -152,7 +152,7 @@ enum MarketIndexCatalogueSeeder {
             symbol: "IXIC",
             market: "United States",
             countryCode: "US",
-            currencyCode: "USD",
+            currencyCode: CurrencyCode.usd,
             providerSymbol: "XCMP",
             providerReturnType: .totalReturn
         ),
@@ -161,7 +161,7 @@ enum MarketIndexCatalogueSeeder {
             symbol: "MCX",
             market: "London",
             countryCode: "GB",
-            currencyCode: "GBP",
+            currencyCode: CurrencyCode.gbp,
             providerSymbol: "BUK250N",
             providerReturnType: .totalReturn
         ),
@@ -188,7 +188,7 @@ enum MarketIndexCatalogueSeeder {
             symbol: "NDX",
             market: "United States",
             countryCode: "US",
-            currencyCode: "USD",
+            currencyCode: CurrencyCode.usd,
             providerSymbol: "XNDX",
             providerReturnType: .totalReturn
         ),
@@ -197,7 +197,7 @@ enum MarketIndexCatalogueSeeder {
             symbol: "RUT",
             market: "United States",
             countryCode: "US",
-            currencyCode: "USD",
+            currencyCode: CurrencyCode.usd,
             providerSymbol: "RUT",
             providerReturnType: .price
         ),
@@ -206,7 +206,7 @@ enum MarketIndexCatalogueSeeder {
             symbol: "MXWLD",
             market: "Global",
             countryCode: "001",
-            currencyCode: "USD",
+            currencyCode: CurrencyCode.usd,
             providerSymbol: "MXWLD",
             providerReturnType: .price
         ),
@@ -215,7 +215,7 @@ enum MarketIndexCatalogueSeeder {
             symbol: "MXEF",
             market: "Emerging Markets",
             countryCode: "EM",
-            currencyCode: "USD",
+            currencyCode: CurrencyCode.usd,
             providerSymbol: "MXEF",
             providerReturnType: .price
         )
@@ -689,8 +689,8 @@ struct MarketIndexRefreshService {
         var requests = Set<HistoricalExchangeRateRequest>()
 
         for index in indices {
-            let currency = MarketDataCurrencyCode.normalized(index.currencyCode ?? "GBP")
-            guard currency != "GBP" else { continue }
+            let currency = MarketDataCurrencyCode.normalized(index.currencyCode ?? CurrencyCode.gbp)
+            guard currency != CurrencyCode.gbp else { continue }
 
             let bars = index.priceBars?.allObjects as? [IndexPriceBar] ?? []
             for bar in bars {
@@ -787,7 +787,7 @@ struct MarketIndexGBPChartSeries: Identifiable {
         in context: NSManagedObjectContext
     ) -> [IndexObservation] {
         let currency = MarketDataCurrencyCode.normalized(currencyCode)
-        if currency == "GBP" {
+        if currency == CurrencyCode.gbp {
             return observations
         }
 
@@ -795,7 +795,7 @@ struct MarketIndexGBPChartSeries: Identifiable {
         return observations.compactMap { observation in
             guard let rate = try? lookup.rate(
                 from: currency,
-                to: "GBP",
+                to: CurrencyCode.gbp,
                 on: observation.date,
                 in: context
             ), rate > .zero else {

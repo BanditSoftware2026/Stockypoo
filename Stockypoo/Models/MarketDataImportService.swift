@@ -109,9 +109,9 @@ struct MarketDataImportService {
         // If every imported quote is in pence, retain that unit on the
         // instrument as well so later syncs can use it when metadata is absent.
         if !points.isEmpty && points.allSatisfy({
-            MarketDataCurrencyCode.normalized($0.currencyCode) == "GBX"
+            MarketDataCurrencyCode.normalized($0.currencyCode) == CurrencyCode.gbx
         }) {
-            stock.currencyCode = "GBX"
+            stock.currencyCode = CurrencyCode.gbx
         }
 
         guard let earliestDate = points.map(\.tradingDate).min(),
@@ -509,7 +509,7 @@ struct MarketDataImportService {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
 
             let normalizedReceivedCurrency = MarketDataCurrencyCode.normalized(receivedCurrency)
-            let isGBPQuoteUnitDifference = [expectedCurrency, normalizedReceivedCurrency].sorted() == ["GBP", "GBX"]
+            let isGBPQuoteUnitDifference = [expectedCurrency, normalizedReceivedCurrency].sorted() == [CurrencyCode.gbp, CurrencyCode.gbx]
 
             guard normalizedReceivedCurrency == expectedCurrency || isGBPQuoteUnitDifference else {
                 throw MarketDataImportError.currencyMismatch(

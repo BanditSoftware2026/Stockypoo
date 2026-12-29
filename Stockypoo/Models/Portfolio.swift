@@ -21,7 +21,7 @@ extension Portfolio {
         self.startingCapitalGBP = NSDecimalNumber(decimal: startingCapitalGBP)
         cashBalanceGBP = NSDecimalNumber(decimal: startingCapitalGBP)
         taxPaidGBP = NSDecimalNumber.zero
-        baseCurrencyCode = "GBP"
+        baseCurrencyCode = CurrencyCode.gbp
         isArchived = false
     }
 

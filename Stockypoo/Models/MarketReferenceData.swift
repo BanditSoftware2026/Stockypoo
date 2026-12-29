@@ -68,7 +68,7 @@ enum LondonStrategicEdgeMarket: String, CaseIterable, Identifiable {
         switch self { case .ukStocks: return "UK shares"; case .usStocks: return "US shares"; case .caStocks: return "Canada"; case .commodities: return "Commodities"; case .euStocks: return "European shares" }
     }
     var currencyCode: String {
-        switch self { case .ukStocks: return "GBX"; case .usStocks: return "USD"; case .caStocks: return "CAD"; case .commodities: return "USD"; case .euStocks: return "EUR" }
+        switch self { case .ukStocks: return CurrencyCode.gbx; case .usStocks: return CurrencyCode.usd; case .caStocks: return "CAD"; case .commodities: return CurrencyCode.usd; case .euStocks: return "EUR" }
     }
     /// Commodities and European shares carry no country: the pair data has none.
     var countryCode: CountryCode? {

@@ -48,11 +48,11 @@ struct BuyInvestmentView: View {
 
     private var exchangeRate: Decimal? {
         guard let stock = selectedStock else { return nil }
-        let currencyCode = stock.currencyCode ?? "GBP"
+        let currencyCode = stock.currencyCode ?? CurrencyCode.gbp
         if MarketDataCurrencyCode.isPence(currencyCode) {
             return Decimal(string: "0.01")!
         }
-        if MarketDataCurrencyCode.normalized(currencyCode) == "GBP" { return 1 }
+        if MarketDataCurrencyCode.normalized(currencyCode) == CurrencyCode.gbp { return 1 }
         return Decimal(
             string: exchangeRateText.trimmingCharacters(in: .whitespacesAndNewlines),
             locale: Locale(identifier: "en_GB")
@@ -153,7 +153,7 @@ struct BuyInvestmentView: View {
             }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("Buy \(quantityText) of \(selectedStock?.symbol ?? "this investment") for \(totalCostGBP.formatted(.currency(code: "GBP"))), including the \(banditFeeRate.formatted(.percent)) Bandit Bank fee.")
+            Text("Buy \(quantityText) of \(selectedStock?.symbol ?? "this investment") for \(totalCostGBP.formatted(.currency(code: CurrencyCode.gbp))), including the \(banditFeeRate.formatted(.percent)) Bandit Bank fee.")
         }
         .alert("Purchase complete", isPresented: $showingPurchaseComplete) {
             Button("OK") { dismiss() }
@@ -168,7 +168,7 @@ struct BuyInvestmentView: View {
             LabeledContent("Name", value: portfolio.name ?? "Portfolio")
             LabeledContent(
                 "Available cash",
-                value: portfolio.availableCashGBP.formatted(.currency(code: "GBP"))
+                value: portfolio.availableCashGBP.formatted(.currency(code: CurrencyCode.gbp))
             )
         
         } header: {
@@ -226,7 +226,7 @@ struct BuyInvestmentView: View {
                 TextField(
                     MarketDataCurrencyCode.isPence(stock.currencyCode ?? "")
                         ? "Purchase price per share (pence)"
-                        : "Purchase price per share (\(stock.currencyCode ?? "GBP"))",
+                        : "Purchase price per share (\(stock.currencyCode ?? CurrencyCode.gbp))",
                     text: $marketPriceText
                 )
                 .keyboardType(.decimalPad)
@@ -262,7 +262,7 @@ struct BuyInvestmentView: View {
 
             if let stock = selectedStock,
                !MarketDataCurrencyCode.isPence(stock.currencyCode ?? ""),
-               MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP" {
+               MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.gbp) != CurrencyCode.gbp {
                 TextField("GBP per 1 \(stock.currencyCode ?? "foreign currency")", text: $exchangeRateText)
                     .keyboardType(.decimalPad)
                 if let exchangeRateDate {
@@ -301,15 +301,15 @@ struct BuyInvestmentView: View {
 
             LabeledContent(
                 "Investment value",
-                value: (grossValueGBP ?? .zero).formatted(.currency(code: "GBP"))
+                value: (grossValueGBP ?? .zero).formatted(.currency(code: CurrencyCode.gbp))
             )
             LabeledContent(
                 "Bandit Bank fee (\(banditFeeRate.formatted(.percent)))",
-                value: banditFeeGBP.formatted(.currency(code: "GBP"))
+                value: banditFeeGBP.formatted(.currency(code: CurrencyCode.gbp))
             )
             LabeledContent(
                 "Total cost",
-                value: totalCostGBP.formatted(.currency(code: "GBP"))
+                value: totalCostGBP.formatted(.currency(code: CurrencyCode.gbp))
             )
             .fontWeight(.semibold)
 
@@ -404,15 +404,15 @@ struct BuyInvestmentView: View {
 
                 if MarketDataCurrencyCode.isPence(stock.currencyCode ?? "") {
                     exchangeRateText = "0.01"
-                } else if MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP",
+                } else if MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.gbp) != CurrencyCode.gbp,
                           let date = price.tradingDate {
-                    let baseCurrency = MarketDataCurrencyCode.normalized(stock.currencyCode ?? "USD")
+                    let baseCurrency = MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.usd)
                     let lookupService = ExchangeRateLookupService()
                     let lookupDate = Calendar.current.isDateInToday(purchaseDate) ? Date() : date
 
                     if let storedRate = try? lookupService.datedRate(
                         from: baseCurrency,
-                        to: "GBP",
+                        to: CurrencyCode.gbp,
                         on: lookupDate,
                         in: context
                     ) {
@@ -431,13 +431,13 @@ struct BuyInvestmentView: View {
 
                         guard let preparedRate = try? lookupService.datedRate(
                             from: baseCurrency,
-                            to: "GBP",
+                            to: CurrencyCode.gbp,
                             on: date,
                             in: context
                         ) else {
                             throw ExchangeRateLookupError.rateNotFound(
                                 baseCurrency: baseCurrency,
-                                quoteCurrency: "GBP",
+                                quoteCurrency: CurrencyCode.gbp,
                                 onOrBefore: date
                             )
                         }
@@ -496,22 +496,22 @@ struct BuyInvestmentView: View {
                 in: context
             )
 
-            if MarketDataCurrencyCode.normalized(stock.currencyCode ?? "GBP") != "GBP" {
+            if MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.gbp) != CurrencyCode.gbp {
                 let rateDay = exchangeRateDate ?? marketPriceDate
                 let rateRequest: NSFetchRequest<ExchangeRate> = ExchangeRate.fetchRequest()
                 rateRequest.fetchLimit = 1
                 rateRequest.predicate = NSPredicate(
                     format: "rateDate == %@ AND baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@",
                     rateDay as NSDate,
-                    MarketDataCurrencyCode.normalized(stock.currencyCode ?? "USD"),
-                    "GBP"
+                    MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.usd),
+                    CurrencyCode.gbp
                 )
                 if try context.fetch(rateRequest).isEmpty {
                     _ = ExchangeRate(
                         context: context,
                         rateDate: rateDay,
-                        baseCurrencyCode: MarketDataCurrencyCode.normalized(stock.currencyCode ?? "USD"),
-                        quoteCurrencyCode: "GBP",
+                        baseCurrencyCode: MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.usd),
+                        quoteCurrencyCode: CurrencyCode.gbp,
                         rate: exchangeRate,
                         sourceIdentifier: "user-entered"
                     )
@@ -519,7 +519,7 @@ struct BuyInvestmentView: View {
                 }
             }
 
-            purchaseSummary = "Bought \(quantityText) \(stock.symbol ?? "units") dated \(purchaseDate.formatted(date: .abbreviated, time: .omitted)). Total cost \(result.totalCostGBP.formatted(.currency(code: "GBP"))), including a Bandit Bank fee of \(result.banditFeeGBP.formatted(.currency(code: "GBP")))."
+            purchaseSummary = "Bought \(quantityText) \(stock.symbol ?? "units") dated \(purchaseDate.formatted(date: .abbreviated, time: .omitted)). Total cost \(result.totalCostGBP.formatted(.currency(code: CurrencyCode.gbp))), including a Bandit Bank fee of \(result.banditFeeGBP.formatted(.currency(code: CurrencyCode.gbp)))."
             showingPurchaseComplete = true
         } catch {
             context.rollback()

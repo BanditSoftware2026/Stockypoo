@@ -404,7 +404,7 @@ private struct PortfolioRow: View {
     @State private var valuationMessage: String?
 
     private var currencyCode: String {
-        portfolio.baseCurrencyCode ?? "GBP"
+        portfolio.baseCurrencyCode ?? CurrencyCode.gbp
     }
 
     var body: some View {
@@ -845,7 +845,7 @@ private struct PortfolioPerformanceView: View {
             let bars = index.priceBars?.allObjects as? [IndexPriceBar] ?? []
             return MarketIndexGBPChartSeries.build(
                 name: index.name ?? index.symbol ?? "Market Index",
-                currencyCode: index.currencyCode ?? "GBP",
+                currencyCode: index.currencyCode ?? CurrencyCode.gbp,
                 bars: bars,
                 returnType: index.providerReturnType,
                 from: firstDate,
@@ -928,8 +928,8 @@ private struct PortfolioPerformanceView: View {
         var requests = Set<HistoricalExchangeRateRequest>()
 
         for index in indices {
-            let currency = MarketDataCurrencyCode.normalized(index.currencyCode ?? "GBP")
-            guard currency != "GBP" else { continue }
+            let currency = MarketDataCurrencyCode.normalized(index.currencyCode ?? CurrencyCode.gbp)
+            guard currency != CurrencyCode.gbp else { continue }
 
             let bars = index.priceBars?.allObjects as? [IndexPriceBar] ?? []
             for bar in bars {
@@ -1288,13 +1288,13 @@ private struct PortfolioPerformanceView: View {
                     .tracking(0.7)
 
                 if selectedMetric == .value {
-                    Text(currentPoint.valueGBP, format: .currency(code: "GBP"))
+                    Text(currentPoint.valueGBP, format: .currency(code: CurrencyCode.gbp))
                         .font(.system(size: 34, weight: .bold, design: .rounded))
                         .minimumScaleFactor(0.7)
                         .lineLimit(1)
 
                     if let periodChangeGBP, let periodReturnPercentage {
-                        Text("\(periodChangeGBP.formatted(.currency(code: "GBP"))) (\(periodReturnPercentage.formatted(.number.precision(.fractionLength(2))))%) over \(selectedPeriod.title)")
+                        Text("\(periodChangeGBP.formatted(.currency(code: CurrencyCode.gbp))) (\(periodReturnPercentage.formatted(.number.precision(.fractionLength(2))))%) over \(selectedPeriod.title)")
                             .font(.subheadline.weight(.medium))
                             .foregroundColor(periodChangeGBP >= .zero ? .green : .red)
                     } else {
@@ -1309,11 +1309,11 @@ private struct PortfolioPerformanceView: View {
                         .lineLimit(1)
                         .foregroundColor(periodChangeGBP >= .zero ? .green : .red)
 
-                    Text("\(periodChangeGBP.formatted(.currency(code: "GBP"))) change · from \(baselinePoint?.valueGBP.formatted(.currency(code: "GBP")) ?? "—")")
+                    Text("\(periodChangeGBP.formatted(.currency(code: CurrencyCode.gbp))) change · from \(baselinePoint?.valueGBP.formatted(.currency(code: CurrencyCode.gbp)) ?? "—")")
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                 } else {
-                    Text(currentPoint.valueGBP, format: .currency(code: "GBP"))
+                    Text(currentPoint.valueGBP, format: .currency(code: CurrencyCode.gbp))
                         .font(.system(size: 30, weight: .bold, design: .rounded))
                         .minimumScaleFactor(0.7)
                         .lineLimit(1)
@@ -2071,7 +2071,7 @@ private struct DividendIncomeView: View {
                                     .foregroundColor(.secondary)
                             }
                             Spacer()
-                            Text(item.gross, format: .currency(code: "GBP"))
+                            Text(item.gross, format: .currency(code: CurrencyCode.gbp))
                                 .monospacedDigit()
                         }
                     }
@@ -2091,12 +2091,12 @@ private struct DividendIncomeView: View {
                         HStack {
                             Text("Gross")
                             Spacer()
-                            Text(item.gross, format: .currency(code: "GBP"))
+                            Text(item.gross, format: .currency(code: CurrencyCode.gbp))
                         }
                         HStack {
                             Text("Net")
                             Spacer()
-                            Text(item.net, format: .currency(code: "GBP"))
+                            Text(item.net, format: .currency(code: CurrencyCode.gbp))
                         }
                         .foregroundColor(.secondary)
                     }
@@ -2133,7 +2133,7 @@ private struct DividendIncomeView: View {
             Text(title)
                 .fontWeight(prominent ? .semibold : .regular)
             Spacer()
-            Text(amount, format: .currency(code: "GBP"))
+            Text(amount, format: .currency(code: CurrencyCode.gbp))
                 .fontWeight(prominent ? .semibold : .regular)
                 .monospacedDigit()
         }
@@ -2157,7 +2157,7 @@ private struct DividendIncomeView: View {
                         .background(Color.orange.opacity(0.12), in: Capsule())
                 }
                 Spacer()
-                Text((record.netAmountGBP ?? .zero).decimalValue, format: .currency(code: "GBP"))
+                Text((record.netAmountGBP ?? .zero).decimalValue, format: .currency(code: CurrencyCode.gbp))
                     .fontWeight(.semibold)
                     .foregroundColor(.green)
                     .monospacedDigit()
@@ -2168,7 +2168,7 @@ private struct DividendIncomeView: View {
             HStack {
                 Text(record.paymentDate?.formatted(date: .abbreviated, time: .omitted) ?? "—")
                 Spacer()
-                Text("Gross \(((record.grossAmountGBP ?? .zero).decimalValue).formatted(.currency(code: "GBP")))")
+                Text("Gross \(((record.grossAmountGBP ?? .zero).decimalValue).formatted(.currency(code: CurrencyCode.gbp)))")
             }
             .font(.caption)
             .foregroundColor(.secondary)
@@ -2186,10 +2186,10 @@ private struct DividendIncomeView: View {
 
     private func taxDetail(for record: DividendRecord) -> String {
         let tax = (record.estimatedDividendTaxGBP ?? .zero).decimalValue
-        let taxText = "Estimated tax \(tax.formatted(.currency(code: "GBP")))"
+        let taxText = "Estimated tax \(tax.formatted(.currency(code: CurrencyCode.gbp)))"
         let withheld = (record.withholdingTaxGBP ?? .zero).decimalValue
         guard withheld > .zero else { return taxText }
-        return "Withholding \(withheld.formatted(.currency(code: "GBP"))) · \(taxText)"
+        return "Withholding \(withheld.formatted(.currency(code: CurrencyCode.gbp))) · \(taxText)"
     }
 
     private func withholdingEstimateText(for record: DividendRecord) -> String? {

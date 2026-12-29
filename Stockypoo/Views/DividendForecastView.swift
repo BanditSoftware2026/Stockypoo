@@ -194,7 +194,7 @@ struct DividendForecastView: View {
                                 Spacer()
                                 Text(
                                     group.items.reduce(Decimal.zero) { $0 + $1.grossAmountGBP },
-                                    format: .currency(code: "GBP")
+                                    format: .currency(code: CurrencyCode.gbp)
                                 )
                                 .fontWeight(.semibold)
                                 .monospacedDigit()
@@ -277,7 +277,7 @@ struct DividendForecastView: View {
             Text(title)
                 .fontWeight(prominent ? .semibold : .regular)
             Spacer()
-            Text(amount, format: .currency(code: "GBP"))
+            Text(amount, format: .currency(code: CurrencyCode.gbp))
                 .font(prominent ? .title3 : .body)
                 .fontWeight(prominent ? .bold : .semibold)
                 .foregroundStyle(color)
@@ -297,7 +297,7 @@ struct DividendForecastView: View {
                         .lineLimit(1)
                 }
                 Spacer()
-                Text(item.grossAmountGBP, format: .currency(code: "GBP"))
+                Text(item.grossAmountGBP, format: .currency(code: CurrencyCode.gbp))
                     .fontWeight(.semibold)
                     .monospacedDigit()
             }

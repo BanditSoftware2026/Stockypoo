@@ -30,7 +30,7 @@ struct PortfolioDetailView: View {
 
     init(portfolio: Portfolio) {
         self.portfolio = portfolio
-        currencyCode = portfolio.baseCurrencyCode ?? "GBP"
+        currencyCode = portfolio.baseCurrencyCode ?? CurrencyCode.gbp
 
         let portfolioPredicate = NSPredicate(format: "portfolio == %@", portfolio)
 
@@ -578,7 +578,7 @@ struct PortfolioDetailView: View {
                 .tracking(0.8)
 
             if let currentPortfolioMarketValueGBP {
-                Text(currentPortfolioMarketValueGBP, format: .currency(code: "GBP"))
+                Text(currentPortfolioMarketValueGBP, format: .currency(code: CurrencyCode.gbp))
                     .font(.system(size: 36, weight: .bold, design: .rounded))
                     .minimumScaleFactor(0.7)
                     .lineLimit(1)
@@ -587,12 +587,12 @@ struct PortfolioDetailView: View {
                 if let totalReturnGBP, let totalReturnPercentage {
                     HStack(spacing: 6) {
                         Image(systemName: totalReturnGBP >= .zero ? "arrow.up.right" : "arrow.down.right")
-                        Text("\(totalReturnGBP.formatted(.currency(code: "GBP"))) (\(totalReturnPercentage.formatted(.number.precision(.fractionLength(2))))%)")
+                        Text("\(totalReturnGBP.formatted(.currency(code: CurrencyCode.gbp))) (\(totalReturnPercentage.formatted(.number.precision(.fractionLength(2))))%)")
                     }
                     .font(.subheadline.weight(.medium))
                     .foregroundColor(totalReturnGBP >= .zero ? .green : .red)
                 } else {
-                    Text("Compared with starting capital of \(startingCapitalGBP.formatted(.currency(code: "GBP")))")
+                    Text("Compared with starting capital of \(startingCapitalGBP.formatted(.currency(code: CurrencyCode.gbp)))")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
@@ -612,7 +612,7 @@ struct PortfolioDetailView: View {
                     Text("Available cash")
                         .font(.caption)
                         .foregroundColor(.secondary)
-                    Text(portfolio.availableCashGBP, format: .currency(code: "GBP"))
+                    Text(portfolio.availableCashGBP, format: .currency(code: CurrencyCode.gbp))
                         .font(.subheadline.weight(.semibold))
                 }
 
@@ -624,7 +624,7 @@ struct PortfolioDetailView: View {
                         .foregroundColor(.secondary)
                     Text(
                         marketValuation?.totalMarketValueGBP ?? .zero,
-                        format: .currency(code: "GBP")
+                        format: .currency(code: CurrencyCode.gbp)
                     )
                     .font(.subheadline.weight(.semibold))
                 }
@@ -708,28 +708,28 @@ struct PortfolioDetailView: View {
                 SummaryMetric(
                     title: "Portfolio book value",
                     value: portfolioBookValueGBP,
-                    currencyCode: "GBP",
+                    currencyCode: CurrencyCode.gbp,
                     symbol: "chart.pie"
                 )
 
                 SummaryMetric(
                     title: "Change from starting capital",
                     value: bookValueChangeGBP,
-                    currencyCode: "GBP",
+                    currencyCode: CurrencyCode.gbp,
                     symbol: bookValueChangeGBP >= .zero ? "arrow.up.right" : "arrow.down.right"
                 )
 
                 SummaryMetric(
                     title: "Tax-recorded realised gain / loss",
                     value: totalRecordedRealisedGainLossGBP,
-                    currencyCode: "GBP",
+                    currencyCode: CurrencyCode.gbp,
                     symbol: "arrow.left.arrow.right"
                 )
 
                 SummaryMetric(
                     title: "Net dividends received",
                     value: totalDividendNetGBP,
-                    currencyCode: "GBP",
+                    currencyCode: CurrencyCode.gbp,
                     symbol: "sterlingsign.circle"
                 )
             }
@@ -741,18 +741,18 @@ struct PortfolioDetailView: View {
                     title: marketValuation.hasIncompleteValuation
                         ? "Valued holdings (partial)"
                         : "Holdings market value",
-                    value: marketValuation.totalMarketValueGBP.formatted(.currency(code: "GBP"))
+                    value: marketValuation.totalMarketValueGBP.formatted(.currency(code: CurrencyCode.gbp))
                 )
 
                 InformationRow(
                     title: "Unrealised gain / loss",
-                    value: marketValuation.totalUnrealisedGainLossGBP.formatted(.currency(code: "GBP"))
+                    value: marketValuation.totalUnrealisedGainLossGBP.formatted(.currency(code: CurrencyCode.gbp))
                 )
 
                 if let totalReturnGBP, let totalReturnPercentage {
                     InformationRow(
                         title: "Total return",
-                        value: "\(totalReturnGBP.formatted(.currency(code: "GBP"))) (\(totalReturnPercentage.formatted(.number.precision(.fractionLength(2))))%)"
+                        value: "\(totalReturnGBP.formatted(.currency(code: CurrencyCode.gbp))) (\(totalReturnPercentage.formatted(.number.precision(.fractionLength(2))))%)"
                     )
                 } else {
                     InformationRow(
@@ -802,12 +802,12 @@ struct PortfolioDetailView: View {
                 InformationRow(
                     title: "Realised gains / losses",
                     value: realisedGainLossBreakdown?
-                        .formatted(.currency(code: "GBP")) ?? "Unavailable"
+                        .formatted(.currency(code: CurrencyCode.gbp)) ?? "Unavailable"
                 )
 
                 InformationRow(
                     title: "Capital gains tax paid / refunded",
-                    value: (-totalCapitalGainsTaxPaidGBP).formatted(.currency(code: "GBP"))
+                    value: (-totalCapitalGainsTaxPaidGBP).formatted(.currency(code: CurrencyCode.gbp))
                 )
 
                 InformationRow(
@@ -815,24 +815,24 @@ struct PortfolioDetailView: View {
                     value: marketValuation.map { valuation in
                         valuation.hasIncompleteValuation
                             ? "Incomplete valuation"
-                            : valuation.totalUnrealisedGainLossGBP.formatted(.currency(code: "GBP"))
+                            : valuation.totalUnrealisedGainLossGBP.formatted(.currency(code: CurrencyCode.gbp))
                     } ?? "Unavailable"
                 )
 
                 InformationRow(
                     title: "Net dividends received",
-                    value: totalDividendNetGBP.formatted(.currency(code: "GBP"))
+                    value: totalDividendNetGBP.formatted(.currency(code: CurrencyCode.gbp))
                 )
 
                 InformationRow(
                     title: "Explained return",
                     value: explainedReturnGBP?
-                        .formatted(.currency(code: "GBP")) ?? "Unavailable"
+                        .formatted(.currency(code: CurrencyCode.gbp)) ?? "Unavailable"
                 )
 
                 InformationRow(
                     title: "Bandit Bank fees (shown separately)",
-                    value: totalBanditBankFeesGBP.formatted(.currency(code: "GBP"))
+                    value: totalBanditBankFeesGBP.formatted(.currency(code: CurrencyCode.gbp))
                 )
 
                 Text("Explained return is realised gains or losses, less capital gains tax paid, plus unrealised gains or losses and net dividends. Trading fees are already included in the realised and unrealised calculations, so they are shown separately for visibility and are not deducted again. An incomplete market valuation prevents a complete explained-return figure.")
@@ -1108,18 +1108,18 @@ struct PortfolioDetailView: View {
                         DividendSummaryRow(
                             title: "Gross dividends",
                             amount: totalDividendGrossGBP,
-                            currencyCode: "GBP"
+                            currencyCode: CurrencyCode.gbp
                         )
                         DividendSummaryRow(
                             title: "Tax deducted",
                             amount: totalDividendTaxGBP,
-                            currencyCode: "GBP"
+                            currencyCode: CurrencyCode.gbp
                         )
                         Divider()
                         DividendSummaryRow(
                             title: "Net income received",
                             amount: totalDividendNetGBP,
-                            currencyCode: "GBP",
+                            currencyCode: CurrencyCode.gbp,
                             isEmphasized: true
                         )
                     }
@@ -1315,7 +1315,7 @@ private struct HoldingDetailRow: View {
                 if let gainLoss = valuation?.unrealisedGainLossGBP {
                     HStack(spacing: 4) {
                         Text(gainLoss >= .zero ? "Gain" : "Loss")
-                        Text(gainLoss, format: .currency(code: "GBP"))
+                        Text(gainLoss, format: .currency(code: CurrencyCode.gbp))
                         if let gainLossPercentage {
                             Text("· \(gainLossPercentage.formatted(.number.precision(.fractionLength(2))))%")
                         }
@@ -1514,14 +1514,14 @@ private struct DividendPaymentDetailRow: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
 
-                Text("Gross \((record.grossAmountGBP ?? .zero).decimalValue.formatted(.currency(code: "GBP"))) · Tax \(((record.withholdingTaxGBP ?? .zero).decimalValue + (record.estimatedDividendTaxGBP ?? .zero).decimalValue).formatted(.currency(code: "GBP")))")
+                Text("Gross \((record.grossAmountGBP ?? .zero).decimalValue.formatted(.currency(code: CurrencyCode.gbp))) · Tax \(((record.withholdingTaxGBP ?? .zero).decimalValue + (record.estimatedDividendTaxGBP ?? .zero).decimalValue).formatted(.currency(code: CurrencyCode.gbp)))")
                     .font(.caption2)
                     .foregroundColor(.secondary)
             }
 
             Spacer(minLength: 8)
 
-            Text(netAmount, format: .currency(code: "GBP"))
+            Text(netAmount, format: .currency(code: CurrencyCode.gbp))
                 .font(.subheadline)
                 .fontWeight(.semibold)
                 .foregroundColor(.green)
@@ -1565,7 +1565,7 @@ private struct PortfolioTaxYearRow: View {
                 Text("Realised gains / losses")
                     .foregroundColor(.secondary)
                 Spacer()
-                Text(summary.realisedGainLossGBP, format: .currency(code: "GBP"))
+                Text(summary.realisedGainLossGBP, format: .currency(code: CurrencyCode.gbp))
                     .fontWeight(.medium)
                     .foregroundColor(summary.realisedGainLossGBP < .zero ? .red : .primary)
                     .monospacedDigit()
@@ -1580,7 +1580,7 @@ private struct PortfolioTaxYearRow: View {
                 Text("Total estimated tax")
                     .fontWeight(.semibold)
                 Spacer()
-                Text(summary.totalEstimatedTaxGBP, format: .currency(code: "GBP"))
+                Text(summary.totalEstimatedTaxGBP, format: .currency(code: CurrencyCode.gbp))
                     .font(.headline)
                     .fontWeight(.bold)
                     .monospacedDigit()
@@ -1594,7 +1594,7 @@ private struct PortfolioTaxYearRow: View {
             Text(title)
                 .foregroundColor(.secondary)
             Spacer()
-            Text(amount, format: .currency(code: "GBP"))
+            Text(amount, format: .currency(code: CurrencyCode.gbp))
                 .monospacedDigit()
         }
         .font(.subheadline)
@@ -1670,8 +1670,8 @@ private struct PortfolioEditView: View {
             }
 
             Section {
-                LabeledContent("Starting capital", value: (portfolio.startingCapitalGBP ?? .zero).decimalValue.formatted(.currency(code: portfolio.baseCurrencyCode ?? "GBP")))
-                LabeledContent("Base currency", value: portfolio.baseCurrencyCode ?? "GBP")
+                LabeledContent("Starting capital", value: (portfolio.startingCapitalGBP ?? .zero).decimalValue.formatted(.currency(code: portfolio.baseCurrencyCode ?? CurrencyCode.gbp)))
+                LabeledContent("Base currency", value: portfolio.baseCurrencyCode ?? CurrencyCode.gbp)
             } header: {
                 Text("Financial settings")
             } footer: {

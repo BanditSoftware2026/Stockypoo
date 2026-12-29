@@ -245,7 +245,7 @@ private struct StockDetailView: View {
 
     private var latestPriceText: String {
         let amount = latestPrice?.closePrice?.decimalValue ?? Decimal.zero
-        let currency = latestPrice?.currencyCode ?? stock.currencyCode ?? "GBP"
+        let currency = latestPrice?.currencyCode ?? stock.currencyCode ?? CurrencyCode.gbp
         return amount.formatted(.currency(code: currency))
     }
 
@@ -370,7 +370,7 @@ private struct StockDetailView: View {
 
     private func dividendAmountText(for event: MarketDividendEvent) -> String {
         let amount = (event.amountPerShare ?? .zero).decimalValue
-        let currency = event.currencyCode ?? stock.currencyCode ?? "GBP"
+        let currency = event.currencyCode ?? stock.currencyCode ?? CurrencyCode.gbp
         return amount.formatted(.currency(code: currency)) + " per share"
     }
 
@@ -487,7 +487,7 @@ private struct StockDetailView: View {
     private func holdingSummaryText(for holding: Holding) -> String {
         let quantity = (holding.quantity ?? .zero).stringValue
         let cost = (holding.totalCostBasisGBP ?? .zero).decimalValue
-        let formattedCost = cost.formatted(.currency(code: "GBP"))
+        let formattedCost = cost.formatted(.currency(code: CurrencyCode.gbp))
         return "\(quantity) shares/units · Cost basis \(formattedCost)"
     }
 

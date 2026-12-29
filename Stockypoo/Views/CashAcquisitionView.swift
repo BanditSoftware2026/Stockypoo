@@ -13,10 +13,10 @@ struct CashAcquisitionView: View {
     @State private var isConfirming = false
     @State private var message: String?
     private var stock: Stock? { stocks.first { $0.objectID == stockID } }
-    private var currencyCode: String { stock?.currencyCode ?? "GBP" }
+    private var currencyCode: String { stock?.currencyCode ?? CurrencyCode.gbp }
     private var fixedRate: Decimal? {
         if MarketDataCurrencyCode.isPence(currencyCode) { return Decimal(1) / 100 }
-        return MarketDataCurrencyCode.normalized(currencyCode) == "GBP" ? 1 : nil
+        return MarketDataCurrencyCode.normalized(currencyCode) == CurrencyCode.gbp ? 1 : nil
     }
     private var price: Decimal? { number(priceText) }
     private var rate: Decimal? { fixedRate ?? number(rateText) }

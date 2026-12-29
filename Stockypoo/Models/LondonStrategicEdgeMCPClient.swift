@@ -89,7 +89,7 @@ struct LondonStrategicEdgeMCPClient {
         default:
             // Fall back to the instrument's quoted currency for supported
             // listings whose exchange identifier is not canonical.
-            return MarketDataCurrencyCode.normalized(instrument.currencyCode) == "USD"
+            return MarketDataCurrencyCode.normalized(instrument.currencyCode) == CurrencyCode.usd
                 ? "us_stocks"
                 : "uk_stocks"
         }
