@@ -18,7 +18,24 @@ struct StockClassification: Equatable {
     var manualSector: String?
     var manualIndustry: String?
 
-    var sector: String? { Self.cleaned(manualSector) ?? Self.cleaned(providerSector) }
+    /// A manual sector wins. Otherwise the provider's sector is used, mapped
+    /// to a canonical sector where the two taxonomies differ. The stored
+    /// provider value itself is never changed.
+    var sector: String? {
+        Self.cleaned(manualSector)
+            ?? Self.canonicalSector(forProviderSector: providerSector, industry: providerIndustry)
+    }
+
+    /// The provider calls telecoms "Communication Services", a wider group that
+    /// also holds media and internet companies, so only telecom industries map.
+    static func canonicalSector(forProviderSector sector: String?, industry: String?) -> String? {
+        guard let sector = cleaned(sector) else { return nil }
+        if sector.caseInsensitiveCompare("Communication Services") == .orderedSame,
+           cleaned(industry)?.localizedCaseInsensitiveContains("telecom") == true {
+            return StockClassificationSector.telecommunications.rawValue
+        }
+        return sector
+    }
     var industry: String? { Self.cleaned(manualIndustry) ?? Self.cleaned(providerIndustry) }
 
     var hasManualOverride: Bool {
