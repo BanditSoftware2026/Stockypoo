@@ -2,6 +2,7 @@ import SwiftUI
 import CoreData
 
 struct CorporateActionsSyncView: View {
+    @Environment(\.dismiss) private var dismiss
     @State private var startDate: Date
 
     init() {
@@ -131,8 +132,13 @@ struct CorporateActionsSyncView: View {
                     .foregroundColor(.secondary)
             }
         }
-        .navigationTitle("Market Data Sync")
+        .navigationTitle("Corporate Actions")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { dismiss() }
+            }
+        }
         .onChange(of: startDate) { newValue in
             UserDefaults.standard.set(
                 newValue.timeIntervalSince1970,

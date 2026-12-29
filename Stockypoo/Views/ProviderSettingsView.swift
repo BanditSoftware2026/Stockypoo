@@ -33,7 +33,7 @@ enum MarketDataProviderOption: String, CaseIterable, Identifiable {
     var summary: String {
         switch self {
         case .londonStrategicEdge:
-            return "UK-listed shares, historical daily prices quoted in pence, dividends and stock splits."
+            return "UK, US, Canadian and European shares and commodities, with daily prices, dividends, stock splits and exchange rates."
         case .twelveData:
             return "Daily and historical market prices, plus exchange rates."
         case .alphaVantage:
@@ -134,7 +134,8 @@ struct ProviderSettingsView: View {
 
     @Environment(\.dismiss) private var dismiss
 
-    @State private var selectedProvider: MarketDataProviderOption = .twelveData
+    /// London Strategic Edge is the only provider Stockypoo connects to.
+    private let selectedProvider: MarketDataProviderOption = .londonStrategicEdge
     @State private var apiKey = ""
     @State private var hasSavedCredential = false
     @State private var statusMessage: String?
@@ -148,12 +149,6 @@ struct ProviderSettingsView: View {
     var body: some View {
         Form {
             Section {
-                Picker("Provider", selection: $selectedProvider) {
-                    ForEach(MarketDataProviderOption.allCases) { provider in
-                        Text(provider.displayName).tag(provider)
-                    }
-                }
-
                 HStack(spacing: 12) {
                     Image(systemName: "chart.xyaxis.line")
                         .font(.title2)
@@ -174,7 +169,7 @@ struct ProviderSettingsView: View {
             } header: {
                 Text("Market-data provider")
             } footer: {
-                Text("Each Stockypoo user connects their own provider account. Provider availability and permitted use depend on the provider's account and licence terms.")
+                Text("Each Stockypoo user connects their own London Strategic Edge account. Markets, history and permitted use depend on your plan and the provider's licence terms.")
             }
 
             Section {
@@ -211,7 +206,7 @@ struct ProviderSettingsView: View {
             } header: {
                 Text("Account connection")
             } footer: {
-                Text("Your API key is stored in Apple's Keychain on this device. It is not saved in Stockypoo's Core Data database or synchronised through iCloud. Test Connection checks that the selected provider accepts your key.")
+                Text("Your API key is stored in Apple's Keychain on this device. It is not saved in Stockypoo's Core Data database or synchronised through iCloud. Test Connection checks that London Strategic Edge accepts your key.")
             }
 
             if let statusMessage {
@@ -222,17 +217,6 @@ struct ProviderSettingsView: View {
                 }
             }
 
-            Section {
-                NavigationLink {
-                    CorporateActionsSyncView()
-                } label: {
-                    Label("Sync Dividends & Splits", systemImage: "arrow.triangle.2.circlepath")
-                }
-            } header: {
-                Text("Corporate actions")
-            } footer: {
-                Text("Synchronise dividend and stock split history for your active catalogue investments.")
-            }
         }
         .navigationTitle("Provider Settings")
         .navigationBarTitleDisplayMode(.inline)
@@ -244,11 +228,6 @@ struct ProviderSettingsView: View {
             }
         }
         .onAppear(perform: loadCredential)
-        .onChange(of: selectedProvider) { _ in
-            apiKey = ""
-            statusMessage = nil
-            loadCredential()
-        }
         .alert("Provider credential error", isPresented: $showingError) {
             Button("OK", role: .cancel) { }
         } message: {
@@ -288,15 +267,7 @@ struct ProviderSettingsView: View {
 
         Task {
             do {
-                let message: String
-                switch selectedProvider {
-                case .londonStrategicEdge:
-                    message = try await LondonStrategicEdgeProvider(apiKey: key).testConnection()
-                case .twelveData:
-                    message = try await TwelveDataProvider(apiKey: key).testConnection()
-                case .alphaVantage:
-                    message = try await AlphaVantageProvider(apiKey: key).testConnection()
-                }
+                let message = try await LondonStrategicEdgeProvider(apiKey: key).testConnection()
                 statusMessage = message
             } catch {
                 statusMessage = error.localizedDescription
