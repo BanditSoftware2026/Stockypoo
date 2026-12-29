@@ -222,7 +222,7 @@ struct TaxSummaryView: View {
                 }
             }
         } footer: {
-            Text("For information only and not included in tax paid or cash. Estimates cover \\(summary.estimatedCount) of \\(summary.dividendCount) dividends this tax year; \\(summary.backfilledCount) were paid before the rates used were published. The listing country is used as a proxy, ADRs and special dividends may not be detected, and actual deductions can differ.")
+            Text("For information only and not included in tax paid or cash. Estimates cover \(summary.estimatedCount) of \(summary.dividendCount) dividends this tax year; \(summary.backfilledCount) were paid before the rates used were published. The listing country is used as a proxy, ADRs and special dividends may not be detected, and actual deductions can differ.")
         }
     }
 
