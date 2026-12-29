@@ -28,6 +28,24 @@ struct CashAcquisitionService {
         if context.hasChanges { try context.save() }
         let child = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
         child.parent = context
+        // Each sale saves the child, which pushes it into the parent unsaved.
+        // Rolling the parent back is what keeps a later failure all or nothing.
+        do {
+            let closed = try closeHoldings(
+                of: stock, pricePerShare: pricePerShare, exchangeRateToGBP: exchangeRateToGBP,
+                effectiveDate: effectiveDate, in: child
+            )
+            try child.save()
+            try context.save()
+            return closed
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+
+    private func closeHoldings(of stock: Stock, pricePerShare: Decimal, exchangeRateToGBP: Decimal,
+                               effectiveDate: Date, in child: NSManagedObjectContext) throws -> Int {
         guard let stock = try child.existingObject(with: stock.objectID) as? Stock else {
             throw InvestmentSaleError.missingIdentity
         }
@@ -68,8 +86,6 @@ struct CashAcquisitionService {
         }
         guard closed > 0 else { throw CashAcquisitionError.noHoldings }
         stock.isActive = false
-        try child.save()
-        do { try context.save() } catch { context.rollback(); throw error }
         return closed
     }
 }

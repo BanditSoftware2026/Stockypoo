@@ -31,6 +31,7 @@ final class CashAcquisitionServiceTests: XCTestCase {
         let history = try RealisedGainLossService().calculate(for: first, stock: stock, in: context)
         XCTAssertEqual(history.endingQuantity, 100)
         XCTAssertTrue(stock.isActive)
+        XCTAssertFalse(context.hasChanges)
     }
     private func makeStock(in context: NSManagedObjectContext) -> Stock {
         Stock(context: context, symbol: "ELCO", companyName: "Eleco plc",
