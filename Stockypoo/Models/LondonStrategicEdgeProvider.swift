@@ -424,15 +424,17 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
     }
 
     private func companyProfile(catalogueSymbol: String) async throws -> CompanyProfileClassification? {
+        // /v3/reference only lists which profiles exist. The profile itself
+        // comes from /v3/reference/preview, whose rows hold sector and industry.
         do {
-            let csv = try await requestReferenceCSV(
-                dataset: "company_profiles",
-                symbol: catalogueSymbol,
-                country: nil,
-                from: nil,
-                to: nil
+            let data = try await requestData(
+                path: "/v3/reference/preview",
+                queryItems: [
+                    URLQueryItem(name: "dataset", value: "company_profiles"),
+                    URLQueryItem(name: "symbol", value: catalogueSymbol)
+                ]
             )
-            return try Self.parseCompanyProfileCSV(csv)
+            return try Self.parseCompanyProfilePreview(data)
         } catch LondonStrategicEdgeError.httpStatus(404, let message)
                     where message.contains("data-unavailable") {
             return nil
@@ -901,23 +903,38 @@ extension LondonStrategicEdgeProvider {
         return longer.isEmpty ? words : longer
     }
 
-    /// Parses a company profile export for one catalogue symbol.
-    static func parseCompanyProfileCSV(_ text: String) throws -> CompanyProfileClassification? {
-        guard let table = CSVTable(text) else { return nil }
-        guard table.hasColumns(["sector"]) else {
+    /// Parses a /v3/reference/preview company profile response.
+    static func parseCompanyProfilePreview(_ data: Data) throws -> CompanyProfileClassification? {
+        struct Preview: Decodable {
+            struct Row: Decodable {
+                let sector: String?
+                let industry: String?
+                let beta: Double?
+                let country: String?
+                let updatedAt: String?
+
+                enum CodingKeys: String, CodingKey {
+                    case sector, industry, beta, country
+                    case updatedAt = "updated_at"
+                }
+            }
+            let rows: [Row]
+        }
+
+        let preview: Preview
+        do {
+            preview = try JSONDecoder().decode(Preview.self, from: data)
+        } catch {
             throw LondonStrategicEdgeError.invalidResponse
         }
-        guard let row = table.rows.first else { return nil }
+        guard let row = preview.rows.first else { return nil }
 
-        let beta = table.decimal("beta", in: row).map { NSDecimalNumber(decimal: $0).doubleValue }
         return CompanyProfileClassification(
-            sector: StockClassification.cleaned(table.value("sector", in: row)),
-            industry: StockClassification.cleaned(table.value("industry", in: row)),
-            beta: beta,
-            providerUpdatedAt: table.date("updated_at", in: row, using: utcTimestampFormatter),
-            countryCode: StockClassification.cleaned(
-                table.value("country", in: row) ?? table.value("country_code", in: row)
-            )
+            sector: StockClassification.cleaned(row.sector),
+            industry: StockClassification.cleaned(row.industry),
+            beta: row.beta,
+            providerUpdatedAt: row.updatedAt.flatMap { utcTimestampFormatter.date(from: $0) },
+            countryCode: StockClassification.cleaned(row.country)?.uppercased()
         )
     }
 
