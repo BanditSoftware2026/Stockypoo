@@ -24,6 +24,7 @@ struct ContentView: View {
     @State private var showingCreatePortfolio = false
     @State private var showingStockCatalogue = false
     @State private var showingMarketIndexCatalogue = false
+    @State private var showingCorporateActions = false
     @State private var showingProviderSettings = false
     @State private var showingTaxSummary = false
     @State private var showingTaxSettings = false
@@ -65,6 +66,15 @@ struct ContentView: View {
                     }
                     .accessibilityHint("Manage portfolio market benchmarks")
                     .help("Browse and manage market indices")
+                }
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button {
+                        showingCorporateActions = true
+                    } label: {
+                        Label("Corporate Actions", systemImage: "calendar.badge.clock")
+                    }
+                    .accessibilityHint("Sync dividends and stock splits, or enter them manually")
+                    .help("Sync and manage dividends, splits and other corporate actions")
                 }
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button {
@@ -123,6 +133,11 @@ struct ContentView: View {
             .sheet(isPresented: $showingCreatePortfolio) {
                 NavigationStack {
                     NewPortfolioView()
+                }
+            }
+            .sheet(isPresented: $showingCorporateActions) {
+                NavigationStack {
+                    CorporateActionsSyncView()
                 }
             }
             .sheet(isPresented: $showingProviderSettings) {
