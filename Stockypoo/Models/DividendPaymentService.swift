@@ -82,6 +82,13 @@ struct DividendPaymentService {
             throw DividendPaymentError.alreadyProcessed
         }
 
+        // The estimate is deducted from cash and credited against UK tax.
+        let posted = withholdingEstimate.map {
+            calculation.deductingEstimatedWithholding(
+                $0.amount * calculation.exchangeRateToGBP
+            )
+        } ?? calculation
+
         let record = DividendRecord(
             context: context,
             portfolio: portfolio,
@@ -89,12 +96,12 @@ struct DividendPaymentService {
             dividendEventID: calculation.dividendEventID,
             sharesHeld: calculation.sharesHeld,
             grossAmountGBP: calculation.grossAmountGBP,
-            withholdingTaxGBP: calculation.withholdingTaxGBP,
-            estimatedDividendTaxGBP: calculation.estimatedDividendTaxGBP,
+            withholdingTaxGBP: posted.withholdingTaxGBP,
+            estimatedDividendTaxGBP: posted.estimatedDividendTaxGBP,
             paymentDate: paymentDate
         )
 
-        // Information only: cash and tax totals never include the estimate.
+        // Kept alongside the deduction to show the rate and dataset used.
         if let estimate = withholdingEstimate {
             record.withholdingEstimateRate = NSDecimalNumber(decimal: estimate.rate)
             record.withholdingEstimateAmountGBP = NSDecimalNumber(
@@ -118,7 +125,7 @@ struct DividendPaymentService {
             portfolio: portfolio,
             eventType: .dividend,
             taxableAmountGBP: calculation.taxableDividendAmountGBP,
-            estimatedTaxGBP: calculation.estimatedDividendTaxGBP,
+            estimatedTaxGBP: posted.estimatedDividendTaxGBP,
             taxYear: taxYear,
             taxRulesVersion: resolvedRulesVersion,
             dividendRecordID: record.id
@@ -126,7 +133,7 @@ struct DividendPaymentService {
 
         let currentCash = (portfolio.cashBalanceGBP ?? .zero).decimalValue
         portfolio.cashBalanceGBP = NSDecimalNumber(
-            decimal: currentCash + calculation.netAmountGBP
+            decimal: currentCash + posted.netAmountGBP
         )
         try portfolio.refreshTaxPaidTotal(in: context)
 
