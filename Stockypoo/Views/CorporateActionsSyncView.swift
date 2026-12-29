@@ -70,15 +70,9 @@ struct CorporateActionsSyncView: View {
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 } else {
-                    Text(dividendResult ?? dividendProgress)
+                    Text(dividendResult == nil ? dividendProgress : "Finished")
                         .font(.footnote)
                         .foregroundColor(.secondary)
-                    if let dividendStockDetails {
-                        Text(dividendStockDetails)
-                            .font(.footnote)
-                            .foregroundColor(.secondary)
-                            .textSelection(.enabled)
-                    }
                     if let dividendFailureDetails {
                         Text(dividendFailureDetails)
                             .font(.footnote)
@@ -107,7 +101,7 @@ struct CorporateActionsSyncView: View {
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 } else {
-                    Text(splitResult ?? splitProgress)
+                    Text(splitResult == nil ? splitProgress : "Finished")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                     if let splitFailureDetails {
