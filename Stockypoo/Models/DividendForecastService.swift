@@ -468,12 +468,12 @@ struct DividendForecastService {
 
         let currency = MarketDataCurrencyCode.normalized(currencyCode)
         guard !currency.isEmpty else { return nil }
-        if currency == "GBP" { return 1 }
+        if currency == CurrencyCode.gbp { return 1 }
 
         do {
             return try ExchangeRateLookupService(maximumAgeInDays: 7).rate(
                 from: currency,
-                to: "GBP",
+                to: CurrencyCode.gbp,
                 on: date,
                 in: context
             )
