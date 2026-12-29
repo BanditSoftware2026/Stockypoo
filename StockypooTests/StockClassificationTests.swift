@@ -161,22 +161,43 @@ final class StockClassificationTests: XCTestCase {
         XCTAssertEqual(series.first { $0.name == "L'Oréal S.A." }?.country, "FR")
     }
 
-    func testParserReadsNullIndustry() throws {
-        let csv = "symbol,company_name,sector,industry\nLLOY.L,Lloyds Banking Group plc,Financial Services,\\N\n"
+    func testPreviewParserReadsRowsAndNulls() throws {
+        let json = """
+        {"dataset":"company_profiles","symbol":"LLOY.L","rows":[{"company_name":"Lloyds Banking Group plc",
+        "sector":"Financial Services","industry":null,"beta":0.928,"country":"gb",
+        "updated_at":"2026-12-20 05:22:05","market_cap":123}]}
+        """
 
-        let profile = try LondonStrategicEdgeProvider.parseCompanyProfileCSV(csv)
+        let profile = try LondonStrategicEdgeProvider.parseCompanyProfilePreview(Data(json.utf8))
 
         XCTAssertEqual(profile?.sector, "Financial Services")
         XCTAssertNil(profile?.industry)
-        XCTAssertNil(profile?.beta)
+        XCTAssertEqual(profile?.beta ?? 0, 0.928, accuracy: 0.000_001)
+        XCTAssertEqual(profile?.countryCode, "GB")
+        XCTAssertNotNil(profile?.providerUpdatedAt)
     }
 
-    func testParserReadsProviderBeta() throws {
-        let csv = "symbol,company_name,sector,industry,beta,updated_at\nLLOY.L,Lloyds Banking Group plc,Financial Services,Banks,0.928,2026-12-20T00:00:00Z\n"
+    func testPreviewParserReturnsNilForNoRowsAndThrowsForBadJSON() throws {
+        XCTAssertNil(try LondonStrategicEdgeProvider.parseCompanyProfilePreview(Data(#"{"rows":[]}"#.utf8)))
+        XCTAssertThrowsError(try LondonStrategicEdgeProvider.parseCompanyProfilePreview(Data("nope".utf8)))
+    }
 
-        let profile = try LondonStrategicEdgeProvider.parseCompanyProfileCSV(csv)
+    func testTelecomProviderSectorMapsToCanonicalButMediaDoesNot() {
+        let telecom = StockClassification(
+            providerSector: "Communication Services", providerIndustry: "Telecommunications Services"
+        )
+        let media = StockClassification(
+            providerSector: "Communication Services", providerIndustry: "Entertainment"
+        )
+        let manual = StockClassification(
+            providerSector: "Communication Services", providerIndustry: "Telecommunications Services",
+            manualSector: "Technology"
+        )
 
-        XCTAssertEqual(profile?.beta ?? 0, 0.928, accuracy: 0.000_001)
+        XCTAssertEqual(telecom.sector, "Telecommunications")
+        XCTAssertEqual(telecom.providerSector, "Communication Services")
+        XCTAssertEqual(media.sector, "Communication Services")
+        XCTAssertEqual(manual.sector, "Technology")
     }
 
     func testProfileSymbolComesFromCatalogue() {
