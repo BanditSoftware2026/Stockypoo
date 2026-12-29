@@ -101,6 +101,23 @@ final class StockClassificationTests: XCTestCase {
         ), "MC.PA")
     }
 
+    func testEuropeanTickerFallbackMatchesListingWhenProviderNameDiffers() {
+        let series = [
+            CompanyProfileSeries(symbol: "TIT.MI", name: "TIM S.p.A.", country: "IT")
+        ]
+
+        XCTAssertEqual(
+            LondonStrategicEdgeProvider.profileSymbol(
+                in: series,
+                symbol: "TIT",
+                countryCode: "IT",
+                companyName: "Telecom Italia",
+                marketCode: LondonStrategicEdgeMarket.euStocks.rawValue
+            ),
+            "TIT.MI"
+        )
+    }
+
     func testSearchKeepsAccentsButMatchingFoldsThem() {
         XCTAssertEqual(LondonStrategicEdgeProvider.searchWords("L'Oréal S.A."), ["oréal"])
         XCTAssertEqual(LondonStrategicEdgeProvider.searchWords("LVMH Moët Hennessy").prefix(2), ["lvmh", "moët"])
