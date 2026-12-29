@@ -162,7 +162,7 @@ struct TwelveDataProvider: MarketDataProvider {
 
             let currency = item.currency?.isEmpty == false
                 ? item.currency!
-                : (country == "United Kingdom" ? "GBP" : "USD")
+                : (country == "United Kingdom" ? CurrencyCode.gbp : CurrencyCode.usd)
 
             return TwelveDataInstrument(
                 symbol: symbol,
