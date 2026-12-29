@@ -245,7 +245,7 @@ struct PortfolioRiskDashboardView: View {
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 2) {
-                                Text(holding.valueGBP, format: .currency(code: "GBP"))
+                                Text(holding.valueGBP, format: .currency(code: CurrencyCode.gbp))
                                     .font(.subheadline.monospacedDigit())
                                 HStack(spacing: 1) {
                                     Text(holding.weightPercent, format: .number.precision(.fractionLength(1)))
@@ -272,7 +272,7 @@ struct PortfolioRiskDashboardView: View {
                     HStack {
                         Label("Cash", systemImage: "banknote")
                         Spacer()
-                        Text(report.concentration.cashGBP, format: .currency(code: "GBP"))
+                        Text(report.concentration.cashGBP, format: .currency(code: CurrencyCode.gbp))
                             .monospacedDigit()
                         Text(
                             report.concentration.totalValueGBP > .zero
@@ -313,7 +313,7 @@ struct PortfolioRiskDashboardView: View {
                         Text(allocation.label)
                             .font(.subheadline.weight(.medium))
                         Spacer()
-                        Text(allocation.valueGBP, format: .currency(code: "GBP"))
+                        Text(allocation.valueGBP, format: .currency(code: CurrencyCode.gbp))
                             .font(.subheadline.monospacedDigit())
                         Text(formattedPercentage(allocation.weightPercent))
                             .font(.caption.monospacedDigit())
