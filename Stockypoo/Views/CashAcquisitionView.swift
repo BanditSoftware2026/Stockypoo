@@ -42,7 +42,7 @@ struct CashAcquisitionView: View {
             if let message { Text(message).font(.footnote) }
         }
         .navigationTitle("Cash Acquisition")
-        .onChange(of: stockID) { priceText = ""; rateText = ""; message = nil }
+        .onChange(of: stockID) { _ in priceText = ""; rateText = ""; message = nil }
         .alert("Close all holdings?", isPresented: $isConfirming) {
             Button("Record", role: .destructive) { save() }
             Button("Cancel", role: .cancel) { }
