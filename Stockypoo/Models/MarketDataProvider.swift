@@ -171,15 +171,15 @@ actor ProviderRequestGate {
 enum MarketDataCurrencyCode {
     static func normalized(_ rawValue: String) -> String {
         let value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        if value == "GBp" || value.uppercased() == "GBX" {
-            return "GBX"
+        if value == CurrencyCode.gbPence || value.uppercased() == CurrencyCode.gbx {
+            return CurrencyCode.gbx
         }
         return value.uppercased()
     }
 
     static func isPence(_ rawValue: String) -> Bool {
         let value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        return value == "GBp" || value.uppercased() == "GBX"
+        return value == CurrencyCode.gbPence || value.uppercased() == CurrencyCode.gbx
     }
 }
 
