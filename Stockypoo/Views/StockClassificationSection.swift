@@ -19,6 +19,10 @@ struct StockClassificationSection: View {
         Section {
             LabeledContent("Sector", value: stock.classification.sector ?? "Unclassified")
             LabeledContent("Industry", value: stock.classification.industry ?? "Unclassified")
+            if let providerSector = StockClassification.cleaned(stock.providerSector),
+               providerSector != stock.classification.sector {
+                LabeledContent("Provider sector", value: providerSector)
+            }
             if let fetchedAt = stock.providerClassificationFetchedAt {
                 LabeledContent("Provider", value: stock.classificationProvider ?? "—")
                 LabeledContent("Last checked", value: fetchedAt.formatted(date: .abbreviated, time: .shortened))
