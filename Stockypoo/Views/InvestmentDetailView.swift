@@ -180,14 +180,14 @@ private struct InvestmentHistoryService {
 
             guard quantity > .zero else { continue }
 
-            let rawCurrency = bar.currencyCode ?? stock.currencyCode ?? "GBP"
+            let rawCurrency = bar.currencyCode ?? stock.currencyCode ?? CurrencyCode.gbp
             let isPence = MarketDataCurrencyCode.isPence(rawCurrency)
             let price = isPence ? closePrice / 100 : closePrice
-            let currency = isPence ? "GBP" : MarketDataCurrencyCode.normalized(rawCurrency)
+            let currency = isPence ? CurrencyCode.gbp : MarketDataCurrencyCode.normalized(rawCurrency)
 
             guard let exchangeRate = try? fxLookup.rate(
                 from: currency,
-                to: "GBP",
+                to: CurrencyCode.gbp,
                 on: tradingDate,
                 in: context
             ) else {
@@ -331,7 +331,7 @@ struct InvestmentDetailView: View {
                 .foregroundColor(.secondary)
 
             if let marketValueGBP {
-                Text(marketValueGBP, format: .currency(code: "GBP"))
+                Text(marketValueGBP, format: .currency(code: CurrencyCode.gbp))
                     .font(.system(size: 34, weight: .bold, design: .rounded))
                     .minimumScaleFactor(0.7)
                     .lineLimit(1)
@@ -343,7 +343,7 @@ struct InvestmentDetailView: View {
             if let unrealisedGainLossGBP, let unrealisedGainLossPercentage {
                 HStack(spacing: 6) {
                     Image(systemName: unrealisedGainLossGBP >= .zero ? "arrow.up.right" : "arrow.down.right")
-                    Text(unrealisedGainLossGBP, format: .currency(code: "GBP"))
+                    Text(unrealisedGainLossGBP, format: .currency(code: CurrencyCode.gbp))
                     Text(unrealisedGainLossPercentage.formatted(.number.precision(.fractionLength(2))) + "%")
                 }
                 .font(.subheadline.weight(.semibold))
@@ -459,7 +459,7 @@ struct InvestmentDetailView: View {
                             Text("Start")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
-                            Text(first.marketValueGBP, format: .currency(code: "GBP"))
+                            Text(first.marketValueGBP, format: .currency(code: CurrencyCode.gbp))
                                 .font(.subheadline.weight(.semibold))
                         }
                         Spacer()
@@ -467,7 +467,7 @@ struct InvestmentDetailView: View {
                             Text("Latest")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
-                            Text(last.marketValueGBP, format: .currency(code: "GBP"))
+                            Text(last.marketValueGBP, format: .currency(code: CurrencyCode.gbp))
                                 .font(.subheadline.weight(.semibold))
                         }
                     }
@@ -489,15 +489,15 @@ struct InvestmentDetailView: View {
             Text("Holding")
                 .font(.headline)
             detailRow("Shares held", value: quantity.formatted(.number.precision(.fractionLength(0...4))))
-            detailRow("Average cost per share", value: ((holding.averageCostPerShareGBP ?? .zero).decimalValue).formatted(.currency(code: "GBP")))
-            detailRow("Invested capital", value: costBasisGBP.formatted(.currency(code: "GBP")))
+            detailRow("Average cost per share", value: ((holding.averageCostPerShareGBP ?? .zero).decimalValue).formatted(.currency(code: CurrencyCode.gbp)))
+            detailRow("Invested capital", value: costBasisGBP.formatted(.currency(code: CurrencyCode.gbp)))
             if let marketValueGBP {
-                detailRow("Current market value", value: marketValueGBP.formatted(.currency(code: "GBP")))
+                detailRow("Current market value", value: marketValueGBP.formatted(.currency(code: CurrencyCode.gbp)))
             }
             if let unrealisedGainLossGBP {
-                detailRow("Unrealised gain / loss", value: unrealisedGainLossGBP.formatted(.currency(code: "GBP")))
+                detailRow("Unrealised gain / loss", value: unrealisedGainLossGBP.formatted(.currency(code: CurrencyCode.gbp)))
             }
-            detailRow("Dividends received", value: dividendIncomeGBP.formatted(.currency(code: "GBP")))
+            detailRow("Dividends received", value: dividendIncomeGBP.formatted(.currency(code: CurrencyCode.gbp)))
         }
         .padding(16)
         .background(Color(.secondarySystemGroupedBackground))
@@ -526,7 +526,7 @@ struct InvestmentDetailView: View {
                                 .foregroundColor(.secondary)
                         }
                         Spacer()
-                        Text((transaction.grossValueGBP ?? .zero).decimalValue, format: .currency(code: "GBP"))
+                        Text((transaction.grossValueGBP ?? .zero).decimalValue, format: .currency(code: CurrencyCode.gbp))
                             .font(.subheadline.weight(.semibold))
                             .monospacedDigit()
                     }
@@ -544,7 +544,7 @@ struct InvestmentDetailView: View {
             HStack {
                 Text("Dividends").font(.headline)
                 Spacer()
-                Text(dividendIncomeGBP, format: .currency(code: "GBP"))
+                Text(dividendIncomeGBP, format: .currency(code: CurrencyCode.gbp))
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(.green)
             }
@@ -558,7 +558,7 @@ struct InvestmentDetailView: View {
                         Text(record.paymentDate?.formatted(date: .abbreviated, time: .omitted) ?? "—")
                             .font(.subheadline)
                         Spacer()
-                        Text((record.netAmountGBP ?? .zero).decimalValue, format: .currency(code: "GBP"))
+                        Text((record.netAmountGBP ?? .zero).decimalValue, format: .currency(code: CurrencyCode.gbp))
                             .font(.subheadline.weight(.semibold))
                             .foregroundColor(.green)
                     }
