@@ -21,7 +21,7 @@ struct StockClassificationSection: View {
             LabeledContent("Industry", value: stock.classification.industry ?? "Unclassified")
             if let fetchedAt = stock.providerClassificationFetchedAt {
                 LabeledContent("Provider", value: stock.classificationProvider ?? "—")
-                LabeledContent("Fetched", value: fetchedAt.formatted(date: .abbreviated, time: .shortened))
+                LabeledContent("Last checked", value: fetchedAt.formatted(date: .abbreviated, time: .shortened))
                 if let updatedAt = stock.providerClassificationUpdatedAt {
                     LabeledContent("Provider updated", value: updatedAt.formatted(date: .abbreviated, time: .omitted))
                 }
