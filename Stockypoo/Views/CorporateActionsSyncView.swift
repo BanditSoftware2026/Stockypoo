@@ -43,6 +43,7 @@ struct CorporateActionsSyncView: View {
             Section {
                 NavigationLink("Add Dividend Manually") { ManualDividendView() }
                 NavigationLink("Add Stock Split Manually") { ManualStockSplitView() }
+                NavigationLink("Record Cash Acquisition") { CashAcquisitionView() }
                 NavigationLink("Manage Manual Entries") { ManualCorporateActionsView() }
             }
 
