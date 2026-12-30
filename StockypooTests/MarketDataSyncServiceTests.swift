@@ -345,6 +345,7 @@ final class MarketIndexSyncServiceTests: XCTestCase {
         func fetchDailyIndexPrices(
             symbol: String,
             currencyCode: String,
+            market: MarketIndexProviderMarket,
             from startDate: Date,
             through endDate: Date
         ) async throws -> [MarketIndexPricePoint] {
