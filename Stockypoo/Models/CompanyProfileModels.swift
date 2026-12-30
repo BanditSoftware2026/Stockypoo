@@ -32,13 +32,15 @@ struct CompanyProfileDetails: Equatable {
 
     /// Parses a /v3/reference/preview company profile response.
     static func parse(_ data: Data) throws -> CompanyProfileDetails? {
-        struct Preview: Decodable {
-            struct Body: Decodable { let rows: [[String: Scalar]] }
-            let preview: Body
+        struct Preview: Decodable { let rows: [[String: Scalar]] }
+
+        let preview: Preview
+        do {
+            preview = try JSONDecoder().decode(Preview.self, from: data)
+        } catch {
+            throw LondonStrategicEdgeError.invalidResponse
         }
-        guard let row = try JSONDecoder().decode(Preview.self, from: data).preview.rows.first else {
-            return nil
-        }
+        guard let row = preview.rows.first else { return nil }
         return CompanyProfileDetails(
             values: row.compactMapValues { StockClassification.cleaned($0.text) }
         )
