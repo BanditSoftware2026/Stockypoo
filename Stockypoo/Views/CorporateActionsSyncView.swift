@@ -680,6 +680,11 @@ struct ManualStockSplitView: View {
               let new = number(newShares),
               let old = number(oldShares),
               let stock = stocks.first(where: { $0.objectID == stockID }) else { return }
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            message = DataActivityCoordinator.clearingMessage
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         do {
             try ManualStockSplitService().add(
                 stock: stock,
