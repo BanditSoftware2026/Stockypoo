@@ -190,6 +190,178 @@ struct ManualCorporateActionDeletionService {
         return processingIssue
     }
 
+    /// Removes a sale the user entered and restores the shares. Sales are only
+    /// ever user-entered, so any completed sale in an active portfolio qualifies.
+    @MainActor
+    func deleteSale(
+        _ sale: TradeTransaction,
+        in context: NSManagedObjectContext
+    ) async throws -> String? {
+        guard sale.tradeType == .sell,
+              sale.status == .completed,
+              let portfolio = sale.portfolio,
+              let stock = sale.stock,
+              let saleDate = sale.executedAt else {
+            throw ManualCorporateActionDeletionError.notManualEntry
+        }
+        guard !portfolio.isArchived else {
+            throw ManualCorporateActionDeletionError.archivedPortfolio
+        }
+        // Anything already pending must survive a rollback.
+        if context.hasChanges { try context.save() }
+
+        do {
+            try removeSale(sale, from: portfolio, stock: stock, on: saleDate, in: context)
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+
+        var processingIssue: String?
+        do {
+            _ = try await DividendAutoProcessingService().processMaturedDividends(in: context)
+        } catch {
+            processingIssue = error.localizedDescription
+        }
+
+        try refreshPortfolios([portfolio], from: saleDate, in: context)
+        return processingIssue
+    }
+
+    private func removeSale(
+        _ sale: TradeTransaction,
+        from portfolio: Portfolio,
+        stock: Stock,
+        on saleDate: Date,
+        in context: NSManagedObjectContext
+    ) throws {
+        let cashHistory = PortfolioCashHistoryService()
+        let fundedDates = try purchaseDates(for: portfolio, from: saleDate, in: context)
+            .filter { try cashHistory.cashBalance(for: portfolio, asOf: $0, in: context) >= .zero }
+        // A zero-fee sale that retired the stock is a cash acquisition.
+        let reactivatesStock = !stock.isActive
+            && (sale.banditFeeGBP ?? .zero).decimalValue == .zero
+
+        if let bankEntry = sale.banditBankEntry {
+            context.delete(bankEntry)
+        }
+        context.delete(sale) // Its tax records cascade.
+        context.processPendingChanges()
+
+        let history = try RealisedGainLossService().calculate(
+            for: portfolio,
+            stock: stock,
+            in: context
+        )
+        try rebuildCapitalGains(
+            history, for: portfolio, stock: stock, removedSaleDate: saleDate, in: context
+        )
+
+        // Checked before later dividends are removed: with more shares held,
+        // recalculated dividends can only add to this cash.
+        for date in fundedDates {
+            let cash = try cashHistory.cashBalance(for: portfolio, asOf: date, in: context)
+            guard cash >= .zero else {
+                throw ManualCorporateActionDeletionError.saleProceedsSpent
+            }
+        }
+
+        try deleteDividends(of: stock, in: portfolio, exDateAfter: saleDate, context: context)
+        try updateHolding(for: portfolio, stock: stock, from: history, in: context)
+        if reactivatesStock { stock.isActive = true }
+    }
+
+    private func purchaseDates(
+        for portfolio: Portfolio,
+        from date: Date,
+        in context: NSManagedObjectContext
+    ) throws -> [Date] {
+        let request: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
+        request.predicate = NSPredicate(
+            format: "portfolio == %@ AND statusRawValue == %@ AND tradeTypeRawValue == %@ AND executedAt >= %@",
+            portfolio,
+            TransactionStatus.completed.rawValue,
+            TradeType.buy.rawValue,
+            date as NSDate
+        )
+        return try context.fetch(request).compactMap(\.executedAt)
+    }
+
+    private func rebuildCapitalGains(
+        _ history: RealisedGainLossSummary,
+        for portfolio: Portfolio,
+        stock: Stock,
+        removedSaleDate: Date,
+        in context: NSManagedObjectContext
+    ) throws {
+        var taxDates = try Section104TaxYearResolver().saleDates(
+            for: stock,
+            from: removedSaleDate,
+            in: context
+        )
+        // The removed sale may have been the only one in its tax year.
+        let removedYear = Section104.taxYearLabel(for: removedSaleDate)
+        if !taxDates.contains(where: { Section104.taxYearLabel(for: $0) == removedYear }) {
+            taxDates.append(removedSaleDate)
+        }
+        for taxDate in taxDates.sorted() {
+            _ = try RealisedGainLossProcessingService().process(
+                history,
+                for: portfolio,
+                stock: stock,
+                taxYearDate: taxDate,
+                in: context
+            )
+        }
+    }
+
+    /// A sale reduces entitlement only for ex-dates after it.
+    private func deleteDividends(
+        of stock: Stock,
+        in portfolio: Portfolio,
+        exDateAfter date: Date,
+        context: NSManagedObjectContext
+    ) throws {
+        let eventRequest: NSFetchRequest<MarketDividendEvent> = MarketDividendEvent.fetchRequest()
+        eventRequest.predicate = NSPredicate(
+            format: "stock == %@ AND exDate > %@", stock, date as NSDate
+        )
+        let eventIDs = try context.fetch(eventRequest).compactMap(\.id)
+
+        let recordRequest: NSFetchRequest<DividendRecord> = DividendRecord.fetchRequest()
+        recordRequest.predicate = NSPredicate(
+            format: "portfolio == %@ AND dividendEventID IN %@",
+            portfolio,
+            eventIDs.map { $0 as NSUUID }
+        )
+        for record in try context.fetch(recordRequest) {
+            try deleteDividendTax(for: record, in: context)
+            context.delete(record)
+        }
+    }
+
+    private func updateHolding(
+        for portfolio: Portfolio,
+        stock: Stock,
+        from history: RealisedGainLossSummary,
+        in context: NSManagedObjectContext
+    ) throws {
+        let request: NSFetchRequest<Holding> = Holding.fetchRequest()
+        request.fetchLimit = 1
+        request.predicate = NSPredicate(format: "portfolio == %@ AND stock == %@", portfolio, stock)
+        guard let holding = try context.fetch(request).first else { return }
+
+        let quantity = history.endingQuantity
+        let cost = history.endingCostBasisGBP
+        holding.quantity = NSDecimalNumber(decimal: quantity)
+        holding.totalCostBasisGBP = NSDecimalNumber(decimal: cost)
+        holding.averageCostPerShareGBP = NSDecimalNumber(
+            decimal: quantity > .zero ? cost / quantity : .zero
+        )
+        holding.updatedAt = Date()
+    }
+
     private func deleteDividendTax(
         for record: DividendRecord,
         in context: NSManagedObjectContext
@@ -247,8 +419,17 @@ struct ManualCorporateActionDeletionService {
 
 enum ManualCorporateActionDeletionError: LocalizedError {
     case notManualEntry
+    case archivedPortfolio
+    case saleProceedsSpent
 
     var errorDescription: String? {
-        "Only manually entered dividends and stock splits can be removed here."
+        switch self {
+        case .notManualEntry:
+            return "Only manually entered dividends, stock splits and sales can be removed here."
+        case .archivedPortfolio:
+            return "Sales in an archived portfolio cannot be removed."
+        case .saleProceedsSpent:
+            return "A later purchase used the money from this sale, so it cannot be removed."
+        }
     }
 }
