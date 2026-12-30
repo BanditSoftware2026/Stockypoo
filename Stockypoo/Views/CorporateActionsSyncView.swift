@@ -1,6 +1,7 @@
 import SwiftUI
 import CoreData
 
+@MainActor
 struct CorporateActionsSyncView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var startDate: Date
@@ -211,7 +212,6 @@ struct CorporateActionsSyncView: View {
         Task {
             defer { isSyncingDividends = false }
             guard DataActivityCoordinator.shared.beginActivity() else { return }
-            defer { DataActivityCoordinator.shared.endActivity() }
             let syncContext = PersistenceController.shared.container.newBackgroundContext()
             syncContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
             do {
@@ -273,6 +273,7 @@ struct CorporateActionsSyncView: View {
                 showingError = true
                 dividendProgress = "Failed"
             }
+            DataActivityCoordinator.shared.endActivity()
         }
     }
 
@@ -326,6 +327,7 @@ struct CorporateActionsSyncView: View {
                 showingError = true
                 splitProgress = "Failed"
             }
+            DataActivityCoordinator.shared.endActivity()
         }
     }
 }
@@ -341,6 +343,7 @@ private enum CorporateActionsSyncError: LocalizedError {
     }
 }
 
+@MainActor
 struct ManualCorporateActionsView: View {
     @Environment(\.managedObjectContext) private var context
 
@@ -547,6 +550,7 @@ struct ManualCorporateActionsView: View {
     }
 }
 
+@MainActor
 struct ManualDividendView: View {
     @Environment(\.managedObjectContext) private var context
     @FetchRequest(sortDescriptors: [NSSortDescriptor(key: "symbol", ascending: true)])
@@ -632,6 +636,7 @@ struct ManualDividendView: View {
     }
 }
 
+@MainActor
 struct ManualStockSplitView: View {
     @Environment(\.managedObjectContext) private var context
     @FetchRequest(sortDescriptors: [NSSortDescriptor(key: "symbol", ascending: true)])
