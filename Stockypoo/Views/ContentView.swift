@@ -389,6 +389,12 @@ struct ContentView: View {
     private func deleteArchivedPortfolio() {
         guard let portfolio = portfolioToDelete, portfolio.isArchived else { return }
 
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            deleteErrorMessage = DataActivityCoordinator.clearingMessage
+            showingDeleteError = true
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         let deletedID = portfolio.id
         context.delete(portfolio)
 
@@ -700,6 +706,12 @@ private struct NewPortfolioView: View {
             return
         }
 
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            alertMessage = DataActivityCoordinator.clearingMessage
+            showingAlert = true
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         Portfolio(
             context: context,
             name: trimmedName,
@@ -1698,6 +1710,11 @@ private struct PerformanceHistoryGeneratorView: View {
 
     private func generateHistory() {
         guard !targetPortfolios.isEmpty else { return }
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            message = DataActivityCoordinator.clearingMessage
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         isWorking = true
         message = nil
 
@@ -1836,6 +1853,11 @@ private struct PerformanceHistoryGeneratorView: View {
     }
 
     private func clearHistory() {
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            message = DataActivityCoordinator.clearingMessage
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         isWorking = true
         let ids = generatedSnapshotIDs.compactMap(UUID.init(uuidString:))
         let request: NSFetchRequest<PortfolioPerformanceSnapshot> = PortfolioPerformanceSnapshot.fetchRequest()
