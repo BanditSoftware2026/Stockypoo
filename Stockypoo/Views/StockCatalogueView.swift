@@ -468,6 +468,12 @@ private struct StockDetailView: View {
                                 ?? Date()
                         },
                         set: { newDate in
+                            guard DataActivityCoordinator.shared.beginActivity() else {
+                                errorMessage = DataActivityCoordinator.clearingMessage
+                                showingError = true
+                                return
+                            }
+                            defer { DataActivityCoordinator.shared.endActivity() }
                             holding.openingBalanceDate = UTCDateBoundary.localCalendarDayAsUTC(for: newDate)
                             holding.needsOpeningBalanceDateReview = false
                             saveHoldingDate()
@@ -508,6 +514,12 @@ private struct StockDetailView: View {
         Binding(
             get: { stock.isWatchlisted },
             set: { newValue in
+                guard DataActivityCoordinator.shared.beginActivity() else {
+                    errorMessage = DataActivityCoordinator.clearingMessage
+                    showingError = true
+                    return
+                }
+                defer { DataActivityCoordinator.shared.endActivity() }
                 stock.isWatchlisted = newValue
                 do {
                     try context.save()
@@ -733,6 +745,11 @@ private struct AddStockView: View {
     }
 
     private func save(_ instrument: StockSearchResult) {
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            errorMessage = DataActivityCoordinator.clearingMessage
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         let request: NSFetchRequest<Stock> = Stock.fetchRequest()
         request.predicate = NSPredicate(format: "symbol ==[c] %@", instrument.symbol)
 
