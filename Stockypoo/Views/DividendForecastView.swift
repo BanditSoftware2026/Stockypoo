@@ -336,6 +336,8 @@ struct DividendForecastView: View {
         let forecastDate = Date()
 
         Task { @MainActor in
+            guard DataActivityCoordinator.shared.beginActivity() else { isRefreshing = false; return }
+            defer { DataActivityCoordinator.shared.endActivity() }
             await ExchangeRatePreparationService().prepareRates(
                 for: currentPortfolios,
                 asOf: forecastDate,
