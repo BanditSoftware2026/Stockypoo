@@ -312,7 +312,7 @@ private struct StubProvider: CompanyProfileProvider {
  
 final class CompanyProfileDetailsTests: XCTestCase {
     func testParsesNumbersTextAndNullMarkers() throws {
-        let json = #"{"preview":{"rows":[{"ceo":"John Ternus","market_cap":5210374988000,"beta":1.089,"is_etf":0,"cusip":"\\N","phone":null,"website":"https://www.apple.com"}]}}"#
+        let json = #"{"rows":[{"ceo":"John Ternus","market_cap":5210374988000,"beta":1.089,"is_etf":0,"cusip":"\\N","phone":null,"website":"https://www.apple.com"}]}"#
         let details = try XCTUnwrap(CompanyProfileDetails.parse(Data(json.utf8)))
 
         XCTAssertEqual(details["ceo"], "John Ternus")
@@ -324,6 +324,6 @@ final class CompanyProfileDetailsTests: XCTestCase {
     }
 
     func testEmptyRowsGiveNoProfile() throws {
-        XCTAssertNil(try CompanyProfileDetails.parse(Data(#"{"preview":{"rows":[]}}"#.utf8)))
+        XCTAssertNil(try CompanyProfileDetails.parse(Data(#"{"rows":[]}"#.utf8)))
     }
 }
