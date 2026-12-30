@@ -787,6 +787,8 @@ private extension AddStockView {
     func classify(_ stock: Stock) {
         let context = context
         Task { @MainActor in
+            guard DataActivityCoordinator.shared.beginActivity() else { return }
+            defer { DataActivityCoordinator.shared.endActivity() }
             guard let apiKey = try? MarketDataCredentialStore.credential(for: .londonStrategicEdge),
                   !apiKey.isEmpty else { return }
             _ = try? await StockClassificationService(context: context)
