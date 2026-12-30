@@ -173,7 +173,7 @@ enum MarketIndexCatalogueSeeder {
         Definition(
             name: "Germany 40 (DAX)",
             symbol: "DAX",
-            market: "Germany",
+            market: "Europe",
             countryCode: "DE",
             currencyCode: "EUR",
             providerSymbol: "BDE40N",
@@ -182,7 +182,7 @@ enum MarketIndexCatalogueSeeder {
         Definition(
             name: "Eurozone 50",
             symbol: "SX5E",
-            market: "Eurozone",
+            market: "Europe",
             countryCode: "EU",
             currencyCode: "EUR",
             providerSymbol: "BEZ50N",
@@ -236,7 +236,7 @@ enum MarketIndexCatalogueSeeder {
         Definition(
             name: "Gold",
             symbol: "XAU",
-            market: "Commodities · Precious Metals",
+            market: "Commodities · Metals",
             countryCode: "001",
             currencyCode: CurrencyCode.usd,
             providerSymbol: "XAU/USD",
@@ -245,7 +245,7 @@ enum MarketIndexCatalogueSeeder {
         Definition(
             name: "Silver",
             symbol: "XAG",
-            market: "Commodities · Precious Metals",
+            market: "Commodities · Metals",
             countryCode: "001",
             currencyCode: CurrencyCode.usd,
             providerSymbol: "XAG/USD",
@@ -254,7 +254,7 @@ enum MarketIndexCatalogueSeeder {
         Definition(
             name: "Copper",
             symbol: "XCU",
-            market: "Commodities · Industrial Metals",
+            market: "Commodities · Metals",
             countryCode: "001",
             currencyCode: CurrencyCode.usd,
             providerSymbol: "XCU/USD",
@@ -263,7 +263,7 @@ enum MarketIndexCatalogueSeeder {
         Definition(
             name: "Platinum",
             symbol: "XPT",
-            market: "Commodities · Precious Metals",
+            market: "Commodities · Metals",
             countryCode: "001",
             currencyCode: CurrencyCode.usd,
             providerSymbol: "XPT/USD",
@@ -272,7 +272,7 @@ enum MarketIndexCatalogueSeeder {
         Definition(
             name: "Palladium",
             symbol: "XPD",
-            market: "Commodities · Precious Metals",
+            market: "Commodities · Metals",
             countryCode: "001",
             currencyCode: CurrencyCode.usd,
             providerSymbol: "XPD/USD",
