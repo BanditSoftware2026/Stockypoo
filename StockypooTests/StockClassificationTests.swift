@@ -280,7 +280,7 @@ final class StockClassificationTests: XCTestCase {
             try oldStore.persistentStoreCoordinator.remove(store)
         }
 
-        let newStore = try loadContainer(model: "StockypooV16", at: url)
+        let newStore = try loadContainer(model: "StockypooV17", at: url)
         let events = try newStore.viewContext.fetch(NSFetchRequest<NSManagedObject>(entityName: "StockSplitEvent"))
         XCTAssertEqual(events.count, 1)
         XCTAssertNil(events.first?.value(forKey: "actionTypeRawValue"))
