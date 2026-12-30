@@ -123,6 +123,11 @@ struct StockCatalogueView: View {
     }
 
     private func removeFromCatalogue(_ stock: Stock) {
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            removalError = DataActivityCoordinator.clearingMessage
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         let request: NSFetchRequest<Holding> = Holding.fetchRequest()
         request.fetchLimit = 1
         request.predicate = NSPredicate(
