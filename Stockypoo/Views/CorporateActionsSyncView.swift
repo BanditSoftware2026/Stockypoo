@@ -210,8 +210,10 @@ struct CorporateActionsSyncView: View {
         currentDividendStock = ""
 
         Task {
-            defer { isSyncingDividends = false }
-            guard DataActivityCoordinator.shared.beginActivity() else { return }
+            guard DataActivityCoordinator.shared.beginActivity() else {
+                isSyncingDividends = false
+                return
+            }
             let syncContext = PersistenceController.shared.container.newBackgroundContext()
             syncContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
             do {
@@ -273,6 +275,7 @@ struct CorporateActionsSyncView: View {
                 showingError = true
                 dividendProgress = "Failed"
             }
+            isSyncingDividends = false
             DataActivityCoordinator.shared.endActivity()
         }
     }
@@ -286,8 +289,10 @@ struct CorporateActionsSyncView: View {
         currentSplitStock = ""
 
         Task {
-            defer { isSyncingSplits = false }
-            guard DataActivityCoordinator.shared.beginActivity() else { return }
+            guard DataActivityCoordinator.shared.beginActivity() else {
+                isSyncingSplits = false
+                return
+            }
             let syncContext = PersistenceController.shared.container.newBackgroundContext()
             syncContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
             do {
@@ -326,6 +331,7 @@ struct CorporateActionsSyncView: View {
                 showingError = true
                 splitProgress = "Failed"
             }
+            isSyncingSplits = false
             DataActivityCoordinator.shared.endActivity()
         }
     }
