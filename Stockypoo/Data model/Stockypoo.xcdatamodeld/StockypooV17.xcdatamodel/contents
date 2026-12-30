@@ -243,6 +243,7 @@
         <attribute name="marketPriceAsOf" attributeType="Date" usesScalarValueType="NO"/>
         <attribute name="pricePerShare" attributeType="Decimal" defaultValueString="0"/>
         <attribute name="quantity" attributeType="Decimal" defaultValueString="0"/>
+        <attribute name="sourceIdentifier" optional="YES" attributeType="String"/>
         <attribute name="statusRawValue" attributeType="String" defaultValueString="completed"/>
         <attribute name="tradeCurrencyCode" attributeType="String" defaultValueString="USD"/>
         <attribute name="tradeTypeRawValue" attributeType="String" defaultValueString="buy"/>
