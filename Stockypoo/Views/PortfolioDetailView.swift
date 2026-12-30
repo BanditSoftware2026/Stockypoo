@@ -2,6 +2,7 @@ import SwiftUI
 import Charts
 import CoreData
 
+@MainActor
 struct PortfolioDetailView: View {
 
     @Environment(\.managedObjectContext) private var context
@@ -221,7 +222,6 @@ struct PortfolioDetailView: View {
 
         Task { @MainActor in
             guard DataActivityCoordinator.shared.beginActivity() else { isRefreshingPrices = false; return }
-            defer { DataActivityCoordinator.shared.endActivity() }
             if let marketValuation {
                 priceRefreshFailures = await StalePriceRefreshService().refresh(
                     marketValuation,
@@ -230,6 +230,7 @@ struct PortfolioDetailView: View {
             }
             refreshMarketValuation()
             isRefreshingPrices = false
+            DataActivityCoordinator.shared.endActivity()
         }
     }
 
@@ -270,6 +271,7 @@ struct PortfolioDetailView: View {
                 marketValuation = nil
                 marketValuationErrorMessage = error.localizedDescription
             }
+            DataActivityCoordinator.shared.endActivity()
         }
     }
 
@@ -1635,6 +1637,7 @@ private struct InformationRow: View {
 }
 
 
+@MainActor
 private struct PortfolioEditView: View {
 
     @Environment(\.managedObjectContext) private var context
