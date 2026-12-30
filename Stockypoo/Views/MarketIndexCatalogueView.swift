@@ -29,44 +29,12 @@ struct MarketIndexCatalogueView: View {
         portfolios.first { $0.objectID == selectedPortfolioID }
     }
 
-    private struct IndexGroup: Identifiable {
-        let title: String
-        let indices: [MarketIndex]
-
-        var id: String { title }
-    }
-
-    private var groupedIndices: [IndexGroup] {
-        let grouped = Dictionary(grouping: Array(indices)) { index -> String in
-            let market = index.market ?? "Other"
-            if market == "Germany" || market == "Eurozone" {
-                return "Europe Indices"
-            }
-            if market == "Commodities · Precious Metals"
-                || market == "Commodities · Industrial Metals" {
-                return "Commodities — Metals"
-            }
-            if market.hasPrefix("Commodities · ") {
-                return market.replacingOccurrences(of: "Commodities · ", with: "Commodities — ")
-            }
-            return "\(market) Indices"
-        }
-
-        return grouped.keys.sorted { lhs, rhs in
-            let lhsIsCommodity = lhs.hasPrefix("Commodities — ")
-            let rhsIsCommodity = rhs.hasPrefix("Commodities — ")
-            if lhsIsCommodity != rhsIsCommodity { return !lhsIsCommodity }
-            return lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending
-        }.map { title in
-            IndexGroup(
-                title: title,
-                indices: (grouped[title] ?? []).sorted {
-                    ($0.name ?? $0.symbol ?? "").localizedCaseInsensitiveCompare(
-                        $1.name ?? $1.symbol ?? ""
-                    ) == .orderedAscending
-                }
-            )
-        }
+    private var sections: [MarketIndexSection<MarketIndex>] {
+        MarketIndexSectionBuilder.sections(
+            for: Array(indices),
+            market: { $0.market },
+            name: { $0.name ?? $0.symbol ?? "" }
+        )
     }
 
     var body: some View {
@@ -87,15 +55,16 @@ struct MarketIndexCatalogueView: View {
                 Text("Benchmark Portfolio")
             }
 
-            ForEach(groupedIndices) { group in
+            let shownSections = sections
+            ForEach(shownSections) { section in
                 Section {
-                    ForEach(group.indices, id: \.objectID) { index in
+                    ForEach(section.items, id: \.objectID) { index in
                         indexRow(index)
                     }
                 } header: {
-                    Text(group.title)
+                    Text(section.title)
                 } footer: {
-                    if group.title == groupedIndices.last?.title {
+                    if section.id == shownSections.last?.id {
                         Text("Benchmarks are reference data only. They do not create holdings, spend cash, incur fees or affect tax.")
                     }
                 }
