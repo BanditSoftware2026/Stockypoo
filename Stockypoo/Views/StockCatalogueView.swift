@@ -2,6 +2,7 @@ import SwiftUI
 import CoreData
 import Charts
 
+@MainActor
 struct StockCatalogueView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -201,6 +202,7 @@ private struct StockCatalogueRow: View {
     }
 }
 
+@MainActor
 private struct StockDetailView: View {
     @Environment(\.managedObjectContext) private var context
     @ObservedObject var stock: Stock
@@ -473,10 +475,10 @@ private struct StockDetailView: View {
                                 showingError = true
                                 return
                             }
-                            defer { DataActivityCoordinator.shared.endActivity() }
-                            holding.openingBalanceDate = UTCDateBoundary.localCalendarDayAsUTC(for: newDate)
+                                            holding.openingBalanceDate = UTCDateBoundary.localCalendarDayAsUTC(for: newDate)
                             holding.needsOpeningBalanceDateReview = false
                             saveHoldingDate()
+                            DataActivityCoordinator.shared.endActivity()
                         }
                     ),
                     displayedComponents: .date
@@ -528,6 +530,7 @@ private struct StockDetailView: View {
                     errorMessage = error.localizedDescription
                     showingError = true
                 }
+                DataActivityCoordinator.shared.endActivity()
             }
         )
     }
@@ -562,6 +565,7 @@ private struct StockSearchResult: Identifiable {
 
 }
 
+@MainActor
 private struct AddStockView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -812,9 +816,13 @@ private extension AddStockView {
             guard DataActivityCoordinator.shared.beginActivity() else { return }
             defer { DataActivityCoordinator.shared.endActivity() }
             guard let apiKey = try? MarketDataCredentialStore.credential(for: .londonStrategicEdge),
-                  !apiKey.isEmpty else { return }
+                  !apiKey.isEmpty else {
+                DataActivityCoordinator.shared.endActivity()
+                return
+            }
             _ = try? await StockClassificationService(context: context)
                 .refresh(stock, using: LondonStrategicEdgeProvider(apiKey: apiKey))
+            DataActivityCoordinator.shared.endActivity()
         }
     }
 }
