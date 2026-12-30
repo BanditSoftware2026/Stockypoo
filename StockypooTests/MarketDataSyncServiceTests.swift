@@ -439,18 +439,19 @@ final class MarketIndexSyncServiceTests: XCTestCase {
         let context = PersistenceController(inMemory: true).container.viewContext
         let gold = makeIndex("Gold", symbol: "XAU/USD", currency: "USD", market: "Commodities · Metals", in: context)
         let ftse = makeIndex("FTSE", symbol: "UKX", currency: "GBP", market: "London", in: context)
+        let broad = makeIndex("DJCI", symbol: "DJCI", currency: "USD", market: "Commodities · Broad", in: context)
         try context.save()
         let provider = RecordingIndexProvider()
 
         _ = try await MarketIndexSyncService().synchronise(
-            indices: [gold, ftse],
+            indices: [gold, ftse, broad],
             from: Date(timeIntervalSince1970: 0),
             through: Date(timeIntervalSince1970: 10 * 86_400),
             using: provider,
             in: context
         )
 
-        XCTAssertEqual(provider.markets, ["XAU/USD": .commodities, "UKX": .indices])
+        XCTAssertEqual(provider.markets, ["XAU/USD": .commodities, "UKX": .indices, "DJCI": .indices])
     }
 
     func testSeederMovesExistingRowsToTheirCurrentCategory() throws {
