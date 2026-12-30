@@ -127,6 +127,8 @@
 		FE1000000000000000000005 /* PortfolioGBPPriceConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2000000000000000000005 /* PortfolioGBPPriceConverter.swift */; };
 		FE1000000000000000000006 /* PortfolioDiversificationDataLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2000000000000000000006 /* PortfolioDiversificationDataLoader.swift */; };
 		FE1000000000000000000007 /* PortfolioDiversificationReportBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2000000000000000000007 /* PortfolioDiversificationReportBuilder.swift */; };
+		95D52EBA30E47397004FB59C /* CompanyProfileSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95D52EB930E47397004FB59C /* CompanyProfileSections.swift */; };
+		95D52EBC30E473E2004FB59C /* CompanyProfileModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95D52EBB30E473E2004FB59C /* CompanyProfileModels.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -277,6 +279,8 @@
 		FE2000000000000000000005 /* PortfolioGBPPriceConverter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioGBPPriceConverter.swift; sourceTree = "<group>"; };
 		FE2000000000000000000006 /* PortfolioDiversificationDataLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioDiversificationDataLoader.swift; sourceTree = "<group>"; };
 		FE2000000000000000000007 /* PortfolioDiversificationReportBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioDiversificationReportBuilder.swift; sourceTree = "<group>"; };
+		95D52EB930E47397004FB59C /* CompanyProfileSections.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CompanyProfileSections.swift; sourceTree = "<group>"; };
+		95D52EBB30E473E2004FB59C /* CompanyProfileModels.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CompanyProfileModels.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -348,6 +352,7 @@
 		95BD440030CAB86700C6662A /* Models */ = {
 			isa = PBXGroup;
 			children = (
+				95D52EBB30E473E2004FB59C /* CompanyProfileModels.swift */,
 				9537D2D830D692F300DD3CC1 /* Section104GainCalculator.swift */,
 				FC0D00000000000000000102 /* MarketIndexCatalogueModels.swift */,
 				FC0D00000000000000000202 /* MarketIndexSectionBuilder.swift */,
@@ -425,6 +430,7 @@
 		95BD441130CAB87100C6662A /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				95D52EB930E47397004FB59C /* CompanyProfileSections.swift */,
 				F80000000000000000000004 /* MarketIndexCatalogueView.swift */,
 				95BD441230CAB87100C6662A /* ContentView.swift */,
 				A10000000000000000000002 /* PortfolioDetailView.swift */,
@@ -589,6 +595,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				95D52EBC30E473E2004FB59C /* CompanyProfileModels.swift in Sources */,
+				95D52EBA30E47397004FB59C /* CompanyProfileSections.swift in Sources */,
 				F80000000000000000000003 /* MarketIndexCatalogueView.swift in Sources */,
 				FE1000000000000000000001 /* PortfolioCorrelationCalculator.swift in Sources */,
 				FE1000000000000000000002 /* PortfolioDiversificationModels.swift in Sources */,
