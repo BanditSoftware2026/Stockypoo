@@ -1,6 +1,7 @@
 import SwiftUI
 import CoreData
 
+@MainActor
 struct SellInvestmentView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -535,6 +536,7 @@ struct SellInvestmentView: View {
             }
 
             isLoadingPrice = false
+            DataActivityCoordinator.shared.endActivity()
         }
     }
 
