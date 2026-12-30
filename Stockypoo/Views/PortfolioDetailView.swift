@@ -239,7 +239,6 @@ struct PortfolioDetailView: View {
 
         Task { @MainActor in
             guard DataActivityCoordinator.shared.beginActivity() else { return }
-            defer { DataActivityCoordinator.shared.endActivity() }
             await ExchangeRatePreparationService().prepareRates(
                 for: [portfolio],
                 asOf: valuationDate,
