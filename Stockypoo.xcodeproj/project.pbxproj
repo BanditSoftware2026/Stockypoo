@@ -672,7 +672,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				FB0000000000000000000001 /* DividendForecastService.swift in Sources */,
+				FB0000000000000000000001 /* DividendForecastServiceTests.swift in Sources */,
 				CD0300000000000000000001 /* ClearAllDataServiceTests.swift in Sources */,
 				FC0000000000000000000005 /* PortfolioRiskCalculatorTests.swift in Sources */,
 				95E0FEF530CAE74500F7251E /* PersistenceControllerTests.swift in Sources */,
