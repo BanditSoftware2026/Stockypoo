@@ -80,7 +80,6 @@ private enum MarketDataBackgroundSync {
                 task.setTaskCompleted(success: false)
                 return
             }
-            defer { DataActivityCoordinator.shared.endActivity() }
             do {
                 try await synchronisePendingMarketData()
                 task.setTaskCompleted(success: true)
@@ -90,6 +89,7 @@ private enum MarketDataBackgroundSync {
                 backgroundSyncLogger.error("Market data background sync failed: \(error.localizedDescription, privacy: .public)")
                 task.setTaskCompleted(success: false)
             }
+            DataActivityCoordinator.shared.endActivity()
         }
 
         task.expirationHandler = {
