@@ -85,9 +85,11 @@
 		F80000000000000000000003 /* MarketIndexCatalogueView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80000000000000000000004 /* MarketIndexCatalogueView.swift */; };
 		FA0000000000000000000001 /* DividendForecastService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000002 /* DividendForecastService.swift */; };
 		CD0100000000000000000001 /* ClearAllDataService.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD0100000000000000000002 /* ClearAllDataService.swift */; };
+		CD0400000000000000000001 /* DataActivityCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD0400000000000000000002 /* DataActivityCoordinator.swift */; };
 		FA0000000000000000000003 /* DividendForecastView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA0000000000000000000004 /* DividendForecastView.swift */; };
 		FB0000000000000000000001 /* DividendForecastServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB0000000000000000000002 /* DividendForecastServiceTests.swift */; };
 		CD0300000000000000000001 /* ClearAllDataServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD0300000000000000000002 /* ClearAllDataServiceTests.swift */; };
+		CD0500000000000000000001 /* DataActivityCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD0500000000000000000002 /* DataActivityCoordinatorTests.swift */; };
 		FC0000000000000000000001 /* PortfolioRiskAnalysisService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC0000000000000000000002 /* PortfolioRiskAnalysisService.swift */; };
 		FC0000000000000000000007 /* PortfolioRiskDataLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC0000000000000000000008 /* PortfolioRiskDataLoader.swift */; };
 		FC0000000000000000000003 /* PortfolioRiskDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC0000000000000000000004 /* PortfolioRiskDashboardView.swift */; };
@@ -227,9 +229,11 @@
 		FE0000000000000000000003 /* StockypooV12.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV12.xcdatamodel; sourceTree = "<group>"; };
 		FA0000000000000000000002 /* DividendForecastService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendForecastService.swift; sourceTree = "<group>"; };
 		CD0100000000000000000002 /* ClearAllDataService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClearAllDataService.swift; sourceTree = "<group>"; };
+		CD0400000000000000000002 /* DataActivityCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataActivityCoordinator.swift; sourceTree = "<group>"; };
 		FA0000000000000000000004 /* DividendForecastView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendForecastView.swift; sourceTree = "<group>"; };
 		FB0000000000000000000002 /* DividendForecastServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendForecastServiceTests.swift; sourceTree = "<group>"; };
 		CD0300000000000000000002 /* ClearAllDataServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClearAllDataServiceTests.swift; sourceTree = "<group>"; };
+		CD0500000000000000000002 /* DataActivityCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataActivityCoordinatorTests.swift; sourceTree = "<group>"; };
 		FC0000000000000000000002 /* PortfolioRiskAnalysisService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskAnalysisService.swift; sourceTree = "<group>"; };
 		FC0000000000000000000008 /* PortfolioRiskDataLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskDataLoader.swift; sourceTree = "<group>"; };
 		FC0000000000000000000004 /* PortfolioRiskDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskDashboardView.swift; sourceTree = "<group>"; };
@@ -391,6 +395,7 @@
 				950B302230D5685F00248CC0 /* Section104.swift */,
 				FA0000000000000000000002 /* DividendForecastService.swift */,
 				CD0100000000000000000002 /* ClearAllDataService.swift */,
+				CD0400000000000000000002 /* DataActivityCoordinator.swift */,
 				FC0000000000000000000002 /* PortfolioRiskAnalysisService.swift */,
 				FC0000000000000000000008 /* PortfolioRiskDataLoader.swift */,
                 FD0000000000000000000002 /* PortfolioRiskCalculator.swift */,
@@ -467,6 +472,7 @@
 				D70000000000000000000002 /* MarketDataStockSplitSyncServiceTests.swift */,
 				FB0000000000000000000002 /* DividendForecastServiceTests.swift */,
 				CD0300000000000000000002 /* ClearAllDataServiceTests.swift */,
+				CD0500000000000000000002 /* DataActivityCoordinatorTests.swift */,
 				FC0000000000000000000006 /* PortfolioRiskCalculatorTests.swift */,
 				110000000000000000000103 /* DividendWithholdingRateModelsTests.swift */,
 				110000000000000000000109 /* DividendWithholdingCalculatorTests.swift */,
@@ -642,6 +648,7 @@
 				CD0200000000000000000001 /* ClearAllDataSection.swift in Sources */,
 				FA0000000000000000000001 /* DividendForecastService.swift in Sources */,
 				CD0100000000000000000001 /* ClearAllDataService.swift in Sources */,
+				CD0400000000000000000001 /* DataActivityCoordinator.swift in Sources */,
 				9537D2D930D692F300DD3CC1 /* Section104GainCalculator.swift in Sources */,
 				FA0000000000000000000003 /* DividendForecastView.swift in Sources */,
 				FC0000000000000000000001 /* PortfolioRiskAnalysisService.swift in Sources */,
@@ -674,6 +681,7 @@
 			files = (
 				FB0000000000000000000001 /* DividendForecastServiceTests.swift in Sources */,
 				CD0300000000000000000001 /* ClearAllDataServiceTests.swift in Sources */,
+				CD0500000000000000000001 /* DataActivityCoordinatorTests.swift in Sources */,
 				FC0000000000000000000005 /* PortfolioRiskCalculatorTests.swift in Sources */,
 				95E0FEF530CAE74500F7251E /* PersistenceControllerTests.swift in Sources */,
 				A50000000000000000000003 /* MarketDataImportServiceTests.swift in Sources */,
