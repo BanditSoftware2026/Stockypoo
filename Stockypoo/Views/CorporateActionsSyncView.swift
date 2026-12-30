@@ -210,6 +210,8 @@ struct CorporateActionsSyncView: View {
 
         Task {
             defer { isSyncingDividends = false }
+            guard DataActivityCoordinator.shared.beginActivity() else { return }
+            defer { DataActivityCoordinator.shared.endActivity() }
             let syncContext = PersistenceController.shared.container.newBackgroundContext()
             syncContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
             do {
@@ -284,6 +286,8 @@ struct CorporateActionsSyncView: View {
 
         Task {
             defer { isSyncingSplits = false }
+            guard DataActivityCoordinator.shared.beginActivity() else { return }
+            defer { DataActivityCoordinator.shared.endActivity() }
             let syncContext = PersistenceController.shared.container.newBackgroundContext()
             syncContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
             do {
@@ -495,6 +499,8 @@ struct ManualCorporateActionsView: View {
     @MainActor
     private func deleteDividend(_ event: MarketDividendEvent) async {
         guard !isDeleting else { return }
+        guard DataActivityCoordinator.shared.beginActivity() else { return }
+        defer { DataActivityCoordinator.shared.endActivity() }
         isDeleting = true
         defer {
             isDeleting = false
@@ -514,6 +520,8 @@ struct ManualCorporateActionsView: View {
     @MainActor
     private func deleteSplit(_ split: StockSplitEvent) async {
         guard !isDeleting else { return }
+        guard DataActivityCoordinator.shared.beginActivity() else { return }
+        defer { DataActivityCoordinator.shared.endActivity() }
         isDeleting = true
         defer {
             isDeleting = false
@@ -585,6 +593,8 @@ struct ManualDividendView: View {
     private func save() async {
         guard !isSaving, let stockID, let amount,
               let stock = stocks.first(where: { $0.objectID == stockID }) else { return }
+        guard DataActivityCoordinator.shared.beginActivity() else { return }
+        defer { DataActivityCoordinator.shared.endActivity() }
         isSaving = true
         do {
             let event = try ManualDividendService().add(
