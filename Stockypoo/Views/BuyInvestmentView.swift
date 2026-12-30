@@ -485,6 +485,11 @@ struct BuyInvestmentView: View {
             return
         }
 
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            errorMessage = DataActivityCoordinator.clearingMessage
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         isPurchasing = true
         do {
             let result = try InvestmentPurchaseService().purchase(
