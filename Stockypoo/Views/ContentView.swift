@@ -175,6 +175,8 @@ struct ContentView: View {
         let currentPortfolios = activePortfolios
         isRecordingDailySnapshots = true
         Task { @MainActor in
+            guard DataActivityCoordinator.shared.beginActivity() else { isRecordingDailySnapshots = false; return }
+            defer { DataActivityCoordinator.shared.endActivity() }
             await ExchangeRatePreparationService().prepareRates(
                 for: currentPortfolios,
                 asOf: snapshotDate,
@@ -540,6 +542,10 @@ private struct PortfolioRow: View {
         let valuationDate = Date()
 
         Task { @MainActor in
+            // A reset may have deleted this portfolio before the task started.
+            guard portfolio.managedObjectContext != nil else { return }
+            guard DataActivityCoordinator.shared.beginActivity() else { return }
+            defer { DataActivityCoordinator.shared.endActivity() }
             await ExchangeRatePreparationService().prepareRates(
                 for: [portfolio],
                 asOf: valuationDate,
@@ -899,6 +905,8 @@ private struct PortfolioPerformanceView: View {
         indices: [MarketIndex]
     ) async {
         defer { isSyncingBenchmarks = false }
+        guard DataActivityCoordinator.shared.beginActivity() else { return }
+        defer { DataActivityCoordinator.shared.endActivity() }
 
         do {
             let syncResult = try await MarketIndexRefreshService().refresh(
@@ -1125,6 +1133,8 @@ private struct PortfolioPerformanceView: View {
         // Don't write snapshots while the CGT cash migration is still
         // rewriting them from another context.
         await PersistenceController.shared.waitForTaxCashMigration()
+        guard DataActivityCoordinator.shared.beginActivity() else { return }
+        defer { DataActivityCoordinator.shared.endActivity() }
 
         let portfolioIDs = Array(Set(
             portfolios
