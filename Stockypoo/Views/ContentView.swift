@@ -553,7 +553,6 @@ private struct PortfolioRow: View {
             // A reset may have deleted this portfolio before the task started.
             guard portfolio.managedObjectContext != nil else { return }
             guard DataActivityCoordinator.shared.beginActivity() else { return }
-            defer { DataActivityCoordinator.shared.endActivity() }
             await ExchangeRatePreparationService().prepareRates(
                 for: [portfolio],
                 asOf: valuationDate,
