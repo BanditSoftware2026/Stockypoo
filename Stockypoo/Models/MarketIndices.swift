@@ -633,6 +633,8 @@ struct MarketIndexSyncService {
               let currencyCode = index.currencyCode, !currencyCode.isEmpty else {
             return nil
         }
+        // Commodity catalogue groups route through LSE's commodities market;
+        // the remaining catalogue entries use its dedicated indices market.
         return Target(
             objectID: index.objectID,
             name: index.name ?? symbol,
