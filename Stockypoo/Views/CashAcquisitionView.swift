@@ -55,6 +55,11 @@ struct CashAcquisitionView: View {
     }
     private func save() {
         guard let stock, let price, let rate else { return }
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            message = DataActivityCoordinator.clearingMessage
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         do {
             let count = try CashAcquisitionService().apply(to: stock, pricePerShare: price,
                 exchangeRateToGBP: rate, effectiveDate: effectiveDate, in: context)
