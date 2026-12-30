@@ -131,7 +131,6 @@ enum MarketIndexCatalogueSeeder {
         let currencyCode: String
         let providerSymbol: String
         let providerReturnType: IndexReturnType
-        let providerMarket: MarketIndexProviderMarket = .indices
     }
 
     private static let definitions: [Definition] = [
@@ -224,8 +223,7 @@ enum MarketIndexCatalogueSeeder {
             currencyCode: CurrencyCode.usd,
             providerSymbol: "MXEF",
             providerReturnType: .price
-        )
-
+        ),
         Definition(
             name: "Dow Jones Commodity Index",
             symbol: "DJCI",
@@ -242,8 +240,7 @@ enum MarketIndexCatalogueSeeder {
             countryCode: "001",
             currencyCode: CurrencyCode.usd,
             providerSymbol: "XAU/USD",
-            providerReturnType: .price,
-            providerMarket: .commodities
+            providerReturnType: .price
         ),
         Definition(
             name: "Silver",
