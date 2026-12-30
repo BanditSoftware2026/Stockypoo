@@ -21,20 +21,6 @@
 		11000000000000000000000F /* CompactCurrencyAxisFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11000000000000000000010F /* CompactCurrencyAxisFormatter.swift */; };
 		11000000000000000000CC02 /* CurrencyCode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11000000000000000000CC01 /* CurrencyCode.swift */; };
 		120000000000000000000001 /* DividendWithholdingRatesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000000000000000000002 /* DividendWithholdingRatesView.swift */; };
-		110000000000000000000001 /* DividendWithholdingRateModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110000000000000000000101 /* DividendWithholdingRateModels.swift */; };
-		110000000000000000000002 /* DividendWithholdingRateService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110000000000000000000102 /* DividendWithholdingRateService.swift */; };
-		110000000000000000000003 /* DividendWithholdingRateModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110000000000000000000103 /* DividendWithholdingRateModelsTests.swift */; };
-		110000000000000000000007 /* DividendWithholdingEstimateModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110000000000000000000107 /* DividendWithholdingEstimateModels.swift */; };
-		110000000000000000000008 /* DividendWithholdingCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110000000000000000000108 /* DividendWithholdingCalculator.swift */; };
-		110000000000000000000009 /* DividendWithholdingCalculatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 110000000000000000000109 /* DividendWithholdingCalculatorTests.swift */; };
-		11000000000000000000000A /* DividendWithholdingSummaryModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11000000000000000000010A /* DividendWithholdingSummaryModels.swift */; };
-		11000000000000000000000B /* DividendWithholdingIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11000000000000000000010B /* DividendWithholdingIntegrationTests.swift */; };
-		11000000000000000000000C /* DividendWithholdingBackfillService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11000000000000000000010C /* DividendWithholdingBackfillService.swift */; };
-		11000000000000000000000D /* StalePriceRefreshService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11000000000000000000010D /* StalePriceRefreshService.swift */; };
-		11000000000000000000000E /* StalePriceRefreshServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11000000000000000000010E /* StalePriceRefreshServiceTests.swift */; };
-		11000000000000000000000F /* CompactCurrencyAxisFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11000000000000000000010F /* CompactCurrencyAxisFormatter.swift */; };
-		11000000000000000000CC02 /* CurrencyCode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11000000000000000000CC01 /* CurrencyCode.swift */; };
-		120000000000000000000001 /* DividendWithholdingRatesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000000000000000000002 /* DividendWithholdingRatesView.swift */; };
 		940000000000000000000001 /* ManualCorporateActionDeletionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 940000000000000000000002 /* ManualCorporateActionDeletionService.swift */; };
 		941000000000000000000001 /* LondonStrategicEdgeMCPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 941000000000000000000002 /* LondonStrategicEdgeMCPClient.swift */; };
 		950B302330D5685F00248CC0 /* Section104.swift in Sources */ = {isa = PBXBuildFile; fileRef = 950B302230D5685F00248CC0 /* Section104.swift */; };
@@ -54,8 +40,6 @@
 		95BD440F30CAB86700C6662A /* DividendRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD440730CAB86700C6662A /* DividendRecord.swift */; };
 		95BD441030CAB86700C6662A /* TaxTransaction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD440830CAB86700C6662A /* TaxTransaction.swift */; };
 		95BD441330CAB87100C6662A /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BD441230CAB87100C6662A /* ContentView.swift */; };
-		95D52EBA30E47397004FB59C /* CompanyProfileSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95D52EB930E47397004FB59C /* CompanyProfileSections.swift */; };
-		95D52EBC30E473E2004FB59C /* CompanyProfileModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95D52EBB30E473E2004FB59C /* CompanyProfileModels.swift */; };
 		95E0FEE630CAE1D400F7251E /* Stockypoo.xcdatamodeld in Sources */ = {isa = PBXBuildFile; fileRef = 95BD441430CABE0900C6662A /* Stockypoo.xcdatamodeld */; };
 		95E0FEEE30CAE6CF00F7251E /* StockypooTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95E0FEED30CAE6CF00F7251E /* StockypooTests.swift */; };
 		95E0FEF530CAE74500F7251E /* PersistenceControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95E0FEF430CAE74500F7251E /* PersistenceControllerTests.swift */; };
@@ -71,14 +55,6 @@
 		A60000000000000000000005 /* MarketDataSyncServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60000000000000000000006 /* MarketDataSyncServiceTests.swift */; };
 		A70000000000000000000001 /* InvestmentPurchaseService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A70000000000000000000002 /* InvestmentPurchaseService.swift */; };
 		A80000000000000000000001 /* BuyInvestmentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A80000000000000000000002 /* BuyInvestmentView.swift */; };
-		AB1000000000000000000001 /* StockClassificationModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000001 /* StockClassificationModels.swift */; };
-		AB1000000000000000000002 /* StockClassificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000002 /* StockClassificationService.swift */; };
-		AB1000000000000000000003 /* StockClassificationSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000003 /* StockClassificationSection.swift */; };
-		AB1000000000000000000004 /* StockClassificationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000004 /* StockClassificationTests.swift */; };
-		AB1000000000000000000005 /* StockClassificationSector.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000005 /* StockClassificationSector.swift */; };
-		AC8000000000000000000001 /* CashAcquisitionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC8000000000000000000002 /* CashAcquisitionService.swift */; };
-		AC8000000000000000000003 /* CashAcquisitionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC8000000000000000000004 /* CashAcquisitionView.swift */; };
-		AC8000000000000000000005 /* CashAcquisitionServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC8000000000000000000006 /* CashAcquisitionServiceTests.swift */; };
 		AB1000000000000000000001 /* StockClassificationModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000001 /* StockClassificationModels.swift */; };
 		AB1000000000000000000002 /* StockClassificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000002 /* StockClassificationService.swift */; };
 		AB1000000000000000000003 /* StockClassificationSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2000000000000000000003 /* StockClassificationSection.swift */; };
@@ -144,12 +120,6 @@
 		FD0000000000000000000005 /* PortfolioRiskModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000006 /* PortfolioRiskModels.swift */; };
 		FD0000000000000000000007 /* PortfolioSeriesAggregator.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000008 /* PortfolioSeriesAggregator.swift */; };
 		FD0000000000000000000009 /* PortfolioRiskSeriesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000010 /* PortfolioRiskSeriesTests.swift */; };
-		FC0000000000000000000007 /* PortfolioRiskDataLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC0000000000000000000008 /* PortfolioRiskDataLoader.swift */; };
-		FD0000000000000000000001 /* PortfolioRiskCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000002 /* PortfolioRiskCalculator.swift */; };
-		FD0000000000000000000003 /* PortfolioRiskConcentrationCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000004 /* PortfolioRiskConcentrationCalculator.swift */; };
-		FD0000000000000000000005 /* PortfolioRiskModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000006 /* PortfolioRiskModels.swift */; };
-		FD0000000000000000000007 /* PortfolioSeriesAggregator.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000008 /* PortfolioSeriesAggregator.swift */; };
-		FD0000000000000000000009 /* PortfolioRiskSeriesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0000000000000000000010 /* PortfolioRiskSeriesTests.swift */; };
 		FE1000000000000000000001 /* PortfolioCorrelationCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2000000000000000000001 /* PortfolioCorrelationCalculator.swift */; };
 		FE1000000000000000000002 /* PortfolioDiversificationModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2000000000000000000002 /* PortfolioDiversificationModels.swift */; };
 		FE1000000000000000000003 /* PortfolioDiversificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2000000000000000000003 /* PortfolioDiversificationService.swift */; };
@@ -157,8 +127,8 @@
 		FE1000000000000000000005 /* PortfolioGBPPriceConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2000000000000000000005 /* PortfolioGBPPriceConverter.swift */; };
 		FE1000000000000000000006 /* PortfolioDiversificationDataLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2000000000000000000006 /* PortfolioDiversificationDataLoader.swift */; };
 		FE1000000000000000000007 /* PortfolioDiversificationReportBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2000000000000000000007 /* PortfolioDiversificationReportBuilder.swift */; };
-		FE1000000000000000000006 /* PortfolioDiversificationDataLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2000000000000000000006 /* PortfolioDiversificationDataLoader.swift */; };
-		FE1000000000000000000007 /* PortfolioDiversificationReportBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2000000000000000000007 /* PortfolioDiversificationReportBuilder.swift */; };
+		95D52EBA30E47397004FB59C /* CompanyProfileSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95D52EB930E47397004FB59C /* CompanyProfileSections.swift */; };
+		95D52EBC30E473E2004FB59C /* CompanyProfileModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95D52EBB30E473E2004FB59C /* CompanyProfileModels.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -172,23 +142,6 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		110000000000000000000101 /* DividendWithholdingRateModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingRateModels.swift; sourceTree = "<group>"; };
-		110000000000000000000102 /* DividendWithholdingRateService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingRateService.swift; sourceTree = "<group>"; };
-		110000000000000000000103 /* DividendWithholdingRateModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingRateModelsTests.swift; sourceTree = "<group>"; };
-		110000000000000000000107 /* DividendWithholdingEstimateModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingEstimateModels.swift; sourceTree = "<group>"; };
-		110000000000000000000108 /* DividendWithholdingCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingCalculator.swift; sourceTree = "<group>"; };
-		110000000000000000000109 /* DividendWithholdingCalculatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingCalculatorTests.swift; sourceTree = "<group>"; };
-		11000000000000000000010A /* DividendWithholdingSummaryModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingSummaryModels.swift; sourceTree = "<group>"; };
-		11000000000000000000010B /* DividendWithholdingIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingIntegrationTests.swift; sourceTree = "<group>"; };
-		11000000000000000000010C /* DividendWithholdingBackfillService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingBackfillService.swift; sourceTree = "<group>"; };
-		11000000000000000000010D /* StalePriceRefreshService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StalePriceRefreshService.swift; sourceTree = "<group>"; };
-		11000000000000000000010E /* StalePriceRefreshServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StalePriceRefreshServiceTests.swift; sourceTree = "<group>"; };
-		11000000000000000000010F /* CompactCurrencyAxisFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompactCurrencyAxisFormatter.swift; sourceTree = "<group>"; };
-		11000000000000000000CC01 /* CurrencyCode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CurrencyCode.swift; sourceTree = "<group>"; };
-		120000000000000000000002 /* DividendWithholdingRatesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingRatesView.swift; sourceTree = "<group>"; };
-		120000000000000000000003 /* StockypooV14.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV14.xcdatamodel; sourceTree = "<group>"; };
-		120000000000000000000004 /* StockypooV15.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV15.xcdatamodel; sourceTree = "<group>"; };
-		120000000000000000000005 /* StockypooV16.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV16.xcdatamodel; sourceTree = "<group>"; };
 		110000000000000000000101 /* DividendWithholdingRateModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingRateModels.swift; sourceTree = "<group>"; };
 		110000000000000000000102 /* DividendWithholdingRateService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingRateService.swift; sourceTree = "<group>"; };
 		110000000000000000000103 /* DividendWithholdingRateModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DividendWithholdingRateModelsTests.swift; sourceTree = "<group>"; };
@@ -229,8 +182,6 @@
 		95BD441530CABE0900C6662A /* Stockypoo.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = Stockypoo.xcdatamodel; sourceTree = "<group>"; };
 		95BD441630CABE0900C6662A /* StockypooV2.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV2.xcdatamodel; sourceTree = "<group>"; };
 		95BD441730CABE0900C6662A /* StockypooV3.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV3.xcdatamodel; sourceTree = "<group>"; };
-		95D52EB930E47397004FB59C /* CompanyProfileSections.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CompanyProfileSections.swift; sourceTree = "<group>"; };
-		95D52EBB30E473E2004FB59C /* CompanyProfileModels.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CompanyProfileModels.swift; sourceTree = "<group>"; };
 		95E0FEEB30CAE6CE00F7251E /* StockypooTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StockypooTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		95E0FEED30CAE6CF00F7251E /* StockypooTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockypooTests.swift; sourceTree = "<group>"; };
 		95E0FEF430CAE74500F7251E /* PersistenceControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistenceControllerTests.swift; sourceTree = "<group>"; };
@@ -246,15 +197,6 @@
 		A60000000000000000000006 /* MarketDataSyncServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataSyncServiceTests.swift; sourceTree = "<group>"; };
 		A70000000000000000000002 /* InvestmentPurchaseService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InvestmentPurchaseService.swift; sourceTree = "<group>"; };
 		A80000000000000000000002 /* BuyInvestmentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyInvestmentView.swift; sourceTree = "<group>"; };
-		AB2000000000000000000001 /* StockClassificationModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockClassificationModels.swift; sourceTree = "<group>"; };
-		AB2000000000000000000002 /* StockClassificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockClassificationService.swift; sourceTree = "<group>"; };
-		AB2000000000000000000003 /* StockClassificationSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockClassificationSection.swift; sourceTree = "<group>"; };
-		AB2000000000000000000004 /* StockClassificationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockClassificationTests.swift; sourceTree = "<group>"; };
-		AB2000000000000000000005 /* StockClassificationSector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockClassificationSector.swift; sourceTree = "<group>"; };
-		AB2000000000000000000009 /* StockypooV13.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV13.xcdatamodel; sourceTree = "<group>"; };
-		AC8000000000000000000002 /* CashAcquisitionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CashAcquisitionService.swift; sourceTree = "<group>"; };
-		AC8000000000000000000004 /* CashAcquisitionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CashAcquisitionView.swift; sourceTree = "<group>"; };
-		AC8000000000000000000006 /* CashAcquisitionServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CashAcquisitionServiceTests.swift; sourceTree = "<group>"; };
 		AB2000000000000000000001 /* StockClassificationModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockClassificationModels.swift; sourceTree = "<group>"; };
 		AB2000000000000000000002 /* StockClassificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockClassificationService.swift; sourceTree = "<group>"; };
 		AB2000000000000000000003 /* StockClassificationSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StockClassificationSection.swift; sourceTree = "<group>"; };
@@ -323,15 +265,7 @@
 		FC0000000000000000000002 /* PortfolioRiskAnalysisService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskAnalysisService.swift; sourceTree = "<group>"; };
 		FC0000000000000000000004 /* PortfolioRiskDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskDashboardView.swift; sourceTree = "<group>"; };
 		FC0000000000000000000006 /* PortfolioRiskCalculatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskCalculatorTests.swift; sourceTree = "<group>"; };
-		FC0000000000000000000004 /* PortfolioRiskDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskDashboardView.swift; sourceTree = "<group>"; };
-		FC0000000000000000000006 /* PortfolioRiskCalculatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskCalculatorTests.swift; sourceTree = "<group>"; };
 		FC0000000000000000000008 /* PortfolioRiskDataLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskDataLoader.swift; sourceTree = "<group>"; };
-		FD0000000000000000000002 /* PortfolioRiskCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskCalculator.swift; sourceTree = "<group>"; };
-		FD0000000000000000000004 /* PortfolioRiskConcentrationCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskConcentrationCalculator.swift; sourceTree = "<group>"; };
-		FD0000000000000000000006 /* PortfolioRiskModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskModels.swift; sourceTree = "<group>"; };
-		FD0000000000000000000008 /* PortfolioSeriesAggregator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioSeriesAggregator.swift; sourceTree = "<group>"; };
-		FD0000000000000000000010 /* PortfolioRiskSeriesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskSeriesTests.swift; sourceTree = "<group>"; };
-		FE0000000000000000000003 /* StockypooV12.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV12.xcdatamodel; sourceTree = "<group>"; };
 		FD0000000000000000000002 /* PortfolioRiskCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskCalculator.swift; sourceTree = "<group>"; };
 		FD0000000000000000000004 /* PortfolioRiskConcentrationCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskConcentrationCalculator.swift; sourceTree = "<group>"; };
 		FD0000000000000000000006 /* PortfolioRiskModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioRiskModels.swift; sourceTree = "<group>"; };
@@ -345,8 +279,8 @@
 		FE2000000000000000000005 /* PortfolioGBPPriceConverter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioGBPPriceConverter.swift; sourceTree = "<group>"; };
 		FE2000000000000000000006 /* PortfolioDiversificationDataLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioDiversificationDataLoader.swift; sourceTree = "<group>"; };
 		FE2000000000000000000007 /* PortfolioDiversificationReportBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioDiversificationReportBuilder.swift; sourceTree = "<group>"; };
-		FE2000000000000000000006 /* PortfolioDiversificationDataLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioDiversificationDataLoader.swift; sourceTree = "<group>"; };
-		FE2000000000000000000007 /* PortfolioDiversificationReportBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioDiversificationReportBuilder.swift; sourceTree = "<group>"; };
+		95D52EB930E47397004FB59C /* CompanyProfileSections.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CompanyProfileSections.swift; sourceTree = "<group>"; };
+		95D52EBB30E473E2004FB59C /* CompanyProfileModels.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CompanyProfileModels.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -486,17 +420,6 @@
 				FE2000000000000000000005 /* PortfolioGBPPriceConverter.swift */,
 				FE2000000000000000000006 /* PortfolioDiversificationDataLoader.swift */,
 				FE2000000000000000000007 /* PortfolioDiversificationReportBuilder.swift */,
-				FD0000000000000000000002 /* PortfolioRiskCalculator.swift */,
-				FD0000000000000000000004 /* PortfolioRiskConcentrationCalculator.swift */,
-				FD0000000000000000000006 /* PortfolioRiskModels.swift */,
-				FD0000000000000000000008 /* PortfolioSeriesAggregator.swift */,
-				FE2000000000000000000001 /* PortfolioCorrelationCalculator.swift */,
-				FE2000000000000000000002 /* PortfolioDiversificationModels.swift */,
-				FE2000000000000000000003 /* PortfolioDiversificationService.swift */,
-				FE2000000000000000000004 /* PortfolioDiversificationView.swift */,
-				FE2000000000000000000005 /* PortfolioGBPPriceConverter.swift */,
-				FE2000000000000000000006 /* PortfolioDiversificationDataLoader.swift */,
-				FE2000000000000000000007 /* PortfolioDiversificationReportBuilder.swift */,
 				AB2000000000000000000002 /* StockClassificationService.swift */,
 				AB2000000000000000000001 /* StockClassificationModels.swift */,
 				AB2000000000000000000005 /* StockClassificationSector.swift */,
@@ -566,7 +489,6 @@
 				110000000000000000000109 /* DividendWithholdingCalculatorTests.swift */,
 				11000000000000000000010E /* StalePriceRefreshServiceTests.swift */,
 				11000000000000000000010B /* DividendWithholdingIntegrationTests.swift */,
-				FD0000000000000000000010 /* PortfolioRiskSeriesTests.swift */,
 				FD0000000000000000000010 /* PortfolioRiskSeriesTests.swift */,
 				AB2000000000000000000004 /* StockClassificationTests.swift */,
 			);
@@ -673,6 +595,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				95D52EBC30E473E2004FB59C /* CompanyProfileModels.swift in Sources */,
+				95D52EBA30E47397004FB59C /* CompanyProfileSections.swift in Sources */,
 				F80000000000000000000003 /* MarketIndexCatalogueView.swift in Sources */,
 				FE1000000000000000000001 /* PortfolioCorrelationCalculator.swift in Sources */,
 				FE1000000000000000000002 /* PortfolioDiversificationModels.swift in Sources */,
@@ -681,7 +605,6 @@
 				FE1000000000000000000005 /* PortfolioGBPPriceConverter.swift in Sources */,
 				FC0D00000000000000000101 /* MarketIndexCatalogueModels.swift in Sources */,
 				FC0D00000000000000000201 /* MarketIndexSectionBuilder.swift in Sources */,
-				95D52EBC30E473E2004FB59C /* CompanyProfileModels.swift in Sources */,
 				F80000000000000000000001 /* MarketIndices.swift in Sources */,
 				95E0FEE630CAE1D400F7251E /* Stockypoo.xcdatamodeld in Sources */,
 				95BD440C30CAB86700C6662A /* Portfolio.swift in Sources */,
@@ -748,25 +671,18 @@
 				FC0000000000000000000003 /* PortfolioRiskDashboardView.swift in Sources */,
 				FE1000000000000000000006 /* PortfolioDiversificationDataLoader.swift in Sources */,
 				FE1000000000000000000007 /* PortfolioDiversificationReportBuilder.swift in Sources */,
-				FE1000000000000000000006 /* PortfolioDiversificationDataLoader.swift in Sources */,
-				FE1000000000000000000007 /* PortfolioDiversificationReportBuilder.swift in Sources */,
 				AB1000000000000000000002 /* StockClassificationService.swift in Sources */,
 				AB1000000000000000000001 /* StockClassificationModels.swift in Sources */,
 				AB1000000000000000000005 /* StockClassificationSector.swift in Sources */,
 				110000000000000000000001 /* DividendWithholdingRateModels.swift in Sources */,
 				110000000000000000000008 /* DividendWithholdingCalculator.swift in Sources */,
 				11000000000000000000000F /* CompactCurrencyAxisFormatter.swift in Sources */,
-				95D52EBA30E47397004FB59C /* CompanyProfileSections.swift in Sources */,
 				11000000000000000000CC02 /* CurrencyCode.swift in Sources */,
 				11000000000000000000000D /* StalePriceRefreshService.swift in Sources */,
 				11000000000000000000000C /* DividendWithholdingBackfillService.swift in Sources */,
 				11000000000000000000000A /* DividendWithholdingSummaryModels.swift in Sources */,
 				110000000000000000000007 /* DividendWithholdingEstimateModels.swift in Sources */,
 				110000000000000000000002 /* DividendWithholdingRateService.swift in Sources */,
-				FD0000000000000000000001 /* PortfolioRiskCalculator.swift in Sources */,
-				FD0000000000000000000003 /* PortfolioRiskConcentrationCalculator.swift in Sources */,
-				FD0000000000000000000005 /* PortfolioRiskModels.swift in Sources */,
-				FD0000000000000000000007 /* PortfolioSeriesAggregator.swift in Sources */,
 				FD0000000000000000000001 /* PortfolioRiskCalculator.swift in Sources */,
 				FD0000000000000000000003 /* PortfolioRiskConcentrationCalculator.swift in Sources */,
 				FD0000000000000000000005 /* PortfolioRiskModels.swift in Sources */,
@@ -800,7 +716,6 @@
 				C10000000000000000000003 /* PortfolioPerformanceSnapshotServiceTests.swift in Sources */,
 				D70000000000000000000001 /* MarketDataStockSplitSyncServiceTests.swift in Sources */,
 				95E0FEEE30CAE6CF00F7251E /* StockypooTests.swift in Sources */,
-				FD0000000000000000000009 /* PortfolioRiskSeriesTests.swift in Sources */,
 				FD0000000000000000000009 /* PortfolioRiskSeriesTests.swift in Sources */,
 				AB1000000000000000000004 /* StockClassificationTests.swift in Sources */,
 				110000000000000000000003 /* DividendWithholdingRateModelsTests.swift in Sources */,
@@ -1080,11 +995,6 @@
 				F92000000000000000000003 /* StockypooV11.xcdatamodel */,
 				FE0000000000000000000003 /* StockypooV12.xcdatamodel */,
 				AB2000000000000000000009 /* StockypooV13.xcdatamodel */,
-				120000000000000000000003 /* StockypooV14.xcdatamodel */,
-				120000000000000000000004 /* StockypooV15.xcdatamodel */,
-				120000000000000000000005 /* StockypooV16.xcdatamodel */,
-			);
-			currentVersion = 120000000000000000000005 /* StockypooV16.xcdatamodel */;
 				120000000000000000000003 /* StockypooV14.xcdatamodel */,
 				120000000000000000000004 /* StockypooV15.xcdatamodel */,
 				120000000000000000000005 /* StockypooV16.xcdatamodel */,
