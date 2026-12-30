@@ -44,7 +44,7 @@ struct MarketIndexCatalogueView: View {
             }
             if market == "Commodities · Precious Metals"
                 || market == "Commodities · Industrial Metals" {
-                return "Metals"
+                return "Commodities — Metals"
             }
             if market.hasPrefix("Commodities · ") {
                 return market.replacingOccurrences(of: "Commodities · ", with: "Commodities — ")
