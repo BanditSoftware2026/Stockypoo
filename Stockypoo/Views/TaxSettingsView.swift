@@ -171,6 +171,8 @@ struct TaxSettingsView: View {
                 .fontWeight(.semibold)
                 .disabled(selectedRules == nil || settings == nil)
             }
+
+            ClearAllDataSection(onCleared: { dismiss() })
         }
         .navigationTitle("Tax & Bank Settings")
         .navigationBarTitleDisplayMode(.inline)
