@@ -130,6 +130,7 @@
 		FE1000000000000000000007 /* PortfolioDiversificationReportBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2000000000000000000007 /* PortfolioDiversificationReportBuilder.swift */; };
 		95D52EBA30E47397004FB59C /* CompanyProfileSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95D52EB930E47397004FB59C /* CompanyProfileSections.swift */; };
 		95D52EBC30E473E2004FB59C /* CompanyProfileModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95D52EBB30E473E2004FB59C /* CompanyProfileModels.swift */; };
+		8A0000000000000000000001 /* ManualSaleDeletionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A0000000000000000000002 /* ManualSaleDeletionTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -283,6 +284,7 @@
 		FE2000000000000000000007 /* PortfolioDiversificationReportBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioDiversificationReportBuilder.swift; sourceTree = "<group>"; };
 		95D52EB930E47397004FB59C /* CompanyProfileSections.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CompanyProfileSections.swift; sourceTree = "<group>"; };
 		95D52EBB30E473E2004FB59C /* CompanyProfileModels.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CompanyProfileModels.swift; sourceTree = "<group>"; };
+		8A0000000000000000000002 /* ManualSaleDeletionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualSaleDeletionTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -494,6 +496,7 @@
 				11000000000000000000010B /* DividendWithholdingIntegrationTests.swift */,
 				FD0000000000000000000010 /* PortfolioRiskSeriesTests.swift */,
 				AB2000000000000000000004 /* StockClassificationTests.swift */,
+				8A0000000000000000000002 /* ManualSaleDeletionTests.swift */,
 			);
 			path = StockypooTests;
 			sourceTree = "<group>";
@@ -726,6 +729,7 @@
 				110000000000000000000009 /* DividendWithholdingCalculatorTests.swift in Sources */,
 				11000000000000000000000E /* StalePriceRefreshServiceTests.swift in Sources */,
 				11000000000000000000000B /* DividendWithholdingIntegrationTests.swift in Sources */,
+				8A0000000000000000000001 /* ManualSaleDeletionTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
