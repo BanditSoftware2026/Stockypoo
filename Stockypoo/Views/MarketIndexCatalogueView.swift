@@ -39,6 +39,13 @@ struct MarketIndexCatalogueView: View {
     private var groupedIndices: [IndexGroup] {
         let grouped = Dictionary(grouping: Array(indices)) { index -> String in
             let market = index.market ?? "Other"
+            if market == "Germany" || market == "Eurozone" {
+                return "Europe Indices"
+            }
+            if market == "Commodities · Precious Metals"
+                || market == "Commodities · Industrial Metals" {
+                return "Metals"
+            }
             if market.hasPrefix("Commodities · ") {
                 return market.replacingOccurrences(of: "Commodities · ", with: "Commodities — ")
             }
