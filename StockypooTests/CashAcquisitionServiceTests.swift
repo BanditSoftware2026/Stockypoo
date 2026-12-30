@@ -75,13 +75,15 @@ final class CashAcquisitionServiceTests: XCTestCase {
         let context = persistence.container.viewContext
         let stock = makeStock(in: context)
         let portfolio = makeHolder(of: stock, quantity: 100, in: context)
+        portfolio.startingCapitalGBP = 0
+        portfolio.cashBalanceGBP = 0
         try CashAcquisitionService().apply(to: stock, pricePerShare: 235,
             exchangeRateToGBP: Decimal(1) / 100, effectiveDate: date(month: 11, day: 30), in: context)
         let other = Stock(context: context, symbol: "OTHR", companyName: "Other plc",
                           exchangeCode: "LSE", countryCode: "GB", currencyCode: "GBP")
         // Affordable only with the acquisition proceeds.
         _ = try InvestmentPurchaseService(banditFeeRate: .zero).purchase(
-            stock: other, for: portfolio, quantity: 1000, pricePerShare: 100,
+            stock: other, for: portfolio, quantity: 2, pricePerShare: 100,
             exchangeRateToGBP: 1, marketPriceAsOf: date(month: 12, day: 1),
             executedAt: date(month: 12, day: 1), in: context)
 
