@@ -499,7 +499,11 @@ struct ManualCorporateActionsView: View {
     @MainActor
     private func deleteDividend(_ event: MarketDividendEvent) async {
         guard !isDeleting else { return }
-        guard DataActivityCoordinator.shared.beginActivity() else { return }
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            errorMessage = DataActivityCoordinator.clearingMessage
+            showingError = true
+            return
+        }
         defer { DataActivityCoordinator.shared.endActivity() }
         isDeleting = true
         defer {
@@ -520,7 +524,11 @@ struct ManualCorporateActionsView: View {
     @MainActor
     private func deleteSplit(_ split: StockSplitEvent) async {
         guard !isDeleting else { return }
-        guard DataActivityCoordinator.shared.beginActivity() else { return }
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            errorMessage = DataActivityCoordinator.clearingMessage
+            showingError = true
+            return
+        }
         defer { DataActivityCoordinator.shared.endActivity() }
         isDeleting = true
         defer {
@@ -593,7 +601,10 @@ struct ManualDividendView: View {
     private func save() async {
         guard !isSaving, let stockID, let amount,
               let stock = stocks.first(where: { $0.objectID == stockID }) else { return }
-        guard DataActivityCoordinator.shared.beginActivity() else { return }
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            message = DataActivityCoordinator.clearingMessage
+            return
+        }
         defer { DataActivityCoordinator.shared.endActivity() }
         isSaving = true
         do {
