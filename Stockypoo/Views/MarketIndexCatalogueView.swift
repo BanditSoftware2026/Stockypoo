@@ -107,7 +107,6 @@ struct MarketIndexCatalogueView: View {
                             errorMessage = DataActivityCoordinator.clearingMessage
                             return
                         }
-                        defer { DataActivityCoordinator.shared.endActivity() }
                         context.delete(benchmark)
                         save()
                         DataActivityCoordinator.shared.endActivity()
@@ -123,13 +122,13 @@ struct MarketIndexCatalogueView: View {
                             errorMessage = DataActivityCoordinator.clearingMessage
                             return
                         }
-                        defer { DataActivityCoordinator.shared.endActivity() }
                         _ = PortfolioBenchmark(
                             context: context,
                             portfolio: portfolio,
                             marketIndex: index
                         )
                         save()
+                        DataActivityCoordinator.shared.endActivity()
                     } label: {
                         Label("Add", systemImage: "plus.circle")
                             .labelStyle(.iconOnly)
