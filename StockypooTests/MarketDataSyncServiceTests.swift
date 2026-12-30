@@ -345,6 +345,7 @@ final class MarketIndexSyncServiceTests: XCTestCase {
         func fetchDailyIndexPrices(
             symbol: String,
             currencyCode: String,
+            market: MarketIndexProviderMarket,
             from startDate: Date,
             through endDate: Date
         ) async throws -> [MarketIndexPricePoint] {
@@ -355,17 +356,34 @@ final class MarketIndexSyncServiceTests: XCTestCase {
         }
     }
 
+    private final class RecordingIndexProvider: MarketIndexDataProvider {
+        let identifier = "recording"
+        private(set) var markets: [String: MarketIndexProviderMarket] = [:]
+
+        func fetchDailyIndexPrices(
+            symbol: String,
+            currencyCode: String,
+            market: MarketIndexProviderMarket,
+            from startDate: Date,
+            through endDate: Date
+        ) async throws -> [MarketIndexPricePoint] {
+            markets[symbol] = market
+            return []
+        }
+    }
+
     private func makeIndex(
         _ name: String,
         symbol: String,
         currency: String,
+        market: String = "Test",
         in context: NSManagedObjectContext
     ) -> MarketIndex {
         MarketIndex(
             context: context,
             name: name,
             symbol: symbol,
-            market: "Test",
+            market: market,
             countryCode: "GB",
             currencyCode: currency,
             providerSymbol: symbol
@@ -389,6 +407,82 @@ final class MarketIndexSyncServiceTests: XCTestCase {
 
     private func barCount(in context: NSManagedObjectContext) throws -> Int {
         try context.count(for: IndexPriceBar.fetchRequest() as NSFetchRequest<IndexPriceBar>)
+    }
+
+    func testSeederIncludesLSECommodityBasketAndSupportedCommodityQuotes() throws {
+        let context = PersistenceController(inMemory: true).container.viewContext
+
+        try MarketIndexCatalogueSeeder.seedIfNeeded(in: context)
+
+        let request: NSFetchRequest<MarketIndex> = MarketIndex.fetchRequest()
+        request.predicate = NSPredicate(
+            format: "symbol IN %@",
+            ["DJCI", "XAU", "XAG", "XCU", "BCO", "WTICO", "NATGAS", "CORN", "SOYBN", "WHEAT", "XPT", "XPD"]
+        )
+        let indices = try context.fetch(request)
+        var bySymbol: [String: MarketIndex] = [:]
+        for index in indices {
+            guard let symbol = index.symbol else { continue }
+            bySymbol[symbol] = index
+        }
+
+        XCTAssertEqual(bySymbol.count, 12)
+        XCTAssertEqual(bySymbol["DJCI"]?.providerSymbol, "DJCI")
+        XCTAssertEqual(bySymbol["DJCI"]?.market, "Commodities · Broad")
+        XCTAssertEqual(bySymbol["XAU"]?.providerSymbol, "XAU/USD")
+        XCTAssertEqual(bySymbol["XAU"]?.market, "Commodities · Metals")
+        XCTAssertEqual(bySymbol["BCO"]?.providerSymbol, "BCO/USD")
+        XCTAssertEqual(bySymbol["WHEAT"]?.providerSymbol, "WHEAT/USD")
+    }
+
+    func testSyncRoutesEachCategoryToItsProviderMarket() async throws {
+        let context = PersistenceController(inMemory: true).container.viewContext
+        let gold = makeIndex("Gold", symbol: "XAU/USD", currency: "USD", market: "Commodities · Metals", in: context)
+        let ftse = makeIndex("FTSE", symbol: "UKX", currency: "GBP", market: "London", in: context)
+        try context.save()
+        let provider = RecordingIndexProvider()
+
+        _ = try await MarketIndexSyncService().synchronise(
+            indices: [gold, ftse],
+            from: Date(timeIntervalSince1970: 0),
+            through: Date(timeIntervalSince1970: 10 * 86_400),
+            using: provider,
+            in: context
+        )
+
+        XCTAssertEqual(provider.markets, ["XAU/USD": .commodities, "UKX": .indices])
+    }
+
+    func testSeederMovesExistingRowsToTheirCurrentCategory() throws {
+        let context = PersistenceController(inMemory: true).container.viewContext
+        let dax = makeIndex("DAX", symbol: "DAX", currency: "EUR", market: "Germany", in: context)
+        try context.save()
+
+        try MarketIndexCatalogueSeeder.seedIfNeeded(in: context)
+
+        XCTAssertEqual(dax.market, "Europe")
+    }
+
+    func testSectionsListIndicesBeforeCommoditiesAndMergeLegacyHeadings() {
+        let rows = [
+            (name: "Silver", market: "Commodities · Precious Metals"),
+            (name: "Wheat", market: "Commodities · Agriculture"),
+            (name: "Gold", market: "Commodities · Metals"),
+            (name: "DAX", market: "Germany"),
+            (name: "FTSE 100", market: "London")
+        ]
+
+        let sections = MarketIndexSectionBuilder.sections(
+            for: rows,
+            market: { $0.market },
+            name: { $0.name }
+        )
+
+        XCTAssertEqual(sections.map(\.title), [
+            "Europe Indices", "London Indices",
+            "Commodities — Agriculture", "Commodities — Metals"
+        ])
+        XCTAssertEqual(sections.last?.items.map(\.name), ["Gold", "Silver"])
     }
 
     func testFailingIndexDoesNotStopLaterIndices() async throws {

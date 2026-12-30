@@ -121,7 +121,7 @@ enum MarketIndexCatalogueSeeder {
     private struct Definition {
         let name: String
         let symbol: String
-        let market: String
+        let category: MarketIndexCategory
         let countryCode: String
         let currencyCode: String
         let providerSymbol: String
@@ -132,7 +132,7 @@ enum MarketIndexCatalogueSeeder {
         Definition(
             name: "FTSE 100",
             symbol: "UKX",
-            market: "London",
+            category: .london,
             countryCode: "GB",
             currencyCode: CurrencyCode.gbp,
             providerSymbol: "BUK100N",
@@ -141,7 +141,7 @@ enum MarketIndexCatalogueSeeder {
         Definition(
             name: "S&P 500",
             symbol: "SPX",
-            market: "United States",
+            category: .unitedStates,
             countryCode: "US",
             currencyCode: CurrencyCode.usd,
             providerSymbol: "SPX",
@@ -150,7 +150,7 @@ enum MarketIndexCatalogueSeeder {
         Definition(
             name: "NASDAQ Composite",
             symbol: "IXIC",
-            market: "United States",
+            category: .unitedStates,
             countryCode: "US",
             currencyCode: CurrencyCode.usd,
             providerSymbol: "XCMP",
@@ -159,7 +159,7 @@ enum MarketIndexCatalogueSeeder {
         Definition(
             name: "FTSE 250",
             symbol: "MCX",
-            market: "London",
+            category: .london,
             countryCode: "GB",
             currencyCode: CurrencyCode.gbp,
             providerSymbol: "BUK250N",
@@ -168,7 +168,7 @@ enum MarketIndexCatalogueSeeder {
         Definition(
             name: "Germany 40 (DAX)",
             symbol: "DAX",
-            market: "Germany",
+            category: .europe,
             countryCode: "DE",
             currencyCode: "EUR",
             providerSymbol: "BDE40N",
@@ -177,7 +177,7 @@ enum MarketIndexCatalogueSeeder {
         Definition(
             name: "Eurozone 50",
             symbol: "SX5E",
-            market: "Eurozone",
+            category: .europe,
             countryCode: "EU",
             currencyCode: "EUR",
             providerSymbol: "BEZ50N",
@@ -186,7 +186,7 @@ enum MarketIndexCatalogueSeeder {
         Definition(
             name: "US Tech 100 (Nasdaq 100)",
             symbol: "NDX",
-            market: "United States",
+            category: .unitedStates,
             countryCode: "US",
             currencyCode: CurrencyCode.usd,
             providerSymbol: "XNDX",
@@ -195,7 +195,7 @@ enum MarketIndexCatalogueSeeder {
         Definition(
             name: "US 2000 (Russell 2000)",
             symbol: "RUT",
-            market: "United States",
+            category: .unitedStates,
             countryCode: "US",
             currencyCode: CurrencyCode.usd,
             providerSymbol: "RUT",
@@ -204,7 +204,7 @@ enum MarketIndexCatalogueSeeder {
         Definition(
             name: "World Stocks (MSCI World)",
             symbol: "MXWLD",
-            market: "Global",
+            category: .global,
             countryCode: "001",
             currencyCode: CurrencyCode.usd,
             providerSymbol: "MXWLD",
@@ -213,18 +213,48 @@ enum MarketIndexCatalogueSeeder {
         Definition(
             name: "Emerging Markets (MSCI EM)",
             symbol: "MXEF",
-            market: "Emerging Markets",
+            category: .emergingMarkets,
             countryCode: "EM",
             currencyCode: CurrencyCode.usd,
             providerSymbol: "MXEF",
             providerReturnType: .price
-        )
+        ),
+        commodity("Dow Jones Commodity Index", symbol: "DJCI", category: .broadCommodities, providerSymbol: "DJCI"),
+        commodity("Gold", symbol: "XAU", category: .metals, providerSymbol: "XAU/USD"),
+        commodity("Silver", symbol: "XAG", category: .metals, providerSymbol: "XAG/USD"),
+        commodity("Copper", symbol: "XCU", category: .metals, providerSymbol: "XCU/USD"),
+        commodity("Platinum", symbol: "XPT", category: .metals, providerSymbol: "XPT/USD"),
+        commodity("Palladium", symbol: "XPD", category: .metals, providerSymbol: "XPD/USD"),
+        commodity("Brent Crude Oil", symbol: "BCO", category: .energy, providerSymbol: "BCO/USD"),
+        commodity("WTI Crude Oil", symbol: "WTICO", category: .energy, providerSymbol: "WTICO/USD"),
+        commodity("Natural Gas", symbol: "NATGAS", category: .energy, providerSymbol: "NATGAS/USD"),
+        commodity("Corn", symbol: "CORN", category: .agriculture, providerSymbol: "CORN/USD"),
+        commodity("Soybeans", symbol: "SOYBN", category: .agriculture, providerSymbol: "SOYBN/USD"),
+        commodity("Wheat", symbol: "WHEAT", category: .agriculture, providerSymbol: "WHEAT/USD")
     ]
+
+    /// Commodity benchmarks are global, USD-quoted price series.
+    private static func commodity(
+        _ name: String,
+        symbol: String,
+        category: MarketIndexCategory,
+        providerSymbol: String
+    ) -> Definition {
+        Definition(
+            name: name,
+            symbol: symbol,
+            category: category,
+            countryCode: "001",
+            currencyCode: CurrencyCode.usd,
+            providerSymbol: providerSymbol,
+            providerReturnType: .price
+        )
+    }
 
     static func seedIfNeeded(in context: NSManagedObjectContext) throws {
         for definition in definitions {
             if let existing = try existingIndex(symbol: definition.symbol, in: context) {
-                updateProviderSymbol(of: existing, from: definition)
+                updateCatalogueFields(of: existing, from: definition)
             } else {
                 insert(definition, into: context)
             }
@@ -245,11 +275,15 @@ enum MarketIndexCatalogueSeeder {
         return try context.fetch(request).first
     }
 
-    /// Keeps the display ticker separate from London Strategic Edge's index symbol.
-    private static func updateProviderSymbol(
+    /// Brings an already seeded row up to date: its category heading and the
+    /// provider series, which is kept separate from the display ticker.
+    private static func updateCatalogueFields(
         of index: MarketIndex,
         from definition: Definition
     ) {
+        if index.market != definition.category.rawValue {
+            index.market = definition.category.rawValue
+        }
         if index.providerSymbol != definition.providerSymbol {
             index.providerSymbol = definition.providerSymbol
         }
@@ -266,7 +300,7 @@ enum MarketIndexCatalogueSeeder {
             context: context,
             name: definition.name,
             symbol: definition.symbol,
-            market: definition.market,
+            market: definition.category.rawValue,
             countryCode: definition.countryCode,
             currencyCode: definition.currencyCode,
             providerSymbol: definition.providerSymbol,
@@ -425,6 +459,7 @@ protocol MarketIndexDataProvider {
     func fetchDailyIndexPrices(
         symbol: String,
         currencyCode: String,
+        market: MarketIndexProviderMarket,
         from startDate: Date,
         through endDate: Date
     ) async throws -> [MarketIndexPricePoint]
@@ -460,6 +495,7 @@ struct MarketIndexSyncService {
         let symbol: String
         let currencyCode: String
         let returnType: IndexReturnType
+        let providerMarket: MarketIndexProviderMarket
     }
 
     func synchronise(
@@ -482,6 +518,7 @@ struct MarketIndexSyncService {
                 let points = try await provider.fetchDailyIndexPrices(
                     symbol: target.symbol,
                     currencyCode: target.currencyCode,
+                    market: target.providerMarket,
                     from: startDate,
                     through: endDate
                 )
@@ -517,12 +554,15 @@ struct MarketIndexSyncService {
               let currencyCode = index.currencyCode, !currencyCode.isEmpty else {
             return nil
         }
+        // Entries outside the catalogue's categories are treated as indices.
+        let category = index.market.flatMap(MarketIndexCategory.init(storedMarket:))
         return Target(
             objectID: index.objectID,
             name: index.name ?? symbol,
             symbol: symbol,
             currencyCode: currencyCode,
-            returnType: index.providerReturnType
+            returnType: index.providerReturnType,
+            providerMarket: category?.providerMarket ?? .indices
         )
     }
 

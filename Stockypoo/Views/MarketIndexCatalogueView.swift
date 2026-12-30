@@ -29,6 +29,14 @@ struct MarketIndexCatalogueView: View {
         portfolios.first { $0.objectID == selectedPortfolioID }
     }
 
+    private var sections: [MarketIndexSection<MarketIndex>] {
+        MarketIndexSectionBuilder.sections(
+            for: Array(indices),
+            market: { $0.market },
+            name: { $0.name ?? $0.symbol ?? "" }
+        )
+    }
+
     var body: some View {
         List {
             Section {
@@ -47,14 +55,19 @@ struct MarketIndexCatalogueView: View {
                 Text("Benchmark Portfolio")
             }
 
-            Section {
-                ForEach(indices, id: \.objectID) { index in
-                    indexRow(index)
+            let shownSections = sections
+            ForEach(shownSections) { section in
+                Section {
+                    ForEach(section.items, id: \.objectID) { index in
+                        indexRow(index)
+                    }
+                } header: {
+                    Text(section.title)
+                } footer: {
+                    if section.id == shownSections.last?.id {
+                        Text("Benchmarks are reference data only. They do not create holdings, spend cash, incur fees or affect tax.")
+                    }
                 }
-            } header: {
-                Text("Market Indices")
-            } footer: {
-                Text("Benchmarks are reference data only. They do not create holdings, spend cash, incur fees or affect tax.")
             }
         }
         .listStyle(.insetGrouped)
