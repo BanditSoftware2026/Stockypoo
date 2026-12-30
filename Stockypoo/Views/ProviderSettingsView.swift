@@ -22,7 +22,7 @@ enum MarketDataProviderOption: String, CaseIterable, Identifiable {
     var accountURL: URL {
         switch self {
         case .londonStrategicEdge:
-            return URL(string: "https://londonstrategicedge.com/data")!
+            return URL(string: "https://londonstrategicedge.com")!
         case .twelveData:
             return URL(string: "https://twelvedata.com")!
         case .alphaVantage:
