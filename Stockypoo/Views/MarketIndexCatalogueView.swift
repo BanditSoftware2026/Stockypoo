@@ -29,7 +29,14 @@ struct MarketIndexCatalogueView: View {
         portfolios.first { $0.objectID == selectedPortfolioID }
     }
 
-    private var groupedIndices: [(title: String, indices: [MarketIndex])] {
+    private struct IndexGroup: Identifiable {
+        let title: String
+        let indices: [MarketIndex]
+
+        var id: String { title }
+    }
+
+    private var groupedIndices: [IndexGroup] {
         let grouped = Dictionary(grouping: Array(indices)) { index -> String in
             let market = index.market ?? "Other"
             if market.hasPrefix("Commodities · ") {
@@ -44,7 +51,7 @@ struct MarketIndexCatalogueView: View {
             if lhsIsCommodity != rhsIsCommodity { return !lhsIsCommodity }
             return lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending
         }.map { title in
-            (
+            IndexGroup(
                 title: title,
                 indices: (grouped[title] ?? []).sorted {
                     ($0.name ?? $0.symbol ?? "").localizedCaseInsensitiveCompare(
@@ -73,7 +80,7 @@ struct MarketIndexCatalogueView: View {
                 Text("Benchmark Portfolio")
             }
 
-            ForEach(groupedIndices, id: \.title) { group in
+            ForEach(groupedIndices) { group in
                 Section {
                     ForEach(group.indices, id: \.objectID) { index in
                         indexRow(index)
