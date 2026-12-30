@@ -47,9 +47,57 @@ final class CashAcquisitionServiceTests: XCTestCase {
             .deleteCashAcquisition(containing: try sale(of: first, in: context), in: context)
 
         XCTAssertTrue(stock.isActive)
+        let tax: NSFetchRequest<TaxTransaction> = TaxTransaction.fetchRequest()
+        XCTAssertEqual(try context.count(for: tax), 0)
         for (portfolio, quantity) in [(first, Decimal(100)), (second, Decimal(40))] {
             let history = try RealisedGainLossService().calculate(for: portfolio, stock: stock, in: context)
             XCTAssertEqual(history.endingQuantity, quantity)
+        }
+    }
+
+
+    func testAnAcquisitionInAnArchivedPortfolioIsKept() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let first = makeHolder(of: stock, quantity: 100, in: context)
+        let second = makeHolder(of: stock, quantity: 40, in: context)
+        try CashAcquisitionService().apply(to: stock, pricePerShare: 235,
+            exchangeRateToGBP: Decimal(1) / 100, effectiveDate: date(month: 11, day: 30), in: context)
+        second.isArchived = true
+
+        await assertDeletionRefused(of: try sale(of: first, in: context), with: .archivedPortfolio, in: context)
+        XCTAssertFalse(stock.isActive)
+    }
+
+    func testAnAcquisitionThatFundedALaterPurchaseIsKept() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        let portfolio = makeHolder(of: stock, quantity: 100, in: context)
+        try CashAcquisitionService().apply(to: stock, pricePerShare: 235,
+            exchangeRateToGBP: Decimal(1) / 100, effectiveDate: date(month: 11, day: 30), in: context)
+        let other = Stock(context: context, symbol: "OTHR", companyName: "Other plc",
+                          exchangeCode: "LSE", countryCode: "GB", currencyCode: "GBP")
+        // Affordable only with the acquisition proceeds.
+        _ = try InvestmentPurchaseService(banditFeeRate: .zero).purchase(
+            stock: other, for: portfolio, quantity: 1000, pricePerShare: 100,
+            exchangeRateToGBP: 1, marketPriceAsOf: date(month: 12, day: 1),
+            executedAt: date(month: 12, day: 1), in: context)
+
+        await assertDeletionRefused(of: try sale(of: portfolio, in: context), with: .saleProceedsSpent, in: context)
+        XCTAssertFalse(stock.isActive)
+    }
+
+    private func assertDeletionRefused(of sale: TradeTransaction,
+                                       with expected: ManualCorporateActionDeletionError,
+                                       in context: NSManagedObjectContext) async {
+        do {
+            _ = try await ManualCorporateActionDeletionService()
+                .deleteCashAcquisition(containing: sale, in: context)
+            XCTFail("Expected the deletion to be refused")
+        } catch {
+            XCTAssertEqual(error as? ManualCorporateActionDeletionError, expected)
         }
     }
 
