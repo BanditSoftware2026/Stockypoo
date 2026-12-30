@@ -1216,6 +1216,12 @@ struct PortfolioDetailView: View {
     }
 
     private func archivePortfolio() {
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            errorMessage = DataActivityCoordinator.clearingMessage
+            showingError = true
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         do {
             portfolio.archive()
             try context.save()
@@ -1227,6 +1233,12 @@ struct PortfolioDetailView: View {
     }
 
     private func restorePortfolio() {
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            errorMessage = DataActivityCoordinator.clearingMessage
+            showingError = true
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         do {
             portfolio.restoreFromArchive()
             try context.save()
@@ -1701,6 +1713,12 @@ private struct PortfolioEditView: View {
     }
 
     private func saveChanges() {
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            errorMessage = DataActivityCoordinator.clearingMessage
+            showingError = true
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         portfolio.name = trimmedName
         portfolio.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         if canEditStartDate {
