@@ -29,6 +29,32 @@ struct MarketIndexCatalogueView: View {
         portfolios.first { $0.objectID == selectedPortfolioID }
     }
 
+    private var groupedIndices: [(title: String, indices: [MarketIndex])] {
+        let grouped = Dictionary(grouping: Array(indices)) { index -> String in
+            let market = index.market ?? "Other"
+            if market.hasPrefix("Commodities · ") {
+                return market.replacingOccurrences(of: "Commodities · ", with: "Commodities — ")
+            }
+            return "\(market) Indices"
+        }
+
+        return grouped.keys.sorted { lhs, rhs in
+            let lhsIsCommodity = lhs.hasPrefix("Commodities — ")
+            let rhsIsCommodity = rhs.hasPrefix("Commodities — ")
+            if lhsIsCommodity != rhsIsCommodity { return !lhsIsCommodity }
+            return lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending
+        }.map { title in
+            (
+                title: title,
+                indices: (grouped[title] ?? []).sorted {
+                    ($0.name ?? $0.symbol ?? "").localizedCaseInsensitiveCompare(
+                        $1.name ?? $1.symbol ?? ""
+                    ) == .orderedAscending
+                }
+            )
+        }
+    }
+
     var body: some View {
         List {
             Section {
@@ -47,14 +73,18 @@ struct MarketIndexCatalogueView: View {
                 Text("Benchmark Portfolio")
             }
 
-            Section {
-                ForEach(indices, id: \.objectID) { index in
-                    indexRow(index)
+            ForEach(groupedIndices, id: \.title) { group in
+                Section {
+                    ForEach(group.indices, id: \.objectID) { index in
+                        indexRow(index)
+                    }
+                } header: {
+                    Text(group.title)
+                } footer: {
+                    if group.title == groupedIndices.last?.title {
+                        Text("Benchmarks are reference data only. They do not create holdings, spend cash, incur fees or affect tax.")
+                    }
                 }
-            } header: {
-                Text("Market Indices")
-            } footer: {
-                Text("Benchmarks are reference data only. They do not create holdings, spend cash, incur fees or affect tax.")
             }
         }
         .listStyle(.insetGrouped)
