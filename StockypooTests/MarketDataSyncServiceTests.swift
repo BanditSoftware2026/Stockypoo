@@ -413,7 +413,7 @@ final class MarketIndexSyncServiceTests: XCTestCase {
         XCTAssertEqual(bySymbol["DJCI"]?.providerSymbol, "DJCI")
         XCTAssertEqual(bySymbol["DJCI"]?.market, "Commodities · Broad")
         XCTAssertEqual(bySymbol["XAU"]?.providerSymbol, "XAU/USD")
-        XCTAssertEqual(bySymbol["XAU"]?.market, "Commodities · Precious Metals")
+        XCTAssertEqual(bySymbol["XAU"]?.market, "Commodities · Metals")
         XCTAssertEqual(bySymbol["BCO"]?.providerSymbol, "BCO/USD")
         XCTAssertEqual(bySymbol["WHEAT"]?.providerSymbol, "WHEAT/USD")
     }
