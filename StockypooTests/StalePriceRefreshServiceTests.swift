@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import CoreData
 @testable import Stockypoo
 
 final class StalePriceRefreshServiceTests: XCTestCase {
@@ -34,6 +35,37 @@ final class StalePriceRefreshServiceTests: XCTestCase {
         XCTAssertEqual(CompactCurrencyAxisFormatter.string(from: 2_500), "£2.5k")
         XCTAssertEqual(CompactCurrencyAxisFormatter.string(from: 12_500_000), "£12.5m")
         XCTAssertEqual(CompactCurrencyAxisFormatter.string(from: -1_000_000), "-£1m")
+    }
+
+    @MainActor
+    func testImportingHistorySavesAYearOfPrices() async throws {
+        let context = PersistenceController(inMemory: true).container.viewContext
+        let stock = Stock(
+            context: context,
+            symbol: "TEST",
+            companyName: "Test Inc",
+            exchangeCode: "LSE",
+            countryCode: "GB",
+            currencyCode: "GBX",
+            providerInstrumentID: "1",
+            assetType: AssetType.etf,
+            isWatchlisted: false,
+            marketCode: LondonStrategicEdgeMarket.ukStocks.rawValue
+        )
+        try context.save()
+        let provider = HistoryStubProvider(tradingDate: date(18))
+
+        try await StalePriceRefreshService().importHistory(
+            for: stock, using: provider, asOf: date(21), in: context
+        )
+
+        let start = try XCTUnwrap(provider.requestedStart)
+        XCTAssertEqual(
+            start,
+            Calendar.current.date(byAdding: .year, value: -1, to: date(21))
+        )
+        XCTAssertFalse(context.hasChanges)
+        XCTAssertEqual(try context.count(for: DailyPriceBar.fetchRequest()), 1)
     }
 
     /// A day in December 2026, at midnight UTC.
@@ -82,5 +114,42 @@ final class InvestmentHistoryEndingTests: XCTestCase {
             marketValueGBP: value,
             investedCapitalGBP: 1
         )
+    }
+}
+
+
+private final class HistoryStubProvider: MarketDataProvider {
+    let identifier = "history-stub"
+    let tradingDate: Date
+    private(set) var requestedStart: Date?
+
+    init(tradingDate: Date) {
+        self.tradingDate = tradingDate
+    }
+
+    func fetchDailyPrices(
+        for instrument: MarketDataInstrument,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataPricePoint] {
+        requestedStart = startDate
+        return [MarketDataPricePoint(
+            tradingDate: tradingDate,
+            openPrice: 1,
+            highPrice: 1,
+            lowPrice: 1,
+            closePrice: 1,
+            adjustedClosePrice: nil,
+            volume: 0,
+            currencyCode: instrument.currencyCode
+        )]
+    }
+
+    func fetchDividendEvents(
+        for instrument: MarketDataInstrument,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataDividendEvent] {
+        []
     }
 }
