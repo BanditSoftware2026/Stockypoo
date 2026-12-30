@@ -1,6 +1,8 @@
 import SwiftUI
 import CoreData
 
+@MainActor
+
 struct ClearAllDataSection: View {
     @Environment(\.managedObjectContext) private var context
 
@@ -51,10 +53,6 @@ struct ClearAllDataSection: View {
         errorMessage = nil
 
         Task { @MainActor in
-            defer {
-                isClearing = false
-                DataActivityCoordinator.shared.endClearing()
-            }
             await PersistenceController.shared.waitForTaxCashMigration()
 
             let background = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
@@ -68,6 +66,8 @@ struct ClearAllDataSection: View {
             } catch {
                 errorMessage = "Nothing was deleted. \(error.localizedDescription)"
             }
+            isClearing = false
+            DataActivityCoordinator.shared.endClearing()
         }
     }
 }
