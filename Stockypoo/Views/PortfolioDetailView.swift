@@ -220,6 +220,8 @@ struct PortfolioDetailView: View {
         priceRefreshFailures = []
 
         Task { @MainActor in
+            guard DataActivityCoordinator.shared.beginActivity() else { isRefreshingPrices = false; return }
+            defer { DataActivityCoordinator.shared.endActivity() }
             if let marketValuation {
                 priceRefreshFailures = await StalePriceRefreshService().refresh(
                     marketValuation,
@@ -235,6 +237,8 @@ struct PortfolioDetailView: View {
         let valuationDate = Date()
 
         Task { @MainActor in
+            guard DataActivityCoordinator.shared.beginActivity() else { return }
+            defer { DataActivityCoordinator.shared.endActivity() }
             await ExchangeRatePreparationService().prepareRates(
                 for: [portfolio],
                 asOf: valuationDate,
