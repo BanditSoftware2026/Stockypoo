@@ -136,6 +136,8 @@ struct StockClassificationSection: View {
         isRefreshing = true
         message = nil
         Task { @MainActor in
+            guard DataActivityCoordinator.shared.beginActivity() else { isRefreshing = false; return }
+            defer { DataActivityCoordinator.shared.endActivity() }
             message = await refreshedMessage()
             isRefreshing = false
         }
