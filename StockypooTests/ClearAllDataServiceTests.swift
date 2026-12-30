@@ -11,17 +11,10 @@ final class ClearAllDataServiceTests: XCTestCase {
         let context = persistence.container.viewContext
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
-
-        let stock = Stock(context: context, symbol: "LLOY", companyName: "Lloyds",
-                          exchangeCode: "LSE", countryCode: "GB", currencyCode: "GBX")
-        let portfolio = Portfolio(context: context, name: "Test")
-        _ = TradeTransaction(context: context, portfolio: portfolio, stock: stock, tradeType: .buy,
-            quantity: 10, pricePerShare: 100, tradeCurrencyCode: "GBX",
-            exchangeRateToGBP: Decimal(1) / 100, banditFeeGBP: 0,
-            executedAt: Date(timeIntervalSince1970: 1_767_225_600))
-        try context.save()
+        try insertOneOfEveryEntity(in: context)
         defaults.set(["id"], forKey: "portfolioDisplayOrder")
         defaults.set(true, forKey: "performanceHistory.rebuilt.v5.id")
+        let bandCount = try count("TaxBand", in: context)
 
         try ClearAllDataService(defaults: defaults).clearAllData(in: context)
 
@@ -30,8 +23,27 @@ final class ClearAllDataServiceTests: XCTestCase {
         }
         XCTAssertGreaterThan(try count("SimulationSettings", in: context), 0)
         XCTAssertGreaterThan(try count("TaxYearRules", in: context), 0)
+        XCTAssertEqual(try count("TaxBand", in: context), bandCount)
         XCTAssertNil(defaults.object(forKey: "portfolioDisplayOrder"))
         XCTAssertNil(defaults.object(forKey: "performanceHistory.rebuilt.v5.id"))
+    }
+
+    func testFailedSaveKeepsDataAndDefaults() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        try insertOneOfEveryEntity(in: persistence.container.viewContext)
+        defaults.set(["id"], forKey: "portfolioDisplayOrder")
+        let context = FailingSaveContext(concurrencyType: .mainQueueConcurrencyType)
+        context.persistentStoreCoordinator = persistence.container.persistentStoreCoordinator
+
+        XCTAssertThrowsError(try ClearAllDataService(defaults: defaults).clearAllData(in: context))
+
+        for name in ClearAllDataService.clearedEntityNames {
+            XCTAssertGreaterThan(try count(name, in: context), 0, name)
+        }
+        XCTAssertFalse(context.hasChanges)
+        XCTAssertNotNil(defaults.object(forKey: "portfolioDisplayOrder"))
     }
 
     func testEveryEntityIsEitherClearedOrKept() {
@@ -42,7 +54,39 @@ final class ClearAllDataServiceTests: XCTestCase {
         )
     }
 
+    /// Inserts and saves one object per entity, filling whatever the model requires.
+    private func insertOneOfEveryEntity(in context: NSManagedObjectContext) throws {
+        let names = ClearAllDataService.clearedEntityNames + ClearAllDataService.keptEntityNames
+        let objects = Dictionary(uniqueKeysWithValues: names.map {
+            ($0, NSEntityDescription.insertNewObject(forEntityName: $0, into: context))
+        })
+
+        for object in objects.values {
+            for (key, attribute) in object.entity.attributesByName
+            where !attribute.isOptional && object.value(forKey: key) == nil {
+                switch attribute.attributeType {
+                case .stringAttributeType: object.setValue("x", forKey: key)
+                case .dateAttributeType: object.setValue(Date(), forKey: key)
+                case .UUIDAttributeType: object.setValue(UUID(), forKey: key)
+                default: XCTFail("No test value for \(key)")
+                }
+            }
+            for (key, relationship) in object.entity.relationshipsByName
+            where !relationship.isOptional && !relationship.isToMany {
+                let destination = try XCTUnwrap(relationship.destinationEntity?.name)
+                object.setValue(objects[destination], forKey: key)
+            }
+        }
+        try context.save()
+    }
+
     private func count(_ entityName: String, in context: NSManagedObjectContext) throws -> Int {
         try context.count(for: NSFetchRequest<NSManagedObject>(entityName: entityName))
+    }
+}
+
+private final class FailingSaveContext: NSManagedObjectContext {
+    override func save() throws {
+        throw CocoaError(.coreData)
     }
 }
