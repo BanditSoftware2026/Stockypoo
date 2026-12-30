@@ -814,7 +814,6 @@ private extension AddStockView {
         let context = context
         Task { @MainActor in
             guard DataActivityCoordinator.shared.beginActivity() else { return }
-            defer { DataActivityCoordinator.shared.endActivity() }
             guard let apiKey = try? MarketDataCredentialStore.credential(for: .londonStrategicEdge),
                   !apiKey.isEmpty else {
                 DataActivityCoordinator.shared.endActivity()
