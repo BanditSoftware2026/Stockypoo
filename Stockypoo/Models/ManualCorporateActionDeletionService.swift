@@ -229,7 +229,13 @@ struct ManualCorporateActionDeletionService {
             processingIssue = error.localizedDescription
         }
 
-        try refreshPortfolios(portfolios, from: effectiveDate, in: context)
+        // The deletion is already saved, so a failure here is a warning, not an error.
+        do {
+            try refreshPortfolios(portfolios, from: effectiveDate, in: context)
+        } catch {
+            context.rollback()
+            processingIssue = error.localizedDescription
+        }
         return processingIssue
     }
 
