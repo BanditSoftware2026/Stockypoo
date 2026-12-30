@@ -286,6 +286,39 @@ final class StockClassificationTests: XCTestCase {
         XCTAssertNil(events.first?.value(forKey: "actionTypeRawValue"))
     }
 
+
+    func testMigrationLeavesExistingTradesWithoutASource() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".sqlite")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let oldStore = try loadContainer(model: "StockypooV16", at: url)
+        let context = oldStore.viewContext
+        func insert(_ entity: String) -> NSManagedObject {
+            let object = NSEntityDescription.insertNewObject(forEntityName: entity, into: context)
+            object.setValue(UUID(), forKey: "id")
+            return object
+        }
+        let stock = insert("Stock")
+        for key in ["symbol", "companyName", "exchangeCode", "countryCode"] { stock.setValue("X", forKey: key) }
+        let portfolio = insert("Portfolio")
+        portfolio.setValue("X", forKey: "name")
+        portfolio.setValue(Date(timeIntervalSince1970: 0), forKey: "createdAt")
+        let trade = insert("TradeTransaction")
+        trade.setValue(stock, forKey: "stock")
+        trade.setValue(portfolio, forKey: "portfolio")
+        trade.setValue(Date(timeIntervalSince1970: 0), forKey: "executedAt")
+        trade.setValue(Date(timeIntervalSince1970: 0), forKey: "marketPriceAsOf")
+        try context.save()
+        for store in oldStore.persistentStoreCoordinator.persistentStores {
+            try oldStore.persistentStoreCoordinator.remove(store)
+        }
+
+        let newStore = try loadContainer(model: "StockypooV17", at: url)
+        let trades = try newStore.viewContext.fetch(NSFetchRequest<NSManagedObject>(entityName: "TradeTransaction"))
+        XCTAssertEqual(trades.count, 1)
+        XCTAssertNil(trades.first?.value(forKey: "sourceIdentifier"))
+    }
+
     private func loadContainer(model name: String, at url: URL) throws -> NSPersistentContainer {
         let modelURL = try XCTUnwrap(Bundle(for: PersistenceController.self).url(forResource: name, withExtension: "mom", subdirectory: "Stockypoo.momd"))
         let model = try XCTUnwrap(NSManagedObjectModel(contentsOf: modelURL))
