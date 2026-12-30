@@ -113,6 +113,11 @@ struct StockClassificationSection: View {
     }
 
     private func saveManual(sector: String, industry: String) {
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            message = DataActivityCoordinator.clearingMessage
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         do {
             try StockClassificationService(context: context)
                 .saveManual(sector: sector, industry: industry, for: stock)
@@ -136,7 +141,11 @@ struct StockClassificationSection: View {
         isRefreshing = true
         message = nil
         Task { @MainActor in
-            guard DataActivityCoordinator.shared.beginActivity() else { isRefreshing = false; return }
+            guard DataActivityCoordinator.shared.beginActivity() else {
+                message = DataActivityCoordinator.clearingMessage
+                isRefreshing = false
+                return
+            }
             defer { DataActivityCoordinator.shared.endActivity() }
             message = await refreshedMessage()
             isRefreshing = false
