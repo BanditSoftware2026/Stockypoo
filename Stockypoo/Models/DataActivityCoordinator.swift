@@ -1,11 +1,14 @@
 /// Keeps "Clear all data" and work that writes data from overlapping.
 ///
-/// Any asynchronous task that writes to the store calls `beginActivity()`
-/// before starting, and `endActivity()` when it finishes if that returned true.
+/// Anything that writes to a cleared entity, synchronously or not, calls
+/// `beginActivity()` first, and `endActivity()` if that returned true.
 @MainActor
 final class DataActivityCoordinator {
 
     static let shared = DataActivityCoordinator()
+
+    /// Shown when a change is refused because a reset is running.
+    static let clearingMessage = "Data is being cleared. Please try again shortly."
 
     private var activityCount = 0
     private var isClearing = false
