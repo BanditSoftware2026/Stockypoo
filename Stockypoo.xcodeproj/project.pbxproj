@@ -78,6 +78,7 @@
 		C20000000000000000000001 /* SellInvestmentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20000000000000000000002 /* SellInvestmentView.swift */; };
 		CD0100000000000000000001 /* ClearAllDataService.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD0100000000000000000002 /* ClearAllDataService.swift */; };
 		CD0200000000000000000001 /* ClearAllDataSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD0200000000000000000002 /* ClearAllDataSection.swift */; };
+		FC0E00000000000000000001 /* Section104Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC0E00000000000000000002 /* Section104Tests.swift */; };
 		CD0300000000000000000001 /* ClearAllDataServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD0300000000000000000002 /* ClearAllDataServiceTests.swift */; };
 		CD0400000000000000000001 /* DataActivityCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD0400000000000000000002 /* DataActivityCoordinator.swift */; };
 		CD0500000000000000000001 /* DataActivityCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD0500000000000000000002 /* DataActivityCoordinatorTests.swift */; };
@@ -225,6 +226,7 @@
 		C70000000000000000000002 /* StockypooV7.xcdatamodel */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcdatamodel; path = StockypooV7.xcdatamodel; sourceTree = "<group>"; };
 		CD0100000000000000000002 /* ClearAllDataService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClearAllDataService.swift; sourceTree = "<group>"; };
 		CD0200000000000000000002 /* ClearAllDataSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClearAllDataSection.swift; sourceTree = "<group>"; };
+		FC0E00000000000000000002 /* Section104Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Section104Tests.swift; sourceTree = "<group>"; };
 		CD0300000000000000000002 /* ClearAllDataServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClearAllDataServiceTests.swift; sourceTree = "<group>"; };
 		CD0400000000000000000002 /* DataActivityCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataActivityCoordinator.swift; sourceTree = "<group>"; };
 		CD0500000000000000000002 /* DataActivityCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataActivityCoordinatorTests.swift; sourceTree = "<group>"; };
@@ -482,6 +484,7 @@
 				C10000000000000000000004 /* PortfolioPerformanceSnapshotServiceTests.swift */,
 				D70000000000000000000002 /* MarketDataStockSplitSyncServiceTests.swift */,
 				FB0000000000000000000002 /* DividendForecastServiceTests.swift */,
+				FC0E00000000000000000002 /* Section104Tests.swift */,
 				CD0300000000000000000002 /* ClearAllDataServiceTests.swift */,
 				CD0500000000000000000002 /* DataActivityCoordinatorTests.swift */,
 				FC0000000000000000000006 /* PortfolioRiskCalculatorTests.swift */,
@@ -695,6 +698,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				FB0000000000000000000001 /* DividendForecastServiceTests.swift in Sources */,
+				FC0E00000000000000000001 /* Section104Tests.swift in Sources */,
 				CD0300000000000000000001 /* ClearAllDataServiceTests.swift in Sources */,
 				CD0500000000000000000001 /* DataActivityCoordinatorTests.swift in Sources */,
 				FC0000000000000000000005 /* PortfolioRiskCalculatorTests.swift in Sources */,
