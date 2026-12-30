@@ -521,7 +521,6 @@ private struct StockDetailView: View {
                     showingError = true
                     return
                 }
-                defer { DataActivityCoordinator.shared.endActivity() }
                 stock.isWatchlisted = newValue
                 do {
                     try context.save()
