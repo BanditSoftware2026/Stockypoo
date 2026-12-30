@@ -2,6 +2,8 @@ import Foundation
 import CoreData
 import SwiftUI
 
+@MainActor
+
 struct PortfolioDiversificationView: View {
     @Environment(\.managedObjectContext) private var context
     @FetchRequest(sortDescriptors: [NSSortDescriptor(key: "name", ascending: true)])
@@ -146,7 +148,6 @@ struct PortfolioDiversificationView: View {
         syncMessage = nil
         syncTask = Task { @MainActor in
             guard DataActivityCoordinator.shared.beginActivity() else { isSyncingBenchmarks = false; return }
-            defer { DataActivityCoordinator.shared.endActivity() }
             var message: String?
             var wasCancelled = false
             do {
@@ -164,6 +165,7 @@ struct PortfolioDiversificationView: View {
             }
             isSyncingBenchmarks = false
             syncTask = nil
+            DataActivityCoordinator.shared.endActivity()
             guard !wasCancelled else { return }
             syncMessage = message
             refresh()
