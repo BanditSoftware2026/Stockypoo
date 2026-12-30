@@ -601,7 +601,7 @@ struct ManualCorporateActionsView: View {
             let issue = try await ManualCorporateActionDeletionService()
                 .deleteCashAcquisition(containing: sale, in: context)
             message = issue.map {
-                "Acquisition removed. Reprocessing affected dividends needs attention: \($0)"
+                "Acquisition removed, but updating dividends or performance needs attention: \($0)"
             } ?? "Acquisition removed. Shares, cash, dividends, tax and performance history have been recalculated."
         } catch {
             errorMessage = error.localizedDescription
