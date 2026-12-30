@@ -3,6 +3,7 @@ import CoreData
 
 /// Sector and industry for one catalogue stock: provider values, manual
 /// overrides and an explicit provider refresh.
+@MainActor
 struct StockClassificationSection: View {
     @Environment(\.managedObjectContext) private var context
     @ObservedObject var stock: Stock
@@ -146,9 +147,9 @@ struct StockClassificationSection: View {
                 isRefreshing = false
                 return
             }
-            defer { DataActivityCoordinator.shared.endActivity() }
             message = await refreshedMessage()
             isRefreshing = false
+            DataActivityCoordinator.shared.endActivity()
         }
     }
 
