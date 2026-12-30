@@ -75,7 +75,11 @@ private enum MarketDataBackgroundSync {
     private static func handle(_ task: BGProcessingTask) {
         scheduleNextDay()
 
-        let operation = Task {
+        let operation = Task { @MainActor in
+            guard DataActivityCoordinator.shared.beginActivity() else {
+                task.setTaskCompleted(success: false)
+                return
+            }
             do {
                 try await synchronisePendingMarketData()
                 task.setTaskCompleted(success: true)
@@ -85,6 +89,7 @@ private enum MarketDataBackgroundSync {
                 backgroundSyncLogger.error("Market data background sync failed: \(error.localizedDescription, privacy: .public)")
                 task.setTaskCompleted(success: false)
             }
+            DataActivityCoordinator.shared.endActivity()
         }
 
         task.expirationHandler = {

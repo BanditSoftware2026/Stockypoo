@@ -1,6 +1,8 @@
 import SwiftUI
 import CoreData
 
+@MainActor
+
 struct BuyInvestmentView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -334,6 +336,7 @@ struct BuyInvestmentView: View {
         return "This price is from \(date) and may be out of date. Check it before trading." + reason
     }
 
+    
     private func loadMarketPrice(forceRefresh: Bool = false) {
         guard let stock = selectedStock else { return }
 
@@ -342,7 +345,12 @@ struct BuyInvestmentView: View {
         priceFetchError = nil
         exchangeRateDate = nil
 
-        Task {
+        Task { @MainActor in
+            guard DataActivityCoordinator.shared.beginActivity() else {
+                isLoadingPrice = false
+                return
+            }
+
             do {
                 let isOutdated = latestStoredPrice(
                     for: stock,
@@ -451,8 +459,10 @@ struct BuyInvestmentView: View {
             }
 
             isLoadingPrice = false
+            DataActivityCoordinator.shared.endActivity()
         }
     }
+
 
     private func latestStoredPrice(for stock: Stock, onOrBefore date: Date) -> DailyPriceBar? {
         let request: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
@@ -483,6 +493,11 @@ struct BuyInvestmentView: View {
             return
         }
 
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            errorMessage = DataActivityCoordinator.clearingMessage
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         isPurchasing = true
         do {
             let result = try InvestmentPurchaseService().purchase(

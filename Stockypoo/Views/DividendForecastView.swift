@@ -25,6 +25,7 @@ private struct DividendForecastMonth: Identifiable {
     }
 }
 
+@MainActor
 struct DividendForecastView: View {
     @Environment(\.managedObjectContext) private var context
 
@@ -336,6 +337,7 @@ struct DividendForecastView: View {
         let forecastDate = Date()
 
         Task { @MainActor in
+            guard DataActivityCoordinator.shared.beginActivity() else { isRefreshing = false; return }
             await ExchangeRatePreparationService().prepareRates(
                 for: currentPortfolios,
                 asOf: forecastDate,
@@ -357,6 +359,7 @@ struct DividendForecastView: View {
             }
 
             isRefreshing = false
+            DataActivityCoordinator.shared.endActivity()
         }
     }
 }

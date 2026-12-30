@@ -9,6 +9,7 @@ private let portfolioViewLogger = Logger(
     category: "PortfolioViews"
 )
 
+@MainActor
 struct ContentView: View {
 
     @Environment(\.managedObjectContext) private var context
@@ -175,6 +176,7 @@ struct ContentView: View {
         let currentPortfolios = activePortfolios
         isRecordingDailySnapshots = true
         Task { @MainActor in
+            guard DataActivityCoordinator.shared.beginActivity() else { isRecordingDailySnapshots = false; return }
             await ExchangeRatePreparationService().prepareRates(
                 for: currentPortfolios,
                 asOf: snapshotDate,
@@ -196,6 +198,7 @@ struct ContentView: View {
             }
 
             isRecordingDailySnapshots = false
+            DataActivityCoordinator.shared.endActivity()
         }
     }
 
@@ -387,6 +390,12 @@ struct ContentView: View {
     private func deleteArchivedPortfolio() {
         guard let portfolio = portfolioToDelete, portfolio.isArchived else { return }
 
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            deleteErrorMessage = DataActivityCoordinator.clearingMessage
+            showingDeleteError = true
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         let deletedID = portfolio.id
         context.delete(portfolio)
 
@@ -409,6 +418,7 @@ struct ContentView: View {
     }
 }
 
+@MainActor
 private struct PortfolioRow: View {
 
     @Environment(\.managedObjectContext) private var context
@@ -540,6 +550,9 @@ private struct PortfolioRow: View {
         let valuationDate = Date()
 
         Task { @MainActor in
+            // A reset may have deleted this portfolio before the task started.
+            guard portfolio.managedObjectContext != nil else { return }
+            guard DataActivityCoordinator.shared.beginActivity() else { return }
             await ExchangeRatePreparationService().prepareRates(
                 for: [portfolio],
                 asOf: valuationDate,
@@ -569,6 +582,7 @@ private struct PortfolioRow: View {
                     }
                     valuationMessage = "Incomplete valuation: " + issues.joined(separator: ", ") +
                         ". The last calculated value is retained where available."
+                    DataActivityCoordinator.shared.endActivity()
                     return
                 }
 
@@ -581,9 +595,11 @@ private struct PortfolioRow: View {
                 portfolioViewLogger.error("Refreshing portfolio valuation failed: \(error.localizedDescription, privacy: .public)")
                 valuationMessage = "Unable to recalculate the valuation. The last calculated value is retained where available."
             }
+            DataActivityCoordinator.shared.endActivity()
         }
     }
 }
+@MainActor
 private struct NewPortfolioView: View {
 
     @Environment(\.managedObjectContext) private var context
@@ -694,6 +710,12 @@ private struct NewPortfolioView: View {
             return
         }
 
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            alertMessage = DataActivityCoordinator.clearingMessage
+            showingAlert = true
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         Portfolio(
             context: context,
             name: trimmedName,
@@ -782,6 +804,7 @@ private struct PortfolioPerformanceChartPoint: Identifiable {
     var id: Date { date }
 }
 
+@MainActor
 private struct PortfolioPerformanceView: View {
 
     @Environment(\.managedObjectContext) private var context
@@ -899,6 +922,8 @@ private struct PortfolioPerformanceView: View {
         indices: [MarketIndex]
     ) async {
         defer { isSyncingBenchmarks = false }
+        guard DataActivityCoordinator.shared.beginActivity() else { return }
+        defer { DataActivityCoordinator.shared.endActivity() }
 
         do {
             let syncResult = try await MarketIndexRefreshService().refresh(
@@ -1125,6 +1150,8 @@ private struct PortfolioPerformanceView: View {
         // Don't write snapshots while the CGT cash migration is still
         // rewriting them from another context.
         await PersistenceController.shared.waitForTaxCashMigration()
+        guard DataActivityCoordinator.shared.beginActivity() else { return }
+        defer { DataActivityCoordinator.shared.endActivity() }
 
         let portfolioIDs = Array(Set(
             portfolios
@@ -1579,6 +1606,7 @@ private struct PortfolioPerformanceView: View {
 
 
 #if DEBUG
+@MainActor
 private struct PerformanceHistoryGeneratorView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -1688,6 +1716,11 @@ private struct PerformanceHistoryGeneratorView: View {
 
     private func generateHistory() {
         guard !targetPortfolios.isEmpty else { return }
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            message = DataActivityCoordinator.clearingMessage
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         isWorking = true
         message = nil
 
@@ -1826,6 +1859,11 @@ private struct PerformanceHistoryGeneratorView: View {
     }
 
     private func clearHistory() {
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            message = DataActivityCoordinator.clearingMessage
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         isWorking = true
         let ids = generatedSnapshotIDs.compactMap(UUID.init(uuidString:))
         let request: NSFetchRequest<PortfolioPerformanceSnapshot> = PortfolioPerformanceSnapshot.fetchRequest()

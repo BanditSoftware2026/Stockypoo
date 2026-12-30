@@ -2,6 +2,7 @@ import SwiftUI
 import Charts
 import CoreData
 
+@MainActor
 struct PortfolioDetailView: View {
 
     @Environment(\.managedObjectContext) private var context
@@ -220,6 +221,7 @@ struct PortfolioDetailView: View {
         priceRefreshFailures = []
 
         Task { @MainActor in
+            guard DataActivityCoordinator.shared.beginActivity() else { isRefreshingPrices = false; return }
             if let marketValuation {
                 priceRefreshFailures = await StalePriceRefreshService().refresh(
                     marketValuation,
@@ -228,6 +230,7 @@ struct PortfolioDetailView: View {
             }
             refreshMarketValuation()
             isRefreshingPrices = false
+            DataActivityCoordinator.shared.endActivity()
         }
     }
 
@@ -235,6 +238,7 @@ struct PortfolioDetailView: View {
         let valuationDate = Date()
 
         Task { @MainActor in
+            guard DataActivityCoordinator.shared.beginActivity() else { return }
             await ExchangeRatePreparationService().prepareRates(
                 for: [portfolio],
                 asOf: valuationDate,
@@ -266,6 +270,7 @@ struct PortfolioDetailView: View {
                 marketValuation = nil
                 marketValuationErrorMessage = error.localizedDescription
             }
+            DataActivityCoordinator.shared.endActivity()
         }
     }
 
@@ -1212,6 +1217,12 @@ struct PortfolioDetailView: View {
     }
 
     private func archivePortfolio() {
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            errorMessage = DataActivityCoordinator.clearingMessage
+            showingError = true
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         do {
             portfolio.archive()
             try context.save()
@@ -1223,6 +1234,12 @@ struct PortfolioDetailView: View {
     }
 
     private func restorePortfolio() {
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            errorMessage = DataActivityCoordinator.clearingMessage
+            showingError = true
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         do {
             portfolio.restoreFromArchive()
             try context.save()
@@ -1619,6 +1636,7 @@ private struct InformationRow: View {
 }
 
 
+@MainActor
 private struct PortfolioEditView: View {
 
     @Environment(\.managedObjectContext) private var context
@@ -1697,6 +1715,12 @@ private struct PortfolioEditView: View {
     }
 
     private func saveChanges() {
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            errorMessage = DataActivityCoordinator.clearingMessage
+            showingError = true
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         portfolio.name = trimmedName
         portfolio.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         if canEditStartDate {

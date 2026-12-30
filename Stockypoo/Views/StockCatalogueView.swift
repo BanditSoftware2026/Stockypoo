@@ -2,6 +2,7 @@ import SwiftUI
 import CoreData
 import Charts
 
+@MainActor
 struct StockCatalogueView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -123,6 +124,11 @@ struct StockCatalogueView: View {
     }
 
     private func removeFromCatalogue(_ stock: Stock) {
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            removalError = DataActivityCoordinator.clearingMessage
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         let request: NSFetchRequest<Holding> = Holding.fetchRequest()
         request.fetchLimit = 1
         request.predicate = NSPredicate(
@@ -196,6 +202,7 @@ private struct StockCatalogueRow: View {
     }
 }
 
+@MainActor
 private struct StockDetailView: View {
     @Environment(\.managedObjectContext) private var context
     @ObservedObject var stock: Stock
@@ -463,9 +470,15 @@ private struct StockDetailView: View {
                                 ?? Date()
                         },
                         set: { newDate in
-                            holding.openingBalanceDate = UTCDateBoundary.localCalendarDayAsUTC(for: newDate)
+                            guard DataActivityCoordinator.shared.beginActivity() else {
+                                errorMessage = DataActivityCoordinator.clearingMessage
+                                showingError = true
+                                return
+                            }
+                                            holding.openingBalanceDate = UTCDateBoundary.localCalendarDayAsUTC(for: newDate)
                             holding.needsOpeningBalanceDateReview = false
                             saveHoldingDate()
+                            DataActivityCoordinator.shared.endActivity()
                         }
                     ),
                     displayedComponents: .date
@@ -503,6 +516,11 @@ private struct StockDetailView: View {
         Binding(
             get: { stock.isWatchlisted },
             set: { newValue in
+                guard DataActivityCoordinator.shared.beginActivity() else {
+                    errorMessage = DataActivityCoordinator.clearingMessage
+                    showingError = true
+                    return
+                }
                 stock.isWatchlisted = newValue
                 do {
                     try context.save()
@@ -511,6 +529,7 @@ private struct StockDetailView: View {
                     errorMessage = error.localizedDescription
                     showingError = true
                 }
+                DataActivityCoordinator.shared.endActivity()
             }
         )
     }
@@ -545,6 +564,7 @@ private struct StockSearchResult: Identifiable {
 
 }
 
+@MainActor
 private struct AddStockView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -728,6 +748,11 @@ private struct AddStockView: View {
     }
 
     private func save(_ instrument: StockSearchResult) {
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            errorMessage = DataActivityCoordinator.clearingMessage
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         let request: NSFetchRequest<Stock> = Stock.fetchRequest()
         request.predicate = NSPredicate(format: "symbol ==[c] %@", instrument.symbol)
 
@@ -787,10 +812,15 @@ private extension AddStockView {
     func classify(_ stock: Stock) {
         let context = context
         Task { @MainActor in
+            guard DataActivityCoordinator.shared.beginActivity() else { return }
             guard let apiKey = try? MarketDataCredentialStore.credential(for: .londonStrategicEdge),
-                  !apiKey.isEmpty else { return }
+                  !apiKey.isEmpty else {
+                DataActivityCoordinator.shared.endActivity()
+                return
+            }
             _ = try? await StockClassificationService(context: context)
                 .refresh(stock, using: LondonStrategicEdgeProvider(apiKey: apiKey))
+            DataActivityCoordinator.shared.endActivity()
         }
     }
 }

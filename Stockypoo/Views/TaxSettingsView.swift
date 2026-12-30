@@ -1,6 +1,7 @@
 import SwiftUI
 import CoreData
 
+@MainActor
 struct TaxSettingsView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -171,6 +172,8 @@ struct TaxSettingsView: View {
                 .fontWeight(.semibold)
                 .disabled(selectedRules == nil || settings == nil)
             }
+
+            ClearAllDataSection(onCleared: { dismiss() })
         }
         .navigationTitle("Tax & Bank Settings")
         .navigationBarTitleDisplayMode(.inline)
@@ -204,6 +207,11 @@ struct TaxSettingsView: View {
     }
 
     private func saveSettings() {
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            errorMessage = DataActivityCoordinator.clearingMessage
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         guard let rules = selectedRules,
               let settings,
               let exemption = decimal(exemptionText),

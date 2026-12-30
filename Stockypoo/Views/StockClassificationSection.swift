@@ -3,6 +3,7 @@ import CoreData
 
 /// Sector and industry for one catalogue stock: provider values, manual
 /// overrides and an explicit provider refresh.
+@MainActor
 struct StockClassificationSection: View {
     @Environment(\.managedObjectContext) private var context
     @ObservedObject var stock: Stock
@@ -113,6 +114,11 @@ struct StockClassificationSection: View {
     }
 
     private func saveManual(sector: String, industry: String) {
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            message = DataActivityCoordinator.clearingMessage
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         do {
             try StockClassificationService(context: context)
                 .saveManual(sector: sector, industry: industry, for: stock)
@@ -136,8 +142,14 @@ struct StockClassificationSection: View {
         isRefreshing = true
         message = nil
         Task { @MainActor in
+            guard DataActivityCoordinator.shared.beginActivity() else {
+                message = DataActivityCoordinator.clearingMessage
+                isRefreshing = false
+                return
+            }
             message = await refreshedMessage()
             isRefreshing = false
+            DataActivityCoordinator.shared.endActivity()
         }
     }
 

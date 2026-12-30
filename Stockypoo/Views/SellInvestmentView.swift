@@ -1,6 +1,7 @@
 import SwiftUI
 import CoreData
 
+@MainActor
 struct SellInvestmentView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -426,8 +427,13 @@ struct SellInvestmentView: View {
         errorMessage = nil
         priceFetchError = nil
         exchangeRateDate = nil
+        
+        Task { @MainActor in
+            guard DataActivityCoordinator.shared.beginActivity() else {
+                isLoadingPrice = false
+                return
+            }
 
-        Task {
             do {
                 let isOutdated = latestStoredPrice(for: stock)?.tradingDate.map {
                     ExpectedClosingDate.isOutdated($0, forTradeOn: Date())
@@ -530,6 +536,7 @@ struct SellInvestmentView: View {
             }
 
             isLoadingPrice = false
+            DataActivityCoordinator.shared.endActivity()
         }
     }
 
@@ -553,6 +560,11 @@ struct SellInvestmentView: View {
             return
         }
 
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            errorMessage = DataActivityCoordinator.clearingMessage
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         isSelling = true
         do {
             let result = try InvestmentSaleService().sell(

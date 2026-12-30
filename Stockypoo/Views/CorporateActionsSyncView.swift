@@ -1,6 +1,7 @@
 import SwiftUI
 import CoreData
 
+@MainActor
 struct CorporateActionsSyncView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var startDate: Date
@@ -209,7 +210,10 @@ struct CorporateActionsSyncView: View {
         currentDividendStock = ""
 
         Task {
-            defer { isSyncingDividends = false }
+            guard DataActivityCoordinator.shared.beginActivity() else {
+                isSyncingDividends = false
+                return
+            }
             let syncContext = PersistenceController.shared.container.newBackgroundContext()
             syncContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
             do {
@@ -271,6 +275,8 @@ struct CorporateActionsSyncView: View {
                 showingError = true
                 dividendProgress = "Failed"
             }
+            isSyncingDividends = false
+            DataActivityCoordinator.shared.endActivity()
         }
     }
 
@@ -283,7 +289,10 @@ struct CorporateActionsSyncView: View {
         currentSplitStock = ""
 
         Task {
-            defer { isSyncingSplits = false }
+            guard DataActivityCoordinator.shared.beginActivity() else {
+                isSyncingSplits = false
+                return
+            }
             let syncContext = PersistenceController.shared.container.newBackgroundContext()
             syncContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
             do {
@@ -322,6 +331,8 @@ struct CorporateActionsSyncView: View {
                 showingError = true
                 splitProgress = "Failed"
             }
+            isSyncingSplits = false
+            DataActivityCoordinator.shared.endActivity()
         }
     }
 }
@@ -337,6 +348,7 @@ private enum CorporateActionsSyncError: LocalizedError {
     }
 }
 
+@MainActor
 struct ManualCorporateActionsView: View {
     @Environment(\.managedObjectContext) private var context
 
@@ -495,6 +507,12 @@ struct ManualCorporateActionsView: View {
     @MainActor
     private func deleteDividend(_ event: MarketDividendEvent) async {
         guard !isDeleting else { return }
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            errorMessage = DataActivityCoordinator.clearingMessage
+            showingError = true
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         isDeleting = true
         defer {
             isDeleting = false
@@ -514,6 +532,12 @@ struct ManualCorporateActionsView: View {
     @MainActor
     private func deleteSplit(_ split: StockSplitEvent) async {
         guard !isDeleting else { return }
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            errorMessage = DataActivityCoordinator.clearingMessage
+            showingError = true
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         isDeleting = true
         defer {
             isDeleting = false
@@ -531,6 +555,7 @@ struct ManualCorporateActionsView: View {
     }
 }
 
+@MainActor
 struct ManualDividendView: View {
     @Environment(\.managedObjectContext) private var context
     @FetchRequest(sortDescriptors: [NSSortDescriptor(key: "symbol", ascending: true)])
@@ -585,6 +610,11 @@ struct ManualDividendView: View {
     private func save() async {
         guard !isSaving, let stockID, let amount,
               let stock = stocks.first(where: { $0.objectID == stockID }) else { return }
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            message = DataActivityCoordinator.clearingMessage
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         isSaving = true
         do {
             let event = try ManualDividendService().add(
@@ -611,6 +641,7 @@ struct ManualDividendView: View {
     }
 }
 
+@MainActor
 struct ManualStockSplitView: View {
     @Environment(\.managedObjectContext) private var context
     @FetchRequest(sortDescriptors: [NSSortDescriptor(key: "symbol", ascending: true)])
@@ -670,6 +701,11 @@ struct ManualStockSplitView: View {
               let new = number(newShares),
               let old = number(oldShares),
               let stock = stocks.first(where: { $0.objectID == stockID }) else { return }
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            message = DataActivityCoordinator.clearingMessage
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         do {
             try ManualStockSplitService().add(
                 stock: stock,
