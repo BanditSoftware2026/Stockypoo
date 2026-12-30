@@ -206,6 +206,11 @@ struct TaxSettingsView: View {
     }
 
     private func saveSettings() {
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            errorMessage = DataActivityCoordinator.clearingMessage
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         guard let rules = selectedRules,
               let settings,
               let exemption = decimal(exemptionText),
