@@ -18,6 +18,11 @@ public class PortfolioBenchmark: NSManagedObject {
 
 // MARK: - Return type
 
+enum MarketIndexProviderMarket: String {
+    case indices
+    case commodities
+}
+
 enum IndexReturnType: String, CaseIterable {
     case price
     case totalReturn
@@ -126,6 +131,7 @@ enum MarketIndexCatalogueSeeder {
         let currencyCode: String
         let providerSymbol: String
         let providerReturnType: IndexReturnType
+        let providerMarket: MarketIndexProviderMarket = .indices
     }
 
     private static let definitions: [Definition] = [
@@ -219,6 +225,126 @@ enum MarketIndexCatalogueSeeder {
             providerSymbol: "MXEF",
             providerReturnType: .price
         )
+
+        Definition(
+            name: "Dow Jones Commodity Index",
+            symbol: "DJCI",
+            market: "Global",
+            countryCode: "001",
+            currencyCode: CurrencyCode.usd,
+            providerSymbol: "DJCI",
+            providerReturnType: .price
+        ),
+        Definition(
+            name: "Gold",
+            symbol: "XAU",
+            market: "Commodities · Precious Metals",
+            countryCode: "001",
+            currencyCode: CurrencyCode.usd,
+            providerSymbol: "XAU/USD",
+            providerReturnType: .price,
+            providerMarket: .commodities
+        ),
+        Definition(
+            name: "Silver",
+            symbol: "XAG",
+            market: "Commodities · Precious Metals",
+            countryCode: "001",
+            currencyCode: CurrencyCode.usd,
+            providerSymbol: "XAG/USD",
+            providerReturnType: .price,
+            providerMarket: .commodities
+        ),
+        Definition(
+            name: "Copper",
+            symbol: "XCU",
+            market: "Commodities · Industrial Metals",
+            countryCode: "001",
+            currencyCode: CurrencyCode.usd,
+            providerSymbol: "XCU/USD",
+            providerReturnType: .price,
+            providerMarket: .commodities
+        ),
+        Definition(
+            name: "Platinum",
+            symbol: "XPT",
+            market: "Commodities · Precious Metals",
+            countryCode: "001",
+            currencyCode: CurrencyCode.usd,
+            providerSymbol: "XPT/USD",
+            providerReturnType: .price,
+            providerMarket: .commodities
+        ),
+        Definition(
+            name: "Palladium",
+            symbol: "XPD",
+            market: "Commodities · Precious Metals",
+            countryCode: "001",
+            currencyCode: CurrencyCode.usd,
+            providerSymbol: "XPD/USD",
+            providerReturnType: .price,
+            providerMarket: .commodities
+        ),
+        Definition(
+            name: "Brent Crude Oil",
+            symbol: "BCO",
+            market: "Commodities · Energy",
+            countryCode: "001",
+            currencyCode: CurrencyCode.usd,
+            providerSymbol: "BCO/USD",
+            providerReturnType: .price,
+            providerMarket: .commodities
+        ),
+        Definition(
+            name: "WTI Crude Oil",
+            symbol: "WTICO",
+            market: "Commodities · Energy",
+            countryCode: "001",
+            currencyCode: CurrencyCode.usd,
+            providerSymbol: "WTICO/USD",
+            providerReturnType: .price,
+            providerMarket: .commodities
+        ),
+        Definition(
+            name: "Natural Gas",
+            symbol: "NATGAS",
+            market: "Commodities · Energy",
+            countryCode: "001",
+            currencyCode: CurrencyCode.usd,
+            providerSymbol: "NATGAS/USD",
+            providerReturnType: .price,
+            providerMarket: .commodities
+        ),
+        Definition(
+            name: "Corn",
+            symbol: "CORN",
+            market: "Commodities · Agriculture",
+            countryCode: "001",
+            currencyCode: CurrencyCode.usd,
+            providerSymbol: "CORN/USD",
+            providerReturnType: .price,
+            providerMarket: .commodities
+        ),
+        Definition(
+            name: "Soybeans",
+            symbol: "SOYBN",
+            market: "Commodities · Agriculture",
+            countryCode: "001",
+            currencyCode: CurrencyCode.usd,
+            providerSymbol: "SOYBN/USD",
+            providerReturnType: .price,
+            providerMarket: .commodities
+        ),
+        Definition(
+            name: "Wheat",
+            symbol: "WHEAT",
+            market: "Commodities · Agriculture",
+            countryCode: "001",
+            currencyCode: CurrencyCode.usd,
+            providerSymbol: "WHEAT/USD",
+            providerReturnType: .price,
+            providerMarket: .commodities
+        ),
     ]
 
     static func seedIfNeeded(in context: NSManagedObjectContext) throws {
@@ -425,6 +551,7 @@ protocol MarketIndexDataProvider {
     func fetchDailyIndexPrices(
         symbol: String,
         currencyCode: String,
+        market: MarketIndexProviderMarket,
         from startDate: Date,
         through endDate: Date
     ) async throws -> [MarketIndexPricePoint]
@@ -460,6 +587,7 @@ struct MarketIndexSyncService {
         let symbol: String
         let currencyCode: String
         let returnType: IndexReturnType
+        let providerMarket: MarketIndexProviderMarket
     }
 
     func synchronise(
@@ -482,6 +610,7 @@ struct MarketIndexSyncService {
                 let points = try await provider.fetchDailyIndexPrices(
                     symbol: target.symbol,
                     currencyCode: target.currencyCode,
+                    market: target.providerMarket,
                     from: startDate,
                     through: endDate
                 )
@@ -522,7 +651,8 @@ struct MarketIndexSyncService {
             name: index.name ?? symbol,
             symbol: symbol,
             currencyCode: currencyCode,
-            returnType: index.providerReturnType
+            returnType: index.providerReturnType,
+            providerMarket: index.market?.hasPrefix("Commodities") == true ? .commodities : .indices
         )
     }
 
