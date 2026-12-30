@@ -555,16 +555,6 @@ private struct StockDetailView: View {
         }
     }
 
-    private func saveHoldingDate() {
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            errorMessage = error.localizedDescription
-            showingError = true
-        }
-    }
-
     private func holdingSummaryText(for holding: Holding) -> String {
         let quantity = (holding.quantity ?? .zero).stringValue
         let cost = (holding.totalCostBasisGBP ?? .zero).decimalValue
