@@ -288,7 +288,6 @@ struct CorporateActionsSyncView: View {
         Task {
             defer { isSyncingSplits = false }
             guard DataActivityCoordinator.shared.beginActivity() else { return }
-            defer { DataActivityCoordinator.shared.endActivity() }
             let syncContext = PersistenceController.shared.container.newBackgroundContext()
             syncContext.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
             do {
