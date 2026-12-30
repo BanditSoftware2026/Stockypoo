@@ -250,7 +250,6 @@ enum MarketIndexCatalogueSeeder {
             currencyCode: CurrencyCode.usd,
             providerSymbol: "XAG/USD",
             providerReturnType: .price,
-            providerMarket: .commodities
         ),
         Definition(
             name: "Copper",
@@ -260,7 +259,6 @@ enum MarketIndexCatalogueSeeder {
             currencyCode: CurrencyCode.usd,
             providerSymbol: "XCU/USD",
             providerReturnType: .price,
-            providerMarket: .commodities
         ),
         Definition(
             name: "Platinum",
@@ -270,7 +268,6 @@ enum MarketIndexCatalogueSeeder {
             currencyCode: CurrencyCode.usd,
             providerSymbol: "XPT/USD",
             providerReturnType: .price,
-            providerMarket: .commodities
         ),
         Definition(
             name: "Palladium",
@@ -280,7 +277,6 @@ enum MarketIndexCatalogueSeeder {
             currencyCode: CurrencyCode.usd,
             providerSymbol: "XPD/USD",
             providerReturnType: .price,
-            providerMarket: .commodities
         ),
         Definition(
             name: "Brent Crude Oil",
@@ -290,7 +286,6 @@ enum MarketIndexCatalogueSeeder {
             currencyCode: CurrencyCode.usd,
             providerSymbol: "BCO/USD",
             providerReturnType: .price,
-            providerMarket: .commodities
         ),
         Definition(
             name: "WTI Crude Oil",
@@ -300,7 +295,6 @@ enum MarketIndexCatalogueSeeder {
             currencyCode: CurrencyCode.usd,
             providerSymbol: "WTICO/USD",
             providerReturnType: .price,
-            providerMarket: .commodities
         ),
         Definition(
             name: "Natural Gas",
@@ -310,7 +304,6 @@ enum MarketIndexCatalogueSeeder {
             currencyCode: CurrencyCode.usd,
             providerSymbol: "NATGAS/USD",
             providerReturnType: .price,
-            providerMarket: .commodities
         ),
         Definition(
             name: "Corn",
@@ -320,7 +313,6 @@ enum MarketIndexCatalogueSeeder {
             currencyCode: CurrencyCode.usd,
             providerSymbol: "CORN/USD",
             providerReturnType: .price,
-            providerMarket: .commodities
         ),
         Definition(
             name: "Soybeans",
@@ -330,7 +322,6 @@ enum MarketIndexCatalogueSeeder {
             currencyCode: CurrencyCode.usd,
             providerSymbol: "SOYBN/USD",
             providerReturnType: .price,
-            providerMarket: .commodities
         ),
         Definition(
             name: "Wheat",
@@ -340,7 +331,6 @@ enum MarketIndexCatalogueSeeder {
             currencyCode: CurrencyCode.usd,
             providerSymbol: "WHEAT/USD",
             providerReturnType: .price,
-            providerMarket: .commodities
         ),
     ]
 
