@@ -39,8 +39,16 @@ enum MarketIndexCategory: String {
         }
     }
 
+    /// Routes broad commodity benchmarks (such as DJCI) through the
+    /// indices endpoint. Only individual commodity price series use
+    /// the commodities endpoint.
     var providerMarket: MarketIndexProviderMarket {
-        isCommodity ? .commodities : .indices
+        switch self {
+        case .metals, .energy, .agriculture:
+            return .commodities
+        case .london, .unitedStates, .europe, .global, .emergingMarkets, .broadCommodities:
+            return .indices
+        }
     }
 
     var sectionTitle: String {
