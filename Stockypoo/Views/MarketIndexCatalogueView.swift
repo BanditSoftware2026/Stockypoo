@@ -1,6 +1,7 @@
 import SwiftUI
 import CoreData
 
+@MainActor
 struct MarketIndexCatalogueView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -79,12 +80,12 @@ struct MarketIndexCatalogueView: View {
                 errorMessage = DataActivityCoordinator.clearingMessage
                 return
             }
-            defer { DataActivityCoordinator.shared.endActivity() }
             do {
                 try MarketIndexCatalogueSeeder.seedIfNeeded(in: context)
             } catch {
                 errorMessage = error.localizedDescription
             }
+            DataActivityCoordinator.shared.endActivity()
         }
     }
 
@@ -109,6 +110,7 @@ struct MarketIndexCatalogueView: View {
                         defer { DataActivityCoordinator.shared.endActivity() }
                         context.delete(benchmark)
                         save()
+                        DataActivityCoordinator.shared.endActivity()
                     } label: {
                         Label("Added", systemImage: "checkmark.circle.fill")
                             .labelStyle(.iconOnly)
