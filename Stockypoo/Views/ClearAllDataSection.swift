@@ -43,11 +43,18 @@ struct ClearAllDataSection: View {
 
     private func clearAllData() {
         guard let coordinator = context.persistentStoreCoordinator else { return }
+        guard DataActivityCoordinator.shared.beginClearing() else {
+            errorMessage = "Data is still being updated. Please try again shortly."
+            return
+        }
         isClearing = true
         errorMessage = nil
 
         Task { @MainActor in
-            defer { isClearing = false }
+            defer {
+                isClearing = false
+                DataActivityCoordinator.shared.endClearing()
+            }
             await PersistenceController.shared.waitForTaxCashMigration()
 
             let background = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
