@@ -364,9 +364,20 @@ struct ManualCorporateActionsView: View {
     )
     private var manualSplits: FetchedResults<StockSplitEvent>
 
+    @FetchRequest(
+        sortDescriptors: [NSSortDescriptor(key: "executedAt", ascending: false)],
+        predicate: NSPredicate(
+            format: "tradeTypeRawValue == %@ AND statusRawValue == %@",
+            TradeType.sell.rawValue,
+            TransactionStatus.completed.rawValue
+        )
+    )
+    private var sales: FetchedResults<TradeTransaction>
+
     private enum DeletionConfirmation {
         case dividend(MarketDividendEvent)
         case split(StockSplitEvent)
+        case sale(TradeTransaction)
 
         var title: String {
             switch self {
@@ -374,6 +385,8 @@ struct ManualCorporateActionsView: View {
                 return "Delete this manual dividend?"
             case .split:
                 return "Delete this manual stock split?"
+            case .sale:
+                return "Delete this stock sale?"
             }
         }
 
@@ -383,6 +396,8 @@ struct ManualCorporateActionsView: View {
                 return "Delete Dividend"
             case .split:
                 return "Delete Stock Split"
+            case .sale:
+                return "Delete Sale"
             }
         }
 
@@ -392,6 +407,8 @@ struct ManualCorporateActionsView: View {
                 return "Any credited cash and its dividend tax entry will be reversed. A matching provider dividend may then be processed instead."
             case .split:
                 return "Holdings, later dividend entitlements, capital gains tax and performance history will be recalculated."
+            case .sale:
+                return "The shares will be restored. Cash, later dividends, capital gains tax and performance history will be recalculated."
             }
         }
     }
@@ -464,6 +481,35 @@ struct ManualCorporateActionsView: View {
                 Text("Manual stock splits")
             }
 
+            Section {
+                if sales.isEmpty {
+                    Text("No stock sales.")
+                        .foregroundColor(.secondary)
+                } else {
+                    ForEach(sales, id: \.objectID) { sale in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("\(sale.stock?.symbol ?? "Stock") — \(sale.executedAt?.formatted(date: .abbreviated, time: .omitted) ?? "Unknown date")")
+                                    .font(.body)
+                                Text("\(sale.quantity?.stringValue ?? "—") shares · \(sale.portfolio?.name ?? "Portfolio")")
+                                    .font(.footnote)
+                                    .foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Button(role: .destructive) {
+                                deletionConfirmation = .sale(sale)
+                            } label: {
+                                Image(systemName: "trash")
+                            }
+                            .disabled(isDeleting || sale.portfolio?.isArchived == true)
+                            .accessibilityLabel("Delete stock sale")
+                        }
+                    }
+                }
+            } header: {
+                Text("Stock sales")
+            }
+
             if let message {
                 Section {
                     Text(message)
@@ -489,6 +535,8 @@ struct ManualCorporateActionsView: View {
                     Task { await deleteDividend(event) }
                 case .split(let split):
                     Task { await deleteSplit(split) }
+                case .sale(let sale):
+                    Task { await deleteSale(sale) }
                 }
             }
             Button("Cancel", role: .cancel) {
@@ -523,6 +571,31 @@ struct ManualCorporateActionsView: View {
             message = issue.map {
                 "Dividend removed. Reprocessing a matching provider event needs attention: \($0)"
             } ?? "Dividend removed. Cash, tax and performance history have been updated."
+        } catch {
+            errorMessage = error.localizedDescription
+            showingError = true
+        }
+    }
+
+    @MainActor
+    private func deleteSale(_ sale: TradeTransaction) async {
+        guard !isDeleting else { return }
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            errorMessage = DataActivityCoordinator.clearingMessage
+            showingError = true
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
+        isDeleting = true
+        defer {
+            isDeleting = false
+        }
+        do {
+            let issue = try await ManualCorporateActionDeletionService()
+                .deleteSale(sale, in: context)
+            message = issue.map {
+                "Sale removed. Reprocessing affected dividends needs attention: \($0)"
+            } ?? "Sale removed. Shares, cash, dividends, tax and performance history have been recalculated."
         } catch {
             errorMessage = error.localizedDescription
             showingError = true
