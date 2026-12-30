@@ -392,6 +392,31 @@ final class MarketIndexSyncServiceTests: XCTestCase {
         try context.count(for: IndexPriceBar.fetchRequest() as NSFetchRequest<IndexPriceBar>)
     }
 
+    func testSeederIncludesLSECommodityBasketAndSupportedCommodityQuotes() throws {
+        let context = PersistenceController(inMemory: true).container.viewContext
+
+        try MarketIndexCatalogueSeeder.seedIfNeeded(in: context)
+
+        let request: NSFetchRequest<MarketIndex> = MarketIndex.fetchRequest()
+        request.predicate = NSPredicate(
+            format: "symbol IN %@",
+            ["DJCI", "XAU", "XAG", "XCU", "BCO", "WTICO", "NATGAS", "CORN", "SOYBN", "WHEAT", "XPT", "XPD"]
+        )
+        let indices = try context.fetch(request)
+        let bySymbol = Dictionary(uniqueKeysWithValues: indices.compactMap {
+            guard let symbol = $0.symbol else { return nil }
+            return (symbol, $0)
+        })
+
+        XCTAssertEqual(bySymbol.count, 12)
+        XCTAssertEqual(bySymbol["DJCI"]?.providerSymbol, "DJCI")
+        XCTAssertEqual(bySymbol["DJCI"]?.market, "Global")
+        XCTAssertEqual(bySymbol["XAU"]?.providerSymbol, "XAU/USD")
+        XCTAssertEqual(bySymbol["XAU"]?.market, "Commodities · Precious Metals")
+        XCTAssertEqual(bySymbol["BCO"]?.providerSymbol, "BCO/USD")
+        XCTAssertEqual(bySymbol["WHEAT"]?.providerSymbol, "WHEAT/USD")
+    }
+
     func testFailingIndexDoesNotStopLaterIndices() async throws {
         let context = PersistenceController(inMemory: true).container.viewContext
         let failing = makeIndex("Alpha", symbol: "AAA", currency: "GBP", in: context)
