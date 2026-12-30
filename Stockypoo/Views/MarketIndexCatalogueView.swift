@@ -75,6 +75,11 @@ struct MarketIndexCatalogueView: View {
             if selectedPortfolioID == nil {
                 selectedPortfolioID = portfolios.first?.objectID
             }
+            guard DataActivityCoordinator.shared.beginActivity() else {
+                errorMessage = DataActivityCoordinator.clearingMessage
+                return
+            }
+            defer { DataActivityCoordinator.shared.endActivity() }
             do {
                 try MarketIndexCatalogueSeeder.seedIfNeeded(in: context)
             } catch {
@@ -97,6 +102,11 @@ struct MarketIndexCatalogueView: View {
             if let portfolio = selectedPortfolio {
                 if let benchmark = benchmark(for: index, in: portfolio) {
                     Button(role: .destructive) {
+                        guard DataActivityCoordinator.shared.beginActivity() else {
+                            errorMessage = DataActivityCoordinator.clearingMessage
+                            return
+                        }
+                        defer { DataActivityCoordinator.shared.endActivity() }
                         context.delete(benchmark)
                         save()
                     } label: {
@@ -107,6 +117,11 @@ struct MarketIndexCatalogueView: View {
                     .help("Remove this index from the portfolio benchmarks")
                 } else {
                     Button {
+                        guard DataActivityCoordinator.shared.beginActivity() else {
+                            errorMessage = DataActivityCoordinator.clearingMessage
+                            return
+                        }
+                        defer { DataActivityCoordinator.shared.endActivity() }
                         _ = PortfolioBenchmark(
                             context: context,
                             portfolio: portfolio,
