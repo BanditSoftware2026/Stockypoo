@@ -343,6 +343,8 @@ struct BuyInvestmentView: View {
         exchangeRateDate = nil
 
         Task {
+            guard DataActivityCoordinator.shared.beginActivity() else { isLoadingPrice = false; return }
+            defer { DataActivityCoordinator.shared.endActivity() }
             do {
                 let isOutdated = latestStoredPrice(
                     for: stock,
