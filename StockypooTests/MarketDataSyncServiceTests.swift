@@ -403,10 +403,11 @@ final class MarketIndexSyncServiceTests: XCTestCase {
             ["DJCI", "XAU", "XAG", "XCU", "BCO", "WTICO", "NATGAS", "CORN", "SOYBN", "WHEAT", "XPT", "XPD"]
         )
         let indices = try context.fetch(request)
-        let bySymbol = Dictionary(uniqueKeysWithValues: indices.compactMap {
-            guard let symbol = $0.symbol else { return nil }
-            return (symbol, $0)
-        })
+        var bySymbol: [String: MarketIndex] = [:]
+        for index in indices {
+            guard let symbol = index.symbol else { continue }
+            bySymbol[symbol] = index
+        }
 
         XCTAssertEqual(bySymbol.count, 12)
         XCTAssertEqual(bySymbol["DJCI"]?.providerSymbol, "DJCI")
