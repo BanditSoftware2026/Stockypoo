@@ -9,6 +9,7 @@ private let portfolioViewLogger = Logger(
     category: "PortfolioViews"
 )
 
+@MainActor
 struct ContentView: View {
 
     @Environment(\.managedObjectContext) private var context
@@ -176,7 +177,6 @@ struct ContentView: View {
         isRecordingDailySnapshots = true
         Task { @MainActor in
             guard DataActivityCoordinator.shared.beginActivity() else { isRecordingDailySnapshots = false; return }
-            defer { DataActivityCoordinator.shared.endActivity() }
             await ExchangeRatePreparationService().prepareRates(
                 for: currentPortfolios,
                 asOf: snapshotDate,
@@ -198,6 +198,7 @@ struct ContentView: View {
             }
 
             isRecordingDailySnapshots = false
+            DataActivityCoordinator.shared.endActivity()
         }
     }
 
@@ -417,6 +418,7 @@ struct ContentView: View {
     }
 }
 
+@MainActor
 private struct PortfolioRow: View {
 
     @Environment(\.managedObjectContext) private var context
@@ -581,6 +583,7 @@ private struct PortfolioRow: View {
                     }
                     valuationMessage = "Incomplete valuation: " + issues.joined(separator: ", ") +
                         ". The last calculated value is retained where available."
+                    DataActivityCoordinator.shared.endActivity()
                     return
                 }
 
@@ -593,9 +596,11 @@ private struct PortfolioRow: View {
                 portfolioViewLogger.error("Refreshing portfolio valuation failed: \(error.localizedDescription, privacy: .public)")
                 valuationMessage = "Unable to recalculate the valuation. The last calculated value is retained where available."
             }
+            DataActivityCoordinator.shared.endActivity()
         }
     }
 }
+@MainActor
 private struct NewPortfolioView: View {
 
     @Environment(\.managedObjectContext) private var context
@@ -800,6 +805,7 @@ private struct PortfolioPerformanceChartPoint: Identifiable {
     var id: Date { date }
 }
 
+@MainActor
 private struct PortfolioPerformanceView: View {
 
     @Environment(\.managedObjectContext) private var context
@@ -1601,6 +1607,7 @@ private struct PortfolioPerformanceView: View {
 
 
 #if DEBUG
+@MainActor
 private struct PerformanceHistoryGeneratorView: View {
     @Environment(\.managedObjectContext) private var context
     @Environment(\.dismiss) private var dismiss
