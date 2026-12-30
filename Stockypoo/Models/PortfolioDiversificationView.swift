@@ -145,6 +145,8 @@ struct PortfolioDiversificationView: View {
         isSyncingBenchmarks = true
         syncMessage = nil
         syncTask = Task { @MainActor in
+            guard DataActivityCoordinator.shared.beginActivity() else { isSyncingBenchmarks = false; return }
+            defer { DataActivityCoordinator.shared.endActivity() }
             var message: String?
             var wasCancelled = false
             do {
