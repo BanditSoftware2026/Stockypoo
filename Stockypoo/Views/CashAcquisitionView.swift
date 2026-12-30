@@ -1,6 +1,8 @@
 import SwiftUI
 import CoreData
 
+@MainActor
+
 struct CashAcquisitionView: View {
     @Environment(\.managedObjectContext) private var context
     @FetchRequest(sortDescriptors: [NSSortDescriptor(key: "symbol", ascending: true)],
