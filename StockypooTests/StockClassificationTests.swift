@@ -308,3 +308,22 @@ private struct StubProvider: CompanyProfileProvider {
     let profile: CompanyProfileClassification?
     func fetchCompanyProfile(symbol: String, countryCode: String, companyName: String, marketCode: String?) async throws -> CompanyProfileClassification? { profile }
 }
+
+ 
+final class CompanyProfileDetailsTests: XCTestCase {
+    func testParsesNumbersTextAndNullMarkers() throws {
+        let json = #"{"rows":[{"ceo":"John Ternus","market_cap":5210374988000,"beta":1.089,"is_etf":0,"cusip":"\\N","phone":null,"website":"https://www.apple.com"}]}"#
+        let details = try XCTUnwrap(CompanyProfileDetails.parse(Data(json.utf8)))
+
+        XCTAssertEqual(details["ceo"], "John Ternus")
+        XCTAssertEqual(details.decimal("market_cap"), Decimal(5_210_374_988_000))
+        XCTAssertEqual(details.flag("is_etf"), false)
+        XCTAssertNil(details["cusip"])
+        XCTAssertNil(details["phone"])
+        XCTAssertEqual(details.websiteURL?.host, "www.apple.com")
+    }
+
+    func testEmptyRowsGiveNoProfile() throws {
+        XCTAssertNil(try CompanyProfileDetails.parse(Data(#"{"rows":[]}"#.utf8)))
+    }
+}

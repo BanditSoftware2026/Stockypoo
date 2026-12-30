@@ -387,6 +387,33 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         companyName: String,
         marketCode: String?
     ) async throws -> CompanyProfileClassification? {
+        guard let catalogueSymbol = try await profileCatalogueSymbol(
+            symbol: symbol, countryCode: countryCode,
+            companyName: companyName, marketCode: marketCode
+        ), let data = try await companyProfilePreview(catalogueSymbol: catalogueSymbol) else { return nil }
+        return try Self.parseCompanyProfilePreview(data)
+    }
+
+    /// Every column of the profile, for the catalogue detail screen.
+    func fetchCompanyProfileDetails(
+        symbol: String,
+        countryCode: String,
+        companyName: String,
+        marketCode: String?
+    ) async throws -> CompanyProfileDetails? {
+        guard let catalogueSymbol = try await profileCatalogueSymbol(
+            symbol: symbol, countryCode: countryCode,
+            companyName: companyName, marketCode: marketCode
+        ), let data = try await companyProfilePreview(catalogueSymbol: catalogueSymbol) else { return nil }
+        return try CompanyProfileDetails.parse(data)
+    }
+
+    private func profileCatalogueSymbol(
+        symbol: String,
+        countryCode: String,
+        companyName: String,
+        marketCode: String?
+    ) async throws -> String? {
         // Profile symbols don't follow the price symbols (Lloyds is LLOY.L,
         // Shell is also SHEL), so take the symbol from the dataset's catalogue.
         // Two words narrow common names; one word is the fallback.
@@ -418,24 +445,23 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
                 companyName: companyName,
                 marketCode: marketCode
             ) {
-                return try await companyProfile(catalogueSymbol: profileSymbol)
+                return profileSymbol
             }
         }
         return nil
     }
 
-    private func companyProfile(catalogueSymbol: String) async throws -> CompanyProfileClassification? {
+    private func companyProfilePreview(catalogueSymbol: String) async throws -> Data? {
         // /v3/reference only lists which profiles exist. The profile itself
         // comes from /v3/reference/preview, whose rows hold sector and industry.
         do {
-            let data = try await requestData(
+            return try await requestData(
                 path: "/v3/reference/preview",
                 queryItems: [
                     URLQueryItem(name: "dataset", value: "company_profiles"),
                     URLQueryItem(name: "symbol", value: catalogueSymbol)
                 ]
             )
-            return try Self.parseCompanyProfilePreview(data)
         } catch LondonStrategicEdgeError.httpStatus(404, let message)
                     where message.contains("data-unavailable") {
             return nil

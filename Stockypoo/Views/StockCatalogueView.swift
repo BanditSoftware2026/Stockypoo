@@ -202,12 +202,23 @@ private struct StockCatalogueRow: View {
     }
 }
 
+private enum StockDetailPage: String, CaseIterable, Identifiable {
+    case overview = "Overview"
+    case company = "Company"
+    case figures = "Figures"
+    case activity = "Activity"
+
+    var id: Self { self }
+}
+
 @MainActor
 private struct StockDetailView: View {
     @Environment(\.managedObjectContext) private var context
     @ObservedObject var stock: Stock
     @State private var showingError = false
     @State private var errorMessage = ""
+    @State private var page = StockDetailPage.overview
+    @State private var profile = CompanyProfileLoadState.idle
 
     @FetchRequest private var priceBars: FetchedResults<DailyPriceBar>
     @FetchRequest private var dividendEvents: FetchedResults<MarketDividendEvent>
@@ -263,16 +274,18 @@ private struct StockDetailView: View {
 
     var body: some View {
         Form {
-            investmentSection
-            if stock.assetType != .commodity {
-                StockClassificationSection(stock: stock)
+            Section {
+                Picker("Details page", selection: $page) {
+                    ForEach(availablePages) { page in
+                        Text(page.rawValue).tag(page)
+                    }
+                }
+                .pickerStyle(.segmented)
             }
-            marketPriceSection
-            priceHistorySection
-            dividendsSection
-            stockSplitsSection
-            holdingsSection
-            watchlistSection
+            pageContent
+        }
+        .onChange(of: page) { newPage in
+            if newPage == .company || newPage == .figures { loadProfileIfNeeded() }
         }
         .navigationTitle(stock.symbol ?? "Investment")
         .navigationBarTitleDisplayMode(.inline)
@@ -280,6 +293,77 @@ private struct StockDetailView: View {
             Button("OK", role: .cancel) { }
         } message: {
             Text(errorMessage)
+        }
+    }
+
+    // Commodities are not companies, so they have no profile pages.
+    private var availablePages: [StockDetailPage] {
+        stock.assetType == .commodity ? [.overview, .activity] : StockDetailPage.allCases
+    }
+
+    @ViewBuilder
+    private var pageContent: some View {
+        switch page {
+        case .overview:
+            investmentSection
+            marketPriceSection
+            priceHistorySection
+            watchlistSection
+        case .company:
+            StockClassificationSection(stock: stock)
+            profileContent { CompanyOverviewSections(details: $0) }
+        case .figures:
+            profileContent { CompanyFigureSections(details: $0) }
+        case .activity:
+            holdingsSection
+            dividendsSection
+            stockSplitsSection
+        }
+    }
+
+    @ViewBuilder
+    private func profileContent<Content: View>(
+        @ViewBuilder content: (CompanyProfileDetails) -> Content
+    ) -> some View {
+        switch profile {
+        case .idle, .loading:
+            Section { ProgressView("Loading company profile…") }
+        case .loaded(let details):
+            content(details)
+        case .notFound:
+            Section { Text("London Strategic Edge has no matching company profile.") }
+        case .failed(let message):
+            Section {
+                Text(message)
+                Button("Try again", action: loadProfile)
+            }
+        }
+    }
+
+    private func loadProfileIfNeeded() {
+        if case .idle = profile { loadProfile() }
+    }
+
+    private func loadProfile() {
+        profile = .loading
+        Task { @MainActor in
+            do {
+                guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
+                      !apiKey.isEmpty else {
+                    profile = .failed(LondonStrategicEdgeError.invalidAPIKey.localizedDescription)
+                    return
+                }
+                let details = try await LondonStrategicEdgeProvider(apiKey: apiKey)
+                    .fetchCompanyProfileDetails(
+                        symbol: stock.symbol ?? "",
+                        countryCode: stock.countryCode ?? "",
+                        companyName: stock.companyName ?? "",
+                        marketCode: stock.marketCode
+                    )
+                profile = details.map(CompanyProfileLoadState.loaded) ?? .notFound
+            } catch {
+                profile = .failed(error.localizedDescription)
+            }
         }
     }
 
