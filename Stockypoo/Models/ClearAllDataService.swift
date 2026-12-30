@@ -30,6 +30,7 @@ struct ClearAllDataService {
 
     /// Deletes in a single save, so a failure leaves all data in place.
     /// Must be called on the context's queue.
+    /// Pass a dedicated context: a failure rolls back all of its pending changes.
     func clearAllData(in context: NSManagedObjectContext) throws {
         do {
             for entityName in Self.clearedEntityNames {
