@@ -334,6 +334,7 @@ struct BuyInvestmentView: View {
         return "This price is from \(date) and may be out of date. Check it before trading." + reason
     }
 
+    
     private func loadMarketPrice(forceRefresh: Bool = false) {
         guard let stock = selectedStock else { return }
 
@@ -342,9 +343,12 @@ struct BuyInvestmentView: View {
         priceFetchError = nil
         exchangeRateDate = nil
 
-        Task {
-            guard DataActivityCoordinator.shared.beginActivity() else { isLoadingPrice = false; return }
-            defer { DataActivityCoordinator.shared.endActivity() }
+        Task { @MainActor in
+            guard DataActivityCoordinator.shared.beginActivity() else {
+                isLoadingPrice = false
+                return
+            }
+
             do {
                 let isOutdated = latestStoredPrice(
                     for: stock,
@@ -453,8 +457,10 @@ struct BuyInvestmentView: View {
             }
 
             isLoadingPrice = false
+            DataActivityCoordinator.shared.endActivity()
         }
     }
+
 
     private func latestStoredPrice(for stock: Stock, onOrBefore date: Date) -> DailyPriceBar? {
         let request: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()

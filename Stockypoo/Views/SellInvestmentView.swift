@@ -426,10 +426,13 @@ struct SellInvestmentView: View {
         errorMessage = nil
         priceFetchError = nil
         exchangeRateDate = nil
+        
+        Task { @MainActor in
+            guard DataActivityCoordinator.shared.beginActivity() else {
+                isLoadingPrice = false
+                return
+            }
 
-        Task {
-            guard DataActivityCoordinator.shared.beginActivity() else { isLoadingPrice = false; return }
-            defer { DataActivityCoordinator.shared.endActivity() }
             do {
                 let isOutdated = latestStoredPrice(for: stock)?.tradingDate.map {
                     ExpectedClosingDate.isOutdated($0, forTradeOn: Date())
