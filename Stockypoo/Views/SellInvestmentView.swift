@@ -555,6 +555,11 @@ struct SellInvestmentView: View {
             return
         }
 
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            errorMessage = DataActivityCoordinator.clearingMessage
+            return
+        }
+        defer { DataActivityCoordinator.shared.endActivity() }
         isSelling = true
         do {
             let result = try InvestmentSaleService().sell(
