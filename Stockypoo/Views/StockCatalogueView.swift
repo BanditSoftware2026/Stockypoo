@@ -545,27 +545,11 @@ private struct StockDetailView: View {
             }
 
             if holding.openingBalanceDate != nil || holding.needsOpeningBalanceDateReview {
-                DatePicker(
+                LabeledContent(
                     "Opening date",
-                    selection: Binding(
-                        get: {
-                            holding.openingBalanceDate
-                                ?? holding.updatedAt
-                                ?? Date()
-                        },
-                        set: { newDate in
-                            guard DataActivityCoordinator.shared.beginActivity() else {
-                                errorMessage = DataActivityCoordinator.clearingMessage
-                                showingError = true
-                                return
-                            }
-                                            holding.openingBalanceDate = UTCDateBoundary.localCalendarDayAsUTC(for: newDate)
-                            holding.needsOpeningBalanceDateReview = false
-                            saveHoldingDate()
-                            DataActivityCoordinator.shared.endActivity()
-                        }
-                    ),
-                    displayedComponents: .date
+                    value: (holding.openingBalanceDate
+                            ?? holding.updatedAt
+                            ?? Date()).formatted(date: .abbreviated, time: .omitted)
                 )
             }
         }
