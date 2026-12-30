@@ -14,6 +14,29 @@ struct StalePriceRefreshService {
             .map(\.stockID))
     }
 
+    /// Fetches and saves a year of closing prices for one catalogue stock.
+    func importHistory(
+        for stock: Stock,
+        using provider: MarketDataProvider,
+        asOf endDate: Date = Date(),
+        in context: NSManagedObjectContext
+    ) async throws {
+        let startDate = Calendar.current.date(byAdding: .year, value: -1, to: endDate) ?? endDate
+        _ = try await MarketDataSyncService().synchronise(
+            stock: stock,
+            from: startDate,
+            through: endDate,
+            using: provider,
+            in: context
+        )
+        try context.save()
+    }
+
+    /// As above, with the provider chosen for the stock.
+    func importHistory(for stock: Stock, in context: NSManagedObjectContext) async throws {
+        try await importHistory(for: stock, using: try provider(for: stock), in: context)
+    }
+
     /// Returns one message for each stock that could not be fetched.
     /// A failure does not stop the remaining stocks.
     func refresh(
