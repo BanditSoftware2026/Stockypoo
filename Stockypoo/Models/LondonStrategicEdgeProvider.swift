@@ -216,18 +216,19 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         return points
     }
 
-    /// Downloads daily index candles from LSE's dedicated indices market.
-    /// The provider symbol identifies either a price or total-return index.
+    /// Downloads daily index or commodity candles from the matching LSE market.
+    /// Commodity quotes use the same daily observation model as index levels.
     func fetchDailyIndexPrices(
         symbol: String,
         currencyCode: String,
+        market: MarketIndexProviderMarket,
         from startDate: Date,
         through endDate: Date
     ) async throws -> [MarketIndexPricePoint] {
         guard startDate <= endDate else { return [] }
 
         let csv = try await requestDailyCSV(
-            market: "indices",
+            market: market.rawValue,
             selector: URLQueryItem(name: "symbol", value: symbol),
             from: Self.utcDateFormatter.string(from: startDate),
             to: Self.utcDateFormatter.string(from: endDate)
