@@ -227,7 +227,7 @@ enum MarketIndexCatalogueSeeder {
         Definition(
             name: "Dow Jones Commodity Index",
             symbol: "DJCI",
-            market: "Global",
+            market: "Commodities · Broad",
             countryCode: "001",
             currencyCode: CurrencyCode.usd,
             providerSymbol: "DJCI",
