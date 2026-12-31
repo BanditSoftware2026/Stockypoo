@@ -1400,9 +1400,20 @@ private struct TransactionDetailRow: View {
                 .foregroundColor(isBuy ? .blue : .orange)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("\(isBuy ? "Bought" : "Sold") \(transaction.stock?.symbol ?? "investment")")
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
+                HStack(spacing: 8) {
+                    Text("\(isBuy ? "Bought" : "Sold") \(transaction.stock?.symbol ?? "investment")")
+                        .font(.subheadline)
+                        .fontWeight(.semibold)
+
+                    if transaction.sourceIdentifier == CashAcquisitionService.sourceIdentifier {
+                        Text("MANUAL")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundColor(.orange)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.orange.opacity(0.12), in: Capsule())
+                    }
+                }
 
                 Text("\(quantity.formatted(.number.precision(.fractionLength(0...4)))) shares · \((transaction.executedAt ?? Date()).formatted(date: .abbreviated, time: .omitted))")
                     .font(.caption)
