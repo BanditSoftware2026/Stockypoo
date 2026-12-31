@@ -55,15 +55,21 @@ final class StalePriceRefreshServiceTests: XCTestCase {
         try context.save()
         let provider = HistoryStubProvider(tradingDate: date(18))
 
+        let localAfternoon = try XCTUnwrap(Calendar.current.date(
+            from: DateComponents(year: 2026, month: 12, day: 21, hour: 15)
+        ))
+
         try await StalePriceRefreshService().importHistory(
-            for: stock, using: provider, asOf: date(21), in: context
+            for: stock, using: provider, asOf: localAfternoon, in: context
         )
 
-        let start = try XCTUnwrap(provider.requestedStart)
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
         XCTAssertEqual(
-            start,
-            Calendar.current.date(byAdding: .year, value: -1, to: date(21))
+            provider.requestedStart,
+            utc.date(from: DateComponents(year: 2025, month: 12, day: 21))
         )
+        XCTAssertEqual(provider.requestedEnd, date(21))
         XCTAssertFalse(context.hasChanges)
         XCTAssertEqual(try context.count(for: DailyPriceBar.fetchRequest()), 1)
     }
@@ -122,6 +128,7 @@ private final class HistoryStubProvider: MarketDataProvider {
     let identifier = "history-stub"
     let tradingDate: Date
     private(set) var requestedStart: Date?
+    private(set) var requestedEnd: Date?
 
     init(tradingDate: Date) {
         self.tradingDate = tradingDate
@@ -133,6 +140,7 @@ private final class HistoryStubProvider: MarketDataProvider {
         through endDate: Date
     ) async throws -> [MarketDataPricePoint] {
         requestedStart = startDate
+        requestedEnd = endDate
         return [MarketDataPricePoint(
             tradingDate: tradingDate,
             openPrice: 1,
