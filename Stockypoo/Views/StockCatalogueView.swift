@@ -403,7 +403,7 @@ private struct StockDetailView: View {
             } else {
                 Label("No market prices imported yet", systemImage: "chart.line.downtrend.xyaxis")
                     .foregroundColor(.secondary)
-                Text("Stockypoo will show the latest closing price here when a licensed market-data feed is connected.")
+                Text("Load price history to display the latest available closing price here.")
                     .font(.footnote)
                     .foregroundColor(.secondary)
             }
