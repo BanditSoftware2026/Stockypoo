@@ -227,8 +227,8 @@ struct BuyInvestmentView: View {
             } else if marketPriceDate != nil, let stock = selectedStock {
                 TextField(
                     MarketDataCurrencyCode.isPence(stock.currencyCode ?? "")
-                        ? "Purchase price per share (pence)"
-                        : "Purchase price per share (\(stock.currencyCode ?? CurrencyCode.gbp))",
+                        ? "Purchase price per \(stock.assetType.unitName) (pence)"
+                        : "Purchase price per \(stock.assetType.unitName) (\(stock.currencyCode ?? CurrencyCode.gbp))",
                     text: $marketPriceText
                 )
                 .keyboardType(.decimalPad)
@@ -295,7 +295,7 @@ struct BuyInvestmentView: View {
     private var quantitySection: some View {
         Section {
 
-            TextField("Number of shares or units", text: $quantityText)
+            TextField("Number of \(selectedStock?.assetType.unitNamePlural ?? "shares or units")", text: $quantityText)
                 .keyboardType(.decimalPad)
         
         } header: {
