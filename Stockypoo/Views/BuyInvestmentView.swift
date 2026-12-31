@@ -427,7 +427,7 @@ struct BuyInvestmentView: View {
                     exchangeRateText = "0.01"
                 } else if MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.gbp) != CurrencyCode.gbp,
                           let date = price.tradingDate {
-                    let baseCurrency = MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.usd)
+                    let baseCurrency = ExchangeRateLookupService.fxCurrencyCode(for: stock.currencyCode ?? CurrencyCode.usd)
                     let lookupService = ExchangeRateLookupService()
                     let lookupDate = Calendar.current.isDateInToday(purchaseDate) ? Date() : date
 
@@ -538,7 +538,7 @@ struct BuyInvestmentView: View {
                     _ = ExchangeRate(
                         context: context,
                         rateDate: rateDay,
-                        baseCurrencyCode: MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.usd),
+                        baseCurrencyCode: ExchangeRateLookupService.fxCurrencyCode(for: stock.currencyCode ?? CurrencyCode.usd),
                         quoteCurrencyCode: CurrencyCode.gbp,
                         rate: exchangeRate,
                         sourceIdentifier: "user-entered"
