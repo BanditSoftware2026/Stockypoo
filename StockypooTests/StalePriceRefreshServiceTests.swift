@@ -42,6 +42,22 @@ final class StalePriceRefreshServiceTests: XCTestCase {
         ))
     }
 
+    @MainActor
+    func testStockWithoutALondonStrategicEdgeMarketIsNotFetched() async throws {
+        let context = PersistenceController(inMemory: true).container.viewContext
+        let stock = makeStock(in: context)
+        stock.marketCode = nil
+        stock.exchangeCode = nil
+        try context.save()
+
+        do {
+            try await StalePriceRefreshService().importHistory(for: stock, in: context)
+            XCTFail("Expected an unsupported market error")
+        } catch {
+            XCTAssertEqual(error as? StalePriceRefreshError, .unsupportedMarket)
+        }
+    }
+
     func testAxisLabelsUseCompactUnits() {
         XCTAssertEqual(CompactCurrencyAxisFormatter.string(from: 750), "£750")
         XCTAssertEqual(CompactCurrencyAxisFormatter.string(from: 2_500), "£2.5k")
