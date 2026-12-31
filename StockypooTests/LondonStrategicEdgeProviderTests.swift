@@ -522,3 +522,35 @@ private final class ForexSymbolRecorder: URLProtocol {
         client?.urlProtocolDidFinishLoading(self)
     }
 }
+
+final class LondonStrategicEdgeConnectionTests: XCTestCase {
+
+    func testConnectionAcceptsAKeyWithoutUKSharesOrCrypto() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [USOnlyUsageStub.self]
+        let provider = LondonStrategicEdgeProvider(
+            apiKey: "usage-test",
+            session: URLSession(configuration: configuration)
+        )
+
+        let message = try await provider.testConnection()
+
+        XCTAssertTrue(message.contains("US shares"))
+        XCTAssertFalse(message.contains("UK shares"))
+    }
+}
+
+private final class USOnlyUsageStub: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url,
+              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+        else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"plan":"free","markets":["us_stocks"]}"#.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
