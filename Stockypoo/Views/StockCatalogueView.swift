@@ -268,7 +268,7 @@ private struct StockDetailView: View {
     private var latestPriceText: String {
         let amount = latestPrice?.closePrice?.decimalValue ?? Decimal.zero
         let currency = latestPrice?.currencyCode ?? stock.currencyCode ?? CurrencyCode.gbp
-        return amount.formatted(.currency(code: currency))
+        return amount.formattedPrice(currencyCode: currency)
     }
 
     private var latestPriceDateText: String {
