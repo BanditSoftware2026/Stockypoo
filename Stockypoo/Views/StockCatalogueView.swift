@@ -219,6 +219,9 @@ private struct StockDetailView: View {
     @State private var errorMessage = ""
     @State private var page = StockDetailPage.overview
     @State private var profile = CompanyProfileLoadState.idle
+    @State private var isLoadingPrices = false
+    @State private var priceLoadError: String?
+
 
     @FetchRequest private var priceBars: FetchedResults<DailyPriceBar>
     @FetchRequest private var dividendEvents: FetchedResults<MarketDividendEvent>
@@ -406,7 +409,7 @@ private struct StockDetailView: View {
             } else {
                 Label("No market prices imported yet", systemImage: "chart.line.downtrend.xyaxis")
                     .foregroundColor(.secondary)
-                Text("Stockypoo will show the latest closing price here when a licensed market-data feed is connected.")
+                Text("Load price history to display the latest available closing price here.")
                     .font(.footnote)
                     .foregroundColor(.secondary)
             }
@@ -416,7 +419,7 @@ private struct StockDetailView: View {
     private var priceHistorySection: some View {
         Section("Price history") {
             if priceBars.isEmpty {
-                Text("Historical prices will appear here when market data becomes available.")
+                Text("No price history has been imported yet.")
                     .font(.footnote)
                     .foregroundColor(.secondary)
             } else {
@@ -425,6 +428,37 @@ private struct StockDetailView: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
+            if isLoadingPrices {
+                ProgressView("Loading price history…")
+            } else {
+                Button(
+                    priceBars.isEmpty ? "Load price history" : "Refresh price history",
+                    action: loadPriceHistory
+                )
+            }
+            if let priceLoadError {
+                Text(priceLoadError)
+                    .font(.footnote)
+                    .foregroundColor(.red)
+            }
+        }
+    }
+
+    private func loadPriceHistory() {
+        guard DataActivityCoordinator.shared.beginActivity() else {
+            priceLoadError = DataActivityCoordinator.clearingMessage
+            return
+        }
+        isLoadingPrices = true
+        priceLoadError = nil
+        Task { @MainActor in
+            do {
+                try await StalePriceRefreshService().importHistory(for: stock, in: context)
+            } catch {
+                priceLoadError = error.localizedDescription
+            }
+            isLoadingPrices = false
+            DataActivityCoordinator.shared.endActivity()
         }
     }
 
@@ -861,6 +895,7 @@ private struct AddStockView: View {
 
             try context.save()
             classify(stock)
+            importPriceHistory(for: stock)
             dismiss()
         } catch {
             context.rollback()
@@ -871,6 +906,16 @@ private struct AddStockView: View {
 
 
 private extension AddStockView {
+    /// Best effort: the detail screen offers a retry, which reports any error.
+    func importPriceHistory(for stock: Stock) {
+        let context = context
+        Task { @MainActor in
+            guard DataActivityCoordinator.shared.beginActivity() else { return }
+            try? await StalePriceRefreshService().importHistory(for: stock, in: context)
+            DataActivityCoordinator.shared.endActivity()
+        }
+    }
+
     /// Best effort: a failure leaves the stock unclassified, and the detail
     /// screen's refresh reports any error.
     func classify(_ stock: Stock) {

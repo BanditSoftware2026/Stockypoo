@@ -383,7 +383,9 @@ final class PersistenceController {
                     }
                 }
 
-                if context.hasChanges {
+                // Save only for rates changed here, so this queued block
+                // never commits another caller's pending edits on its own.
+                if rates.contains(where: { $0.hasPersistentChangedValues }) {
                     try context.save()
                 }
             } catch {

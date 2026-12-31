@@ -51,23 +51,47 @@ struct MarketDataSyncService {
         self.correctionLookbackDays = max(0, correctionLookbackDays)
     }
 
+    /// `stock` must belong to `context`. For a stock from another context,
+    /// use the `stockID:` form.
     func synchronise(
         stock: Stock,
         from requestedStartDate: Date,
         through requestedEndDate: Date,
         using provider: MarketDataProvider,
         in context: NSManagedObjectContext,
-        fetchedAt: Date = Date()
+        fetchedAt: Date = Date(),
+        refetchingRecent: Bool = false
+    ) async throws -> MarketDataSyncSummary {
+        let stockID = await context.perform { stock.objectID }
+        return try await synchronise(
+            stockID: stockID,
+            from: requestedStartDate,
+            through: requestedEndDate,
+            using: provider,
+            in: context,
+            fetchedAt: fetchedAt,
+            refetchingRecent: refetchingRecent
+        )
+    }
+
+    /// Use this form when the stock belongs to a different context.
+    func synchronise(
+        stockID stockObjectID: NSManagedObjectID,
+        from requestedStartDate: Date,
+        through requestedEndDate: Date,
+        using provider: MarketDataProvider,
+        in context: NSManagedObjectContext,
+        fetchedAt: Date = Date(),
+        refetchingRecent: Bool = false
     ) async throws -> MarketDataSyncSummary {
 
         guard requestedStartDate <= requestedEndDate else {
             throw MarketDataSyncError.invalidDateRange
         }
 
-        let stockObjectID = stock.objectID
         let providerIdentifier = provider.identifier
         let quotaIdentifier = provider.requestQuotaIdentifier
-        let syncKey = "prices:\(providerIdentifier):\(stock.objectID.uriRepresentation().absoluteString)"
+        let syncKey = "prices:\(providerIdentifier):\(stockObjectID.uriRepresentation().absoluteString)"
         let syncToken = try MarketDataSyncInFlightRegistry.acquire(key: syncKey)
         defer { MarketDataSyncInFlightRegistry.release(syncToken, for: syncKey) }
 
@@ -110,7 +134,8 @@ struct MarketDataSyncService {
         let ranges = fetchRanges(
             requestedStartDate: requestedStartDate,
             requestedEndDate: requestedEndDate,
-            existingCoverage: setup.1
+            existingCoverage: setup.1,
+            refetchingRecent: refetchingRecent
         )
 
         var downloadedPoints: [MarketDataPricePoint] = []
@@ -199,7 +224,8 @@ struct MarketDataSyncService {
     private func fetchRanges(
         requestedStartDate: Date,
         requestedEndDate: Date,
-        existingCoverage: CoverageSnapshot?
+        existingCoverage: CoverageSnapshot?,
+        refetchingRecent: Bool
     ) -> [DateRange] {
 
         guard let coverage = existingCoverage else {
@@ -233,6 +259,19 @@ struct MarketDataSyncService {
                 ? overlapStart
                 : max(requestedStartDate, overlapStart)
             ranges.append(DateRange(start: start, end: requestedEndDate))
+        }
+
+        // An explicit refresh picks up corrections even when already covered.
+        if refetchingRecent {
+            let recentStart = utcCalendar.date(
+                byAdding: .day,
+                value: -correctionLookbackDays,
+                to: requestedEndDate
+            ) ?? requestedEndDate
+            ranges.append(DateRange(
+                start: max(requestedStartDate, recentStart),
+                end: requestedEndDate
+            ))
         }
 
         return merge(ranges)
