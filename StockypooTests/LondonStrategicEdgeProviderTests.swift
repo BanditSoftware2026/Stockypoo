@@ -276,8 +276,8 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
     }
 
     func testCryptoDailyCSVPreservesFractionalCoinVolume() throws {
-        let csv = "date,open,high,low,close,volume_coin\\n"
-            + "2026-12-30,87000,88000,86000,87500,112.61536\\n"
+        let csv = "date,open,high,low,close,volume_coin\n"
+            + "2026-12-30,87000,88000,86000,87500,112.61536\n"
 
         let points = try LondonStrategicEdgeProvider.parsePriceCSV(
             csv,
