@@ -88,14 +88,18 @@ struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
     var providerInstrumentID: String { String(pairID) }
 
     /// Commodity symbols are pairs such as XAU/USD, priced in the quote currency.
-    /// The quote currency from the pair's stock details, including stablecoin codes.
+    /// A three-letter code, or a known longer stablecoin code, from the pair’s
+    /// stock details. Unit words such as "pence" are not currencies.
     static func quotedCurrency(unit: String?, currency: String?) -> String? {
         for candidate in [currency, unit] {
             let code = candidate?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? ""
-            if (3...5).contains(code.count), code.allSatisfy(\.isLetter) { return code }
+            let isCode = code.count == 3 || Self.stablecoinCodes.contains(code)
+            if isCode, code.allSatisfy(\.isLetter) { return code }
         }
         return nil
     }
+
+    private static let stablecoinCodes = ["USDT", "USDC", "FDUSD", "BUSD", "TUSD", "USDP"]
 
     static func isSterling(_ code: String) -> Bool {
         [CurrencyCode.gbp, CurrencyCode.gbx].contains(code.uppercased())
