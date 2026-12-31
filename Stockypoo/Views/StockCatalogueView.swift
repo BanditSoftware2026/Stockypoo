@@ -164,6 +164,7 @@ private func catalogueSymbolName(for assetType: AssetType) -> String {
     switch assetType {
     case .etf: return "chart.pie"
     case .commodity: return "scalemass"
+    case .crypto: return "bitcoinsign.circle"
     default: return "building.2"
     }
 }
@@ -301,7 +302,9 @@ private struct StockDetailView: View {
 
     // Commodities are not companies, so they have no profile pages.
     private var availablePages: [StockDetailPage] {
-        stock.assetType == .commodity ? [.overview, .activity] : StockDetailPage.allCases
+        [.commodity, .crypto].contains(stock.assetType)
+        ? [.overview, .activity]
+        : StockDetailPage.allCases
     }
 
     @ViewBuilder
@@ -712,7 +715,7 @@ private struct AddStockView: View {
             } header: {
                 Text("Find an investment")
             } footer: {
-                Text("Searches London Strategic Edge. UK prices are in pence, US and Canadian prices in dollars, and European prices in each share's own currency.")
+                Text("Searches London Strategic Edge. UK prices are in pence, US and Canadian prices in dollars, European shares use their quoted currency, and crypto prices use the pair's quote currency.")
             }
 
             if !results.isEmpty {
@@ -806,9 +809,11 @@ private struct AddStockView: View {
                 Text(instrument.currencyCode)
                     .font(.caption.weight(.semibold))
                     .foregroundColor(.primary)
-                Text(instrument.countryCode)
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
+                if !instrument.countryCode.isEmpty {
+                    Text(instrument.countryCode)
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                }
             }
         }
         .contentShape(Rectangle())
@@ -919,6 +924,7 @@ private extension AddStockView {
     /// Best effort: a failure leaves the stock unclassified, and the detail
     /// screen's refresh reports any error.
     func classify(_ stock: Stock) {
+        guard ![.commodity, .crypto].contains(stock.assetType) else { return }
         let context = context
         Task { @MainActor in
             guard DataActivityCoordinator.shared.beginActivity() else { return }
