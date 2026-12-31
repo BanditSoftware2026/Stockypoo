@@ -939,10 +939,39 @@ extension LondonStrategicEdgeProvider {
                 let beta: Double?
                 let country: String?
                 let updatedAt: String?
+                let isETF: BooleanFlag?
+                let isFund: BooleanFlag?
 
                 enum CodingKeys: String, CodingKey {
                     case sector, industry, beta, country
                     case updatedAt = "updated_at"
+                    case isETF = "is_etf"
+                    case isFund = "is_fund"
+                }
+            }
+
+            /// LSE currently sends these flags as 0/1 numbers. Accept booleans
+            /// and numeric strings as well so a provider format change is harmless.
+            struct BooleanFlag: Decodable {
+                let value: Bool
+
+                init(from decoder: Decoder) throws {
+                    let container = try decoder.singleValueContainer()
+                    if let value = try? container.decode(Bool.self) {
+                        self.value = value
+                    } else if let value = try? container.decode(Int.self) {
+                        self.value = value != 0
+                    } else if let value = try? container.decode(String.self) {
+                        self.value = value == "1" || value.lowercased() == "true"
+                    } else {
+                        throw DecodingError.typeMismatch(
+                            Bool.self,
+                            DecodingError.Context(
+                                codingPath: decoder.codingPath,
+                                debugDescription: "Expected a boolean or 0/1 flag."
+                            )
+                        )
+                    }
                 }
             }
             let rows: [Row]
@@ -961,7 +990,13 @@ extension LondonStrategicEdgeProvider {
             industry: StockClassification.cleaned(row.industry),
             beta: row.beta,
             providerUpdatedAt: row.updatedAt.flatMap { utcTimestampFormatter.date(from: $0) },
-            countryCode: StockClassification.cleaned(row.country)?.uppercased()
+            countryCode: StockClassification.cleaned(row.country)?.uppercased(),
+            assetType: {
+                if row.isETF?.value == true { return .etf }
+                if row.isFund?.value == true { return .fund }
+                if row.isETF != nil || row.isFund != nil { return .stock }
+                return nil
+            }()
         )
     }
 
