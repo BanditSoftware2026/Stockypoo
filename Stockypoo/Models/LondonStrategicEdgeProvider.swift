@@ -416,7 +416,9 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         case .ukStocks where !instrument.currencyCode.isEmpty
             && !LondonStrategicEdgeInstrument.isSterling(instrument.currencyCode):
             return instrument.currencyCode.uppercased()
-        case .euStocks, .crypto where !instrument.currencyCode.isEmpty:
+        case .euStocks where !instrument.currencyCode.isEmpty:
+            return instrument.currencyCode.uppercased()
+        case .crypto where !instrument.currencyCode.isEmpty:
             return instrument.currencyCode.uppercased()
         default:
             return LondonStrategicEdgeInstrument.currencyCode(forSymbol: instrument.symbol, market: market)
