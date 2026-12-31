@@ -36,14 +36,15 @@ extension Section104.MatchRule {
         }
     }
 
-    var explanation: String {
+    func explanation(for assetType: AssetType) -> String {
+        let units = assetType.unitNamePlural
         switch self {
         case .sameDay:
-            return "Matched to shares bought on the same day."
+            return "Matched to \(units) bought on the same day."
         case .thirtyDay:
-            return "Matched to shares bought within 30 days after the sale."
+            return "Matched to \(units) bought within 30 days after the sale."
         case .pool:
-            return "Average cost of the shares you already held, across all portfolios."
+            return "Average cost of the \(units) you already held, across all portfolios."
         }
     }
 }
