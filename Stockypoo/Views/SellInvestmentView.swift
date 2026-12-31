@@ -505,7 +505,7 @@ struct SellInvestmentView: View {
                 if MarketDataCurrencyCode.isPence(stock.currencyCode ?? "") {
                     exchangeRateText = "0.01"
                 } else if MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.gbp) != CurrencyCode.gbp {
-                    let baseCurrency = MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.usd)
+                    let baseCurrency = ExchangeRateLookupService.fxCurrencyCode(for: stock.currencyCode ?? CurrencyCode.usd)
                     let lookupService = ExchangeRateLookupService()
 
                     if let storedRate = try? lookupService.datedRate(
@@ -604,7 +604,7 @@ struct SellInvestmentView: View {
                     _ = ExchangeRate(
                         context: context,
                         rateDate: rateDay,
-                        baseCurrencyCode: MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.usd),
+                        baseCurrencyCode: ExchangeRateLookupService.fxCurrencyCode(for: stock.currencyCode ?? CurrencyCode.usd),
                         quoteCurrencyCode: CurrencyCode.gbp,
                         rate: exchangeRate,
                         sourceIdentifier: "user-entered"
