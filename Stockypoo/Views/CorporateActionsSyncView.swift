@@ -644,34 +644,38 @@ struct ManualDividendView: View {
     @State private var stockID: NSManagedObjectID?
     @State private var exDate = Date()
     @State private var paymentDate = Date()
-    @State private var pence = ""
+    @State private var amountText = ""
     @State private var message: String?
     @State private var isConfirming = false
     @State private var isSaving = false
 
-    private var londonStocks: [Stock] {
-        stocks.filter { ["LSE", "AIM"].contains($0.exchangeCode?.uppercased() ?? "") }
+    private var amount: Decimal? {
+        Decimal(string: amountText.replacingOccurrences(of: ",", with: "."))
     }
 
-    private var amount: Decimal? {
-        Decimal(string: pence.replacingOccurrences(of: ",", with: "."))
+    private var selectedStock: Stock? {
+        stocks.first(where: { $0.objectID == stockID })
+    }
+
+    private var dividendDefinition: StockDividendDefinition? {
+        selectedStock?.manualDividendDefinition
     }
 
     var body: some View {
         Form {
             Picker("Stock", selection: $stockID) {
                 Text("Choose").tag(NSManagedObjectID?.none)
-                ForEach(londonStocks, id: \.objectID) { stock in
+                ForEach(stocks, id: \.objectID) { stock in
                     Text("\(stock.companyName ?? stock.symbol ?? "Investment") (\(stock.symbol ?? "—"))")
                         .tag(Optional(stock.objectID))
                 }
             }
-            if let selectedStock = londonStocks.first(where: { $0.objectID == stockID }) {
+            if let selectedStock {
                 LabeledContent("Selected stock", value: "\(selectedStock.companyName ?? selectedStock.symbol ?? "Investment") (\(selectedStock.symbol ?? "—"))")
             }
             DatePicker("Ex-date", selection: $exDate, displayedComponents: .date)
             DatePicker("Payment date", selection: $paymentDate, displayedComponents: .date)
-            TextField("Pence per share", text: $pence)
+            TextField(dividendDefinition?.amountUnitLabel ?? "Amount per share", text: $amountText)
                 .keyboardType(.decimalPad)
 
             Button("Add Dividend") { isConfirming = true }
@@ -686,14 +690,13 @@ struct ManualDividendView: View {
             Button("Add") { Task { await save() } }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("Add \(pence)p per share? You can remove it later from Manage Manual Entries.")
+            Text("Add \(amountText) \(dividendDefinition?.confirmationUnit ?? "") per share? You can remove it later from Manage Manual Entries.")
         }
     }
 
     @MainActor
     private func save() async {
-        guard !isSaving, let stockID, let amount,
-              let stock = stocks.first(where: { $0.objectID == stockID }) else { return }
+        guard !isSaving, let stock = selectedStock, let amount else { return }
         guard DataActivityCoordinator.shared.beginActivity() else {
             message = DataActivityCoordinator.clearingMessage
             return
@@ -705,7 +708,7 @@ struct ManualDividendView: View {
                 stock: stock,
                 exDate: exDate,
                 paymentDate: paymentDate,
-                pencePerShare: amount,
+                amountPerShare: amount,
                 in: context
             )
             try context.save()
@@ -717,7 +720,7 @@ struct ManualDividendView: View {
             message = credited > 0
                 ? "Saved and credited to \(credited) portfolio(s)."
                 : "Saved, but not credited. Check the payment date has passed and shares were held before the ex-date."
-            pence = ""
+            amountText = ""
         } catch {
             message = error.localizedDescription
         }
