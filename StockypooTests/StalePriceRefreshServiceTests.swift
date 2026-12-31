@@ -154,6 +154,35 @@ final class StalePriceRefreshServiceTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testStaleRefreshRefetchesAnAlreadyCoveredPeriod() async throws {
+        let context = PersistenceController(inMemory: true).container.viewContext
+        let stock = makeStock(in: context)
+        try context.save()
+        let provider = HistoryStubProvider(tradingDate: date(18))
+        var service = StalePriceRefreshService()
+        service.providerOverride = provider
+        try await service.importHistory(
+            for: stock, using: provider, asOf: date(21), in: context
+        )
+        provider.closePrice = 2
+        let valuation = PortfolioMarketValuation(
+            portfolioID: UUID(),
+            valuationDate: date(21),
+            holdings: [holding(.stalePrice, stockID: try XCTUnwrap(stock.id))],
+            skippedHoldingCount: 0
+        )
+
+        let failures = await service.refresh(valuation, asOf: date(21), in: context)
+
+        XCTAssertEqual(failures, [])
+        XCTAssertEqual(provider.requestedStart, date(14))
+        let request: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
+        let bars = try context.fetch(request)
+        XCTAssertEqual(bars.count, 1)
+        XCTAssertEqual(bars.first?.closePrice?.decimalValue, 2)
+    }
+
     /// Characterisation test: it only detects off-queue access when run with
     /// the -com.apple.CoreData.ConcurrencyDebug 1 launch argument.
     @MainActor
