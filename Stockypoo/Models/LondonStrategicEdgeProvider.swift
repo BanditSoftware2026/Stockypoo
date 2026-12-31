@@ -117,8 +117,7 @@ struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
             "USDT", "USDC", "FDUSD", "BUSD", "TUSD", "USDP", "DAI",
             "USD", "EUR", "GBP", "BTC", "ETH", "BNB"
         ]
-        return knownCryptoQuotes.first(where: { uppercasedSymbol.hasSuffix($0) })
-            ?? market.currencyCode
+        return knownCryptoQuotes.first(where: { uppercasedSymbol.hasSuffix($0) }) ?? ""
     }
 }
 
@@ -1228,7 +1227,7 @@ extension LondonStrategicEdgeProvider {
             let pairID = pair.pairID
         else { return nil }
 
-        return LondonStrategicEdgeInstrument(
+        let instrument = LondonStrategicEdgeInstrument(
             symbol: symbol,
             name: name,
             pairID: pairID,
@@ -1239,6 +1238,9 @@ extension LondonStrategicEdgeProvider {
                 currency: pair.stockDetails?.currency
             )
         )
+        // Never assume an unknown crypto quote currency is USD.
+        guard !instrument.currencyCode.isEmpty else { return nil }
+        return instrument
     }
 }
 
