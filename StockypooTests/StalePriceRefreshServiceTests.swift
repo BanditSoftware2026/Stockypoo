@@ -30,6 +30,18 @@ final class StalePriceRefreshServiceTests: XCTestCase {
         XCTAssertFalse(ExpectedClosingDate.isOutdated(date(18), forTradeOn: monday, now: monday))
     }
 
+    func testMarketsTradingEveryDayExpectWeekendPrices() {
+        let monday = date(21)
+
+        XCTAssertEqual(
+            ExpectedClosingDate.latest(before: monday, tradesEveryDay: true, now: monday),
+            date(20)
+        )
+        XCTAssertTrue(ExpectedClosingDate.isOutdated(
+            date(18), forTradeOn: monday, tradesEveryDay: true, now: monday
+        ))
+    }
+
     func testAxisLabelsUseCompactUnits() {
         XCTAssertEqual(CompactCurrencyAxisFormatter.string(from: 750), "£750")
         XCTAssertEqual(CompactCurrencyAxisFormatter.string(from: 2_500), "£2.5k")
