@@ -577,4 +577,14 @@ final class AssetWordingTests: XCTestCase {
             "Matched to units bought on the same day."
         )
     }
+
+    func testSmallPricesAndQuantitiesAreNotRoundedAway() {
+        let locale = Locale(identifier: "en_GB")
+        let price = Decimal(12345) / Decimal(1_000_000_000)
+        let quantity = Decimal(1) / Decimal(100_000)
+
+        XCTAssertTrue(price.formattedPrice(currencyCode: "GBP", locale: locale).contains("0.000012345"))
+        XCTAssertEqual((Decimal(1) / 2).formattedPrice(currencyCode: "GBP", locale: locale), "£0.50")
+        XCTAssertEqual(quantity.formattedQuantity(locale: locale), "0.00001")
+    }
 }
