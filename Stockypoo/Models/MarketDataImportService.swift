@@ -162,6 +162,7 @@ struct MarketDataImportService {
                 NSDecimalNumber(decimal: $0)
             }
             bar.volume = point.volume
+            bar.volumeCoin = point.volumeCoin.map { NSDecimalNumber(decimal: $0) }
             bar.currencyCode = MarketDataCurrencyCode.normalized(point.currencyCode)
             bar.sourceIdentifier = source
             bar.fetchedAt = fetchedAt
@@ -556,7 +557,8 @@ struct MarketDataImportService {
                 throw MarketDataImportError.inconsistentOHLC(date: point.tradingDate)
             }
 
-            guard point.volume >= 0 else {
+            guard point.volume >= 0,
+                  point.volumeCoin.map({ $0 >= .zero }) ?? true else {
                 throw MarketDataImportError.negativeVolume(date: point.tradingDate)
             }
         }
