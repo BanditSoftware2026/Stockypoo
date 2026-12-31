@@ -183,18 +183,24 @@ enum ExpectedClosingDate {
 
     /// The last weekday before the trade date, never looking past today.
     /// Market holidays are not known, so they can cause one extra fetch.
-    static func latest(before tradeDate: Date, now: Date = Date()) -> Date {
+    /// Markets that trade every day, such as crypto, expect the previous day.
+    static func latest(before tradeDate: Date, tradesEveryDay: Bool = false, now: Date = Date()) -> Date {
         let selectedDay = UTCDateBoundary.localCalendarDayAsUTC(for: min(tradeDate, now))
         var day = utcCalendar.startOfDay(for: selectedDay)
 
         repeat {
             day = utcCalendar.date(byAdding: .day, value: -1, to: day)!
-        } while utcCalendar.isDateInWeekend(day)
+        } while !tradesEveryDay && utcCalendar.isDateInWeekend(day)
 
         return day
     }
 
-    static func isOutdated(_ priceDate: Date, forTradeOn tradeDate: Date, now: Date = Date()) -> Bool {
-        priceDate < latest(before: tradeDate, now: now)
+    static func isOutdated(
+        _ priceDate: Date,
+        forTradeOn tradeDate: Date,
+        tradesEveryDay: Bool = false,
+        now: Date = Date()
+    ) -> Bool {
+        priceDate < latest(before: tradeDate, tradesEveryDay: tradesEveryDay, now: now)
     }
 }
