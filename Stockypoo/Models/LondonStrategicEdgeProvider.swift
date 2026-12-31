@@ -387,6 +387,14 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         companyName: String,
         marketCode: String?
     ) async throws -> CompanyProfileClassification? {
+        // The provider's direct symbol lookup is more reliable than q-search
+        // for ETFs. For London listings, try the exchange-qualified symbol
+        // first (VUSA.L), then the catalogue's original symbol.
+        for candidate in Self.directProfileLookupSymbols(symbol: symbol, marketCode: marketCode) {
+            guard let data = try await companyProfilePreview(catalogueSymbol: candidate) else { continue }
+            if let profile = try Self.parseCompanyProfilePreview(data) { return profile }
+        }
+
         guard let catalogueSymbol = try await profileCatalogueSymbol(
             symbol: symbol, countryCode: countryCode,
             companyName: companyName, marketCode: marketCode
@@ -401,11 +409,33 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         companyName: String,
         marketCode: String?
     ) async throws -> CompanyProfileDetails? {
+        for candidate in Self.directProfileLookupSymbols(symbol: symbol, marketCode: marketCode) {
+            guard let data = try await companyProfilePreview(catalogueSymbol: candidate) else { continue }
+            if let details = try CompanyProfileDetails.parse(data) { return details }
+        }
+
         guard let catalogueSymbol = try await profileCatalogueSymbol(
             symbol: symbol, countryCode: countryCode,
             companyName: companyName, marketCode: marketCode
         ), let data = try await companyProfilePreview(catalogueSymbol: catalogueSymbol) else { return nil }
         return try CompanyProfileDetails.parse(data)
+    }
+
+    /// Direct profile lookup candidates, ordered from the exchange-qualified
+    /// listing symbol to the original catalogue symbol.
+    static func directProfileLookupSymbols(symbol: String, marketCode: String?) -> [String] {
+        let cleaned = symbol.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return [] }
+
+        var candidates: [String] = []
+        if marketCode == StockExchange.londonStockExchange.rawValue
+            || marketCode == StockExchange.alternativeInvestmentMarket.rawValue {
+            candidates.append(cleaned.uppercased().hasSuffix(".L") ? cleaned : "\(cleaned).L")
+        }
+        candidates.append(cleaned)
+
+        var seen = Set<String>()
+        return candidates.filter { seen.insert($0.uppercased()).inserted }
     }
 
     private func profileCatalogueSymbol(
