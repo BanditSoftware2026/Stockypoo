@@ -424,13 +424,13 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
     /// Direct profile lookup candidates, ordered from the exchange-qualified
     /// listing symbol to the original catalogue symbol.
     static func directProfileLookupSymbols(symbol: String, marketCode: String?) -> [String] {
-        let cleaned = symbol.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleaned = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard !cleaned.isEmpty else { return [] }
 
         var candidates: [String] = []
         if marketCode == StockExchange.londonStockExchange.rawValue
             || marketCode == StockExchange.alternativeInvestmentMarket.rawValue {
-            candidates.append(cleaned.uppercased().hasSuffix(".L") ? cleaned : "\(cleaned).L")
+            candidates.append(cleaned.hasSuffix(".L") ? cleaned : "\(cleaned).L")
         }
         candidates.append(cleaned)
 
