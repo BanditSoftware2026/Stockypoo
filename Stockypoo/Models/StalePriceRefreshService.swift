@@ -30,13 +30,13 @@ struct StalePriceRefreshService {
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let lastDay = UTCDateBoundary.localCalendarDayAsUTC(for: endDate)
         let firstDay = calendar.date(byAdding: .year, value: -1, to: lastDay)!
+        let stockID = await context.perform { stock.objectID }
         try await synchroniseAndSave(
-            stock,
+            stockID,
             from: firstDay,
             through: lastDay,
             using: provider,
-            in: context,
-            refetchingRecent: true
+            in: context
         )
     }
 
@@ -62,11 +62,11 @@ struct StalePriceRefreshService {
         request.sortDescriptors = [NSSortDescriptor(key: "symbol", ascending: true)]
 
         // Read managed object values on the context's queue.
-        let stocks: [(stock: Stock, symbol: String?, instrumentID: String?)]
+        let stocks: [(stockID: NSManagedObjectID, symbol: String?, instrumentID: String?)]
         do {
             stocks = try await context.perform {
                 try context.fetch(request).map {
-                    (stock: $0, symbol: $0.symbol, instrumentID: $0.providerInstrumentID)
+                    (stockID: $0.objectID, symbol: $0.symbol, instrumentID: $0.providerInstrumentID)
                 }
             }
         } catch {
@@ -76,10 +76,10 @@ struct StalePriceRefreshService {
         let startDate = Calendar.current.date(byAdding: .day, value: -30, to: endDate) ?? endDate
         var failures: [String] = []
 
-        for (stock, symbol, instrumentID) in stocks {
+        for (stockID, symbol, instrumentID) in stocks {
             do {
                 try await synchroniseAndSave(
-                    stock,
+                    stockID,
                     from: startDate,
                     through: endDate,
                     using: try provider(forInstrumentID: instrumentID),
@@ -97,12 +97,11 @@ struct StalePriceRefreshService {
     /// pending changes and never saves or discards the caller's other edits.
     /// The stock must already be saved.
     private func synchroniseAndSave(
-        _ stock: Stock,
+        _ stockID: NSManagedObjectID,
         from startDate: Date,
         through endDate: Date,
         using provider: MarketDataProvider,
-        in context: NSManagedObjectContext,
-        refetchingRecent: Bool = false
+        in context: NSManagedObjectContext
     ) async throws {
         var root = context
         while let parent = root.parent { root = parent }
@@ -111,12 +110,13 @@ struct StalePriceRefreshService {
         isolated.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
 
         _ = try await MarketDataSyncService().synchronise(
-            stock: stock,
+            stockID: stockID,
             from: startDate,
             through: endDate,
             using: provider,
             in: isolated,
-            refetchingRecent: refetchingRecent
+            // Coverage can include today while its closing price is still missing.
+            refetchingRecent: true
         )
 
         let save = self.save
