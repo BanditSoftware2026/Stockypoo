@@ -38,7 +38,9 @@ struct StalePriceRefreshService {
 
     /// As above, with the provider chosen for the stock.
     func importHistory(for stock: Stock, in context: NSManagedObjectContext) async throws {
-        try await importHistory(for: stock, using: try provider(for: stock), in: context)
+        let instrumentID = await context.perform { stock.providerInstrumentID }
+        let provider = try provider(forInstrumentID: instrumentID)
+        try await importHistory(for: stock, using: provider, in: context)
     }
 
     /// Returns one message for each stock that could not be fetched.
@@ -55,9 +57,14 @@ struct StalePriceRefreshService {
         request.predicate = NSPredicate(format: "id IN %@", Array(stockIDs))
         request.sortDescriptors = [NSSortDescriptor(key: "symbol", ascending: true)]
 
-        let stocks: [Stock]
+        // Read managed object values on the context's queue.
+        let stocks: [(stock: Stock, symbol: String?, instrumentID: String?)]
         do {
-            stocks = try context.fetch(request)
+            stocks = try await context.perform {
+                try context.fetch(request).map {
+                    (stock: $0, symbol: $0.symbol, instrumentID: $0.providerInstrumentID)
+                }
+            }
         } catch {
             return [error.localizedDescription]
         }
@@ -65,17 +72,17 @@ struct StalePriceRefreshService {
         let startDate = Calendar.current.date(byAdding: .day, value: -30, to: endDate) ?? endDate
         var failures: [String] = []
 
-        for stock in stocks {
+        for (stock, symbol, instrumentID) in stocks {
             do {
                 _ = try await MarketDataSyncService().synchronise(
                     stock: stock,
                     from: startDate,
                     through: endDate,
-                    using: try provider(for: stock),
+                    using: try provider(forInstrumentID: instrumentID),
                     in: context
                 )
             } catch {
-                failures.append("\(stock.symbol ?? "Unknown"): \(error.localizedDescription)")
+                failures.append("\(symbol ?? "Unknown"): \(error.localizedDescription)")
             }
         }
 
@@ -83,8 +90,8 @@ struct StalePriceRefreshService {
     }
 
     /// Matches the provider choice made by the buy and sell screens.
-    private func provider(for stock: Stock) throws -> MarketDataProvider {
-        let usesLondonStrategicEdge = Int64(stock.providerInstrumentID ?? "") != nil
+    private func provider(forInstrumentID instrumentID: String?) throws -> MarketDataProvider {
+        let usesLondonStrategicEdge = Int64(instrumentID ?? "") != nil
 
         if usesLondonStrategicEdge {
             guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
