@@ -310,7 +310,7 @@ private struct StockDetailView: View {
             priceHistorySection
             watchlistSection
         case .company:
-            StockClassificationSection(stock: stock)
+            StockClassificationSection(stock: stock, onManualRefresh: reloadProfile)
             profileContent { CompanyOverviewSections(details: $0) }
         case .figures:
             profileContent { CompanyFigureSections(details: $0) }
@@ -342,6 +342,12 @@ private struct StockDetailView: View {
 
     private func loadProfileIfNeeded() {
         if case .idle = profile { loadProfile() }
+    }
+
+    // A load already in flight will bring current data, so don't start another.
+    private func reloadProfile() {
+        if case .loading = profile { return }
+        loadProfile()
     }
 
     private func loadProfile() {
