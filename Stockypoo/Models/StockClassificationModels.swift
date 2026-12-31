@@ -50,7 +50,7 @@ struct StockClassification: Equatable {
     }
 }
 
-/// The classification part of a provider's company profile.
+/// Classification and instrument identity from a provider's company profile.
 struct CompanyProfileClassification: Equatable {
     let sector: String?
     let industry: String?
