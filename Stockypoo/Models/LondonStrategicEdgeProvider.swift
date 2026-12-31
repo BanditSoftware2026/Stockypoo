@@ -88,7 +88,7 @@ struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
     var providerInstrumentID: String { String(pairID) }
 
     /// Commodity symbols are pairs such as XAU/USD, priced in the quote currency.
-    /// A three-letter code from the pair's stock details, if it has one.
+    /// The quote currency from the pair's stock details, including stablecoin codes.
     static func quotedCurrency(unit: String?, currency: String?) -> String? {
         for candidate in [currency, unit] {
             let code = candidate?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? ""
