@@ -374,21 +374,14 @@ struct BuyInvestmentView: View {
 
                 if forceRefresh || isOutdated {
                     do {
-                        let provider: MarketDataProvider
-
-                        if stock.londonStrategicEdgeMarket != nil {
-                            guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
-                                  !apiKey.isEmpty else {
-                                throw MarketPriceLoadError.missingCredential
-                            }
-                            provider = LondonStrategicEdgeProvider(apiKey: apiKey)
-                        } else {
-                            guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
-                                  !apiKey.isEmpty else {
-                                throw MarketPriceLoadError.missingCredential
-                            }
-                            provider = TwelveDataProvider(apiKey: apiKey)
+                        guard stock.londonStrategicEdgeMarket != nil else {
+                            throw MarketPriceLoadError.unsupportedMarket
                         }
+                        guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
+                              !apiKey.isEmpty else {
+                            throw MarketPriceLoadError.missingCredential
+                        }
+                        let provider = LondonStrategicEdgeProvider(apiKey: apiKey)
 
                         let endDate = purchaseDate
                         let startDate = Calendar.current.date(
@@ -560,13 +553,16 @@ struct BuyInvestmentView: View {
 private enum MarketPriceLoadError: Error, LocalizedError {
     case noPrice
     case missingCredential
+    case unsupportedMarket
 
     var errorDescription: String? {
         switch self {
         case .noPrice:
             return "The selected market-data provider did not provide a recent daily closing price for this investment."
         case .missingCredential:
-            return "Add the required market-data provider API key in Provider Settings before loading market prices."
+            return "Add a London Strategic Edge API key in Provider Settings before loading market prices."
+        case .unsupportedMarket:
+            return "This investment has no London Strategic Edge market, so its price cannot be fetched."
         }
     }
 }
