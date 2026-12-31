@@ -40,18 +40,7 @@ final class StalePriceRefreshServiceTests: XCTestCase {
     @MainActor
     func testImportingHistorySavesAYearOfPrices() async throws {
         let context = PersistenceController(inMemory: true).container.viewContext
-        let stock = Stock(
-            context: context,
-            symbol: "TEST",
-            companyName: "Test Inc",
-            exchangeCode: "LSE",
-            countryCode: "GB",
-            currencyCode: "GBX",
-            providerInstrumentID: "1",
-            assetType: AssetType.etf,
-            isWatchlisted: false,
-            marketCode: LondonStrategicEdgeMarket.ukStocks.rawValue
-        )
+        let stock = makeStock(in: context)
         try context.save()
         let provider = HistoryStubProvider(tradingDate: date(18))
 
@@ -73,7 +62,12 @@ final class StalePriceRefreshServiceTests: XCTestCase {
         XCTAssertFalse(context.hasChanges)
         XCTAssertEqual(try context.count(for: DailyPriceBar.fetchRequest()), 1)
 
-        // A same-day refresh asks for the last week again, without duplicates.
+        let barRequest: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
+        let firstBar = try XCTUnwrap(context.fetch(barRequest).first)
+        let firstFetchedAt = try XCTUnwrap(firstBar.fetchedAt)
+        provider.closePrice = 2
+
+        // A same-day refresh asks for the last week again and applies corrections.
         try await StalePriceRefreshService().importHistory(
             for: stock, using: provider, asOf: localAfternoon, in: context
         )
@@ -81,6 +75,87 @@ final class StalePriceRefreshServiceTests: XCTestCase {
         XCTAssertEqual(provider.requestedStart, date(14))
         XCTAssertEqual(provider.requestedEnd, date(21))
         XCTAssertEqual(try context.count(for: DailyPriceBar.fetchRequest()), 1)
+        XCTAssertEqual(firstBar.closePrice?.decimalValue, 2)
+        XCTAssertGreaterThan(try XCTUnwrap(firstBar.fetchedAt), firstFetchedAt)
+    }
+
+    @MainActor
+    func testProviderFailureSavesNoPricesOrCoverage() async throws {
+        let context = PersistenceController(inMemory: true).container.viewContext
+        let stock = makeStock(in: context)
+        try context.save()
+        let provider = HistoryStubProvider(tradingDate: date(18))
+        provider.error = URLError(.notConnectedToInternet)
+
+        do {
+            try await StalePriceRefreshService().importHistory(
+                for: stock, using: provider, asOf: date(21), in: context
+            )
+            XCTFail("Expected the provider error")
+        } catch {
+            XCTAssertTrue(error is URLError)
+        }
+
+        XCTAssertEqual(try context.count(for: DailyPriceBar.fetchRequest()), 0)
+        XCTAssertEqual(try context.count(for: MarketDataSyncState.fetchRequest()), 0)
+    }
+
+    @MainActor
+    func testFailedSaveReachesTheCaller() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = FailingSaveContext(concurrencyType: .mainQueueConcurrencyType)
+        context.persistentStoreCoordinator = persistence.container.persistentStoreCoordinator
+        let stock = makeStock(in: context)
+        try context.save()
+        context.failsSave = true
+
+        do {
+            try await StalePriceRefreshService().importHistory(
+                for: stock, using: HistoryStubProvider(tradingDate: date(18)),
+                asOf: date(21), in: context
+            )
+            XCTFail("Expected the save error")
+        } catch {
+            XCTAssertEqual((error as NSError).code, NSPersistentStoreSaveError)
+        }
+    }
+
+    /// Characterisation test: it only detects off-queue access when run with
+    /// the -com.apple.CoreData.ConcurrencyDebug 1 launch argument.
+    @MainActor
+    func testImportingHistoryIntoAPrivateContext() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.newBackgroundContext()
+        let stock = try await context.perform {
+            let stock = self.makeStock(in: context)
+            try context.save()
+            return stock
+        }
+
+        try await StalePriceRefreshService().importHistory(
+            for: stock, using: HistoryStubProvider(tradingDate: date(18)),
+            asOf: date(21), in: context
+        )
+
+        try await context.perform {
+            XCTAssertFalse(context.hasChanges)
+            XCTAssertEqual(try context.count(for: DailyPriceBar.fetchRequest()), 1)
+        }
+    }
+
+    private func makeStock(in context: NSManagedObjectContext) -> Stock {
+        Stock(
+            context: context,
+            symbol: "TEST",
+            companyName: "Test Inc",
+            exchangeCode: "LSE",
+            countryCode: "GB",
+            currencyCode: "GBX",
+            providerInstrumentID: "1",
+            assetType: AssetType.etf,
+            isWatchlisted: false,
+            marketCode: LondonStrategicEdgeMarket.ukStocks.rawValue
+        )
     }
 
     /// A day in December 2026, at midnight UTC.
@@ -133,9 +208,22 @@ final class InvestmentHistoryEndingTests: XCTestCase {
 }
 
 
+private final class FailingSaveContext: NSManagedObjectContext {
+    var failsSave = false
+
+    override func save() throws {
+        if failsSave {
+            throw NSError(domain: NSCocoaErrorDomain, code: NSPersistentStoreSaveError)
+        }
+        try super.save()
+    }
+}
+
 private final class HistoryStubProvider: MarketDataProvider {
     let identifier = "history-stub"
     let tradingDate: Date
+    var closePrice: Decimal = 1
+    var error: Error?
     private(set) var requestedStart: Date?
     private(set) var requestedEnd: Date?
 
@@ -150,12 +238,13 @@ private final class HistoryStubProvider: MarketDataProvider {
     ) async throws -> [MarketDataPricePoint] {
         requestedStart = startDate
         requestedEnd = endDate
+        if let error { throw error }
         return [MarketDataPricePoint(
             tradingDate: tradingDate,
             openPrice: 1,
-            highPrice: 1,
+            highPrice: 2,
             lowPrice: 1,
-            closePrice: 1,
+            closePrice: closePrice,
             adjustedClosePrice: nil,
             volume: 0,
             currencyCode: instrument.currencyCode
