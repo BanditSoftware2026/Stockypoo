@@ -60,15 +60,35 @@ struct MarketDataSyncService {
         fetchedAt: Date = Date(),
         refetchingRecent: Bool = false
     ) async throws -> MarketDataSyncSummary {
+        try await synchronise(
+            stockID: stock.objectID,
+            from: requestedStartDate,
+            through: requestedEndDate,
+            using: provider,
+            in: context,
+            fetchedAt: fetchedAt,
+            refetchingRecent: refetchingRecent
+        )
+    }
+
+    /// Use this form when the stock belongs to a different context.
+    func synchronise(
+        stockID stockObjectID: NSManagedObjectID,
+        from requestedStartDate: Date,
+        through requestedEndDate: Date,
+        using provider: MarketDataProvider,
+        in context: NSManagedObjectContext,
+        fetchedAt: Date = Date(),
+        refetchingRecent: Bool = false
+    ) async throws -> MarketDataSyncSummary {
 
         guard requestedStartDate <= requestedEndDate else {
             throw MarketDataSyncError.invalidDateRange
         }
 
-        let stockObjectID = stock.objectID
         let providerIdentifier = provider.identifier
         let quotaIdentifier = provider.requestQuotaIdentifier
-        let syncKey = "prices:\(providerIdentifier):\(stock.objectID.uriRepresentation().absoluteString)"
+        let syncKey = "prices:\(providerIdentifier):\(stockObjectID.uriRepresentation().absoluteString)"
         let syncToken = try MarketDataSyncInFlightRegistry.acquire(key: syncKey)
         defer { MarketDataSyncInFlightRegistry.release(syncToken, for: syncKey) }
 
