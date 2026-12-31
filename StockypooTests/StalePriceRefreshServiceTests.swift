@@ -160,10 +160,14 @@ final class StalePriceRefreshServiceTests: XCTestCase {
         let stock = makeStock(in: context)
         try context.save()
         let provider = HistoryStubProvider(tradingDate: date(18))
+        // Just after local midnight, when the local and UTC days can differ.
+        let asOf = try XCTUnwrap(Calendar.current.date(
+            from: DateComponents(year: 2026, month: 12, day: 21, hour: 0, minute: 30)
+        ))
         var service = StalePriceRefreshService()
         service.providerOverride = provider
         try await service.importHistory(
-            for: stock, using: provider, asOf: date(21), in: context
+            for: stock, using: provider, asOf: asOf, in: context
         )
         provider.closePrice = 2
         let valuation = PortfolioMarketValuation(
@@ -173,14 +177,71 @@ final class StalePriceRefreshServiceTests: XCTestCase {
             skippedHoldingCount: 0
         )
 
-        let failures = await service.refresh(valuation, asOf: date(21), in: context)
+        let failures = await service.refresh(valuation, asOf: asOf, in: context)
 
         XCTAssertEqual(failures, [])
         XCTAssertEqual(provider.requestedStart, date(14))
+        XCTAssertEqual(provider.requestedEnd, date(21))
         let request: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
         let bars = try context.fetch(request)
         XCTAssertEqual(bars.count, 1)
         XCTAssertEqual(bars.first?.closePrice?.decimalValue, 2)
+    }
+
+    @MainActor
+    func testStaleRefreshRequestsWholeUTCDays() async throws {
+        let context = PersistenceController(inMemory: true).container.viewContext
+        let stock = makeStock(in: context)
+        try context.save()
+        let provider = HistoryStubProvider(tradingDate: date(18))
+        var service = StalePriceRefreshService()
+        service.providerOverride = provider
+        let asOf = try XCTUnwrap(Calendar.current.date(
+            from: DateComponents(year: 2026, month: 12, day: 21, hour: 15)
+        ))
+        let valuation = PortfolioMarketValuation(
+            portfolioID: UUID(),
+            valuationDate: asOf,
+            holdings: [holding(.stalePrice, stockID: try XCTUnwrap(stock.id))],
+            skippedHoldingCount: 0
+        )
+
+        let failures = await service.refresh(valuation, asOf: asOf, in: context)
+
+        XCTAssertEqual(failures, [])
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        XCTAssertEqual(
+            provider.requestedStart,
+            utc.date(from: DateComponents(year: 2026, month: 11, day: 21))
+        )
+        XCTAssertEqual(provider.requestedEnd, date(21))
+    }
+
+    /// Characterisation test, as below for concurrency debugging.
+    @MainActor
+    func testStaleRefreshWithAPrivateContext() async throws {
+        let context = PersistenceController(inMemory: true).container.newBackgroundContext()
+        let stockID = try await context.perform {
+            let stock = self.makeStock(in: context)
+            try context.save()
+            return try XCTUnwrap(stock.id)
+        }
+        var service = StalePriceRefreshService()
+        service.providerOverride = HistoryStubProvider(tradingDate: date(18))
+        let valuation = PortfolioMarketValuation(
+            portfolioID: UUID(),
+            valuationDate: date(21),
+            holdings: [holding(.stalePrice, stockID: stockID)],
+            skippedHoldingCount: 0
+        )
+
+        let failures = await service.refresh(valuation, asOf: date(21), in: context)
+
+        XCTAssertEqual(failures, [])
+        try await context.perform {
+            XCTAssertEqual(try context.count(for: DailyPriceBar.fetchRequest()), 1)
+        }
     }
 
     /// Characterisation test: it only detects off-queue access when run with
