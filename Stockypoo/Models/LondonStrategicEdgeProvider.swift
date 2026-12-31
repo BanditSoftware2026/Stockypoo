@@ -277,7 +277,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         let firstDay = Self.utcStartOfDay(for: startDate)
         let lastDay = Self.utcStartOfDay(for: endDate)
         for inverted in [true, false] {
-            let symbol = inverted ? "(quote)_(base)" : "(base)_(quote)"
+            let symbol = inverted ? "\(quote)_\(base)" : "\(base)_\(quote)"
             do {
                 let csv = try await requestDailyCSV(
                     market: "forex", selector: URLQueryItem(name: "symbol", value: symbol),
