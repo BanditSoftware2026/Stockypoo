@@ -57,7 +57,8 @@ struct MarketDataSyncService {
         through requestedEndDate: Date,
         using provider: MarketDataProvider,
         in context: NSManagedObjectContext,
-        fetchedAt: Date = Date()
+        fetchedAt: Date = Date(),
+        refetchingRecent: Bool = false
     ) async throws -> MarketDataSyncSummary {
 
         guard requestedStartDate <= requestedEndDate else {
@@ -110,7 +111,8 @@ struct MarketDataSyncService {
         let ranges = fetchRanges(
             requestedStartDate: requestedStartDate,
             requestedEndDate: requestedEndDate,
-            existingCoverage: setup.1
+            existingCoverage: setup.1,
+            refetchingRecent: refetchingRecent
         )
 
         var downloadedPoints: [MarketDataPricePoint] = []
@@ -199,7 +201,8 @@ struct MarketDataSyncService {
     private func fetchRanges(
         requestedStartDate: Date,
         requestedEndDate: Date,
-        existingCoverage: CoverageSnapshot?
+        existingCoverage: CoverageSnapshot?,
+        refetchingRecent: Bool
     ) -> [DateRange] {
 
         guard let coverage = existingCoverage else {
@@ -233,6 +236,19 @@ struct MarketDataSyncService {
                 ? overlapStart
                 : max(requestedStartDate, overlapStart)
             ranges.append(DateRange(start: start, end: requestedEndDate))
+        }
+
+        // An explicit refresh picks up corrections even when already covered.
+        if refetchingRecent {
+            let recentStart = utcCalendar.date(
+                byAdding: .day,
+                value: -correctionLookbackDays,
+                to: requestedEndDate
+            ) ?? requestedEndDate
+            ranges.append(DateRange(
+                start: max(requestedStartDate, recentStart),
+                end: requestedEndDate
+            ))
         }
 
         return merge(ranges)
