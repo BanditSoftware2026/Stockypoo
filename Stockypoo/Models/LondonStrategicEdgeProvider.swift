@@ -70,7 +70,7 @@ struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
     var exchangeCode: String { market.exchangeCode }
     var countryCode: String { market.countryCode?.rawValue ?? "" }
     var currencyCode: String {
-        if market == .euStocks, let quotedCurrency { return quotedCurrency }
+        if [.euStocks, .crypto].contains(market), let quotedCurrency { return quotedCurrency }
         // Some London lines trade in another currency (WETF is in dollars).
         // Sterling labels keep the pence default.
         if market == .ukStocks, let quotedCurrency, !Self.isSterling(quotedCurrency) {
@@ -78,7 +78,13 @@ struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
         }
         return Self.currencyCode(forSymbol: symbol, market: market)
     }
-    var assetType: AssetType { market == .commodities ? .commodity : .stock }
+    var assetType: AssetType {
+        switch market {
+        case .commodities: return .commodity
+        case .crypto: return .crypto
+        default: return .stock
+        }
+    }
     var providerInstrumentID: String { String(pairID) }
 
     /// Commodity symbols are pairs such as XAU/USD, priced in the quote currency.
@@ -86,7 +92,7 @@ struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
     static func quotedCurrency(unit: String?, currency: String?) -> String? {
         for candidate in [currency, unit] {
             let code = candidate?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? ""
-            if code.count == 3, code.allSatisfy(\.isLetter) { return code }
+            if (3...5).contains(code.count), code.allSatisfy(\.isLetter) { return code }
         }
         return nil
     }
@@ -96,11 +102,23 @@ struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
     }
 
     static func currencyCode(forSymbol symbol: String, market: LondonStrategicEdgeMarket) -> String {
-        guard market == .commodities,
-              let quote = symbol.split(separator: "/").dropFirst().first
-        else { return market.currencyCode }
-        let code = quote.uppercased()
-        return code.count == 3 ? code : market.currencyCode
+        guard market == .commodities || market == .crypto else {
+            return market.currencyCode
+        }
+
+        if let quote = symbol.split(separator: "/").dropFirst().first {
+            let code = quote.uppercased()
+            return (3...5).contains(code.count) ? code : market.currencyCode
+        }
+
+        guard market == .crypto else { return market.currencyCode }
+        let uppercasedSymbol = symbol.uppercased()
+        let knownCryptoQuotes = [
+            "USDT", "USDC", "FDUSD", "BUSD", "TUSD", "USDP", "DAI",
+            "USD", "EUR", "GBP", "BTC", "ETH", "BNB"
+        ]
+        return knownCryptoQuotes.first(where: { uppercasedSymbol.hasSuffix($0) })
+            ?? market.currencyCode
     }
 }
 
@@ -126,14 +144,18 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
     func testConnection() async throws -> String {
         let usage: UsageResponse = try await requestJSON(path: "/v3/usage", queryItems: [])
 
-        guard usage.markets?.contains("uk_stocks") == true else {
+        let supportedMarkets = (usage.markets ?? []).filter {
+            ["uk_stocks", "crypto"].contains($0)
+        }
+        guard !supportedMarkets.isEmpty else {
             throw LondonStrategicEdgeError.accessDenied(
-                "The connected London Strategic Edge key does not currently include UK shares."
+                "The connected London Strategic Edge key does not currently include UK shares or crypto."
             )
         }
 
         let plan = usage.plan ?? "current"
-        return "Connected to London Strategic Edge. UK shares are available on the \(plan) plan."
+        let marketNames = supportedMarkets.map { $0 == "crypto" ? "crypto" : "UK shares" }
+        return "Connected to London Strategic Edge. \(marketNames.joined(separator: " and ")) are available on the \(plan) plan."
     }
 
     /// MCP corporate actions have their own history and must not be clamped
@@ -217,10 +239,18 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
             // Keep historical quotes unadjusted. Split events adjust holding
             // quantities as of the valuation date; back-adjusted prices would
             // otherwise mismatch quantities when valuing dates before a split.
-            additionalQueryItems: [URLQueryItem(name: "adjusted", value: "0")]
+            additionalQueryItems: [
+                URLQueryItem(name: "adjusted", value: "0")
+            ] + (market == .crypto
+                 ? [URLQueryItem(name: "quantity_units", value: "coin")]
+                 : [])
         )
 
-        let points = try Self.parsePriceCSV(csv, currencyCode: Self.priceCurrency(for: instrument, market: market))
+        let points = try Self.parsePriceCSV(
+            csv,
+            currencyCode: Self.priceCurrency(for: instrument, market: market),
+            quantityUnits: market == .crypto ? "coin" : nil
+        )
         guard !points.isEmpty else { throw LondonStrategicEdgeError.noPriceData }
         return points
     }
@@ -369,8 +399,11 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
     }
 
     static func skipsCorporateActions(_ instrument: MarketDataInstrument) -> Bool {
-        [LondonStrategicEdgeMarket.commodities.rawValue, LondonStrategicEdgeMarket.euStocks.rawValue]
-            .contains(instrument.marketCode)
+        [
+            LondonStrategicEdgeMarket.commodities.rawValue,
+            LondonStrategicEdgeMarket.euStocks.rawValue,
+            LondonStrategicEdgeMarket.crypto.rawValue
+        ].contains(instrument.marketCode)
     }
 
     /// Commodities are quoted in their pair's second currency. European shares
@@ -384,7 +417,7 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         case .ukStocks where !instrument.currencyCode.isEmpty
             && !LondonStrategicEdgeInstrument.isSterling(instrument.currencyCode):
             return instrument.currencyCode.uppercased()
-        case .euStocks where !instrument.currencyCode.isEmpty:
+        case .euStocks, .crypto where !instrument.currencyCode.isEmpty:
             return instrument.currencyCode.uppercased()
         default:
             return LondonStrategicEdgeInstrument.currencyCode(forSymbol: instrument.symbol, market: market)
@@ -608,8 +641,11 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         through endDate: Date
     ) async throws -> [MarketDataStockSplitEvent] {
         guard startDate <= endDate else { return [] }
-        // Commodities have no splits.
-        guard instrument.marketCode != LondonStrategicEdgeMarket.commodities.rawValue else { return [] }
+        // Commodities and crypto have no stock splits.
+        guard ![
+            LondonStrategicEdgeMarket.commodities.rawValue,
+            LondonStrategicEdgeMarket.crypto.rawValue
+        ].contains(instrument.marketCode) else { return [] }
 
         if ["LSE", "AIM"].contains(instrument.exchangeCode.uppercased()) {
             let actions = try await LondonStrategicEdgeMCPClient(apiKey: apiKey, session: session)
@@ -1136,7 +1172,8 @@ extension LondonStrategicEdgeProvider {
     /// Parses a daily share-price export into price points, oldest first.
     static func parsePriceCSV(
         _ text: String,
-        currencyCode: String = CurrencyCode.gbx
+        currencyCode: String = CurrencyCode.gbx,
+        quantityUnits: String? = nil
     ) throws -> [MarketDataPricePoint] {
         guard let table = CSVTable(text) else {
             throw LondonStrategicEdgeError.noPriceData
@@ -1157,7 +1194,11 @@ extension LondonStrategicEdgeProvider {
                 let close = table.decimal("close", in: row)
             else { return nil }
 
-            let volume = table.value("volume", in: row).flatMap { Int64($0) } ?? 0
+            let rawVolume = table.value("volume", in: row)
+            let volume = rawVolume.flatMap { Int64($0) } ?? 0
+            let volumeCoin: Decimal? = quantityUnits == "coin"
+                ? (table.decimal("volume_coin", in: row) ?? table.decimal("volume", in: row))
+                : nil
 
             return MarketDataPricePoint(
                 tradingDate: date,
@@ -1167,6 +1208,7 @@ extension LondonStrategicEdgeProvider {
                 closePrice: close,
                 adjustedClosePrice: nil,
                 volume: volume,
+                volumeCoin: volumeCoin,
                 currencyCode: currencyCode
             )
         }
