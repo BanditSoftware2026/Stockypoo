@@ -640,6 +640,7 @@ struct SaleTaxBreakdownView: View {
     private var sale: TradeTransaction? { record.relatedTransaction }
     private var gain: Decimal { (record.taxableAmountGBP ?? .zero).decimalValue }
     private var tax: Decimal { (record.estimatedTaxGBP ?? .zero).decimalValue }
+    private var assetType: AssetType { sale?.stock?.assetType ?? .stock }
 
     private var allocation: SaleTaxAllocation? {
         guard let index = yearRecords.firstIndex(where: { $0.objectID == record.objectID }) else {
@@ -662,14 +663,14 @@ struct SaleTaxBreakdownView: View {
                     sale?.executedAt?.formatted(date: .abbreviated, time: .omitted) ?? "Unknown"
                 )
                 if let explanation {
-                    row("Shares sold", Self.shares(explanation.quantity))
+                    row("\(assetType.unitNamePlural.capitalized) sold", Self.shares(explanation.quantity))
                 }
             }
 
             Section {
                 if let explanation {
                     moneyRow("Net proceeds", explanation.netProceedsGBP)
-                    moneyRow("Cost of shares sold", explanation.allowableCostGBP)
+                    moneyRow("Cost of \(assetType.unitNamePlural) sold", explanation.allowableCostGBP)
                 }
                 moneyRow("Gain / loss", gain, emphasised: true)
             } header: {
@@ -678,11 +679,11 @@ struct SaleTaxBreakdownView: View {
 
             if let explanation {
                 Section {
-                    Section104BreakdownRows(explanation: explanation)
+                    Section104BreakdownRows(explanation: explanation, assetType: assetType)
                 } header: {
                     Text("How the cost was matched")
                 } footer: {
-                    Text("UK share matching treats all your portfolios as one owner, so the pool's average cost covers this stock everywhere you hold it.")
+                    Text("UK matching rules treat all your portfolios as one owner, so the pool's average cost covers this investment everywhere you hold it.")
                 }
             } else if explanationUnavailable {
                 Section {
