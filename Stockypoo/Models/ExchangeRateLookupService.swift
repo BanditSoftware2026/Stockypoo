@@ -446,7 +446,7 @@ struct ExchangeRatePreparationService {
         ExchangeRateLookupService.calendar.date(byAdding: .day, value: -7, to: date) ?? date
     }
 
-    /// London Strategic Edge first, then Twelve Data when a key is saved.
+    /// The latest London Strategic Edge rate on or before the date.
     private func fetchRate(
         from currency: String,
         on date: Date
@@ -466,12 +466,6 @@ struct ExchangeRatePreparationService {
                     return (point.rate, point.rateDate, provider.identifier)
                 }
             } catch { failure = error }
-        }
-        if let key = try MarketDataCredentialStore.credential(for: .twelveData),
-           !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let provider = TwelveDataProvider(apiKey: key)
-            let rate = try await provider.fetchExchangeRate(from: currency, to: CurrencyCode.gbp, on: date)
-            return (rate, ExchangeRateLookupService.calendar.startOfDay(for: date), provider.identifier)
         }
         throw failure
     }
