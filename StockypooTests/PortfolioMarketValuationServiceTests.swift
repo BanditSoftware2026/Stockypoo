@@ -49,6 +49,24 @@ final class PortfolioMarketValuationServiceTests: XCTestCase {
         XCTAssertFalse(result.hasIncompleteValuation)
     }
 
+    func testCryptoPriceOlderThanYesterdayIsStale() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let coin = makeStock(in: context, symbol: "COIN", currency: "GBP")
+        coin.marketCode = "crypto"
+        makeHolding(in: context, portfolio: portfolio, stock: coin, quantity: 1, costBasis: 10)
+        makePrice(in: context, stock: coin, date: utcDate(2026, 12, 8), close: 10, currency: "GBP")
+
+        let result = try PortfolioMarketValuationService().calculate(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10),
+            in: context
+        )
+
+        XCTAssertEqual(result.holdings.first?.status, .stalePrice)
+    }
+
     func testUsesLatestPriceOnOrBeforeValuationDate() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
