@@ -147,18 +147,17 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
     func testConnection() async throws -> String {
         let usage: UsageResponse = try await requestJSON(path: "/v3/usage", queryItems: [])
 
-        let supportedMarkets = (usage.markets ?? []).filter {
-            ["uk_stocks", "crypto"].contains($0)
-        }
+        let accessible = Set(usage.markets ?? [])
+        let supportedMarkets = LondonStrategicEdgeMarket.allCases.filter { accessible.contains($0.rawValue) }
         guard !supportedMarkets.isEmpty else {
             throw LondonStrategicEdgeError.accessDenied(
-                "The connected London Strategic Edge key does not currently include UK shares or crypto."
+                "The connected London Strategic Edge key does not include any market that Stockypoo supports."
             )
         }
 
         let plan = usage.plan ?? "current"
-        let marketNames = supportedMarkets.map { $0 == "crypto" ? "crypto" : "UK shares" }
-        return "Connected to London Strategic Edge. \(marketNames.joined(separator: " and ")) are available on the \(plan) plan."
+        let marketNames = supportedMarkets.map(\.displayName).joined(separator: ", ")
+        return "Connected to London Strategic Edge. Available on the \(plan) plan: \(marketNames)."
     }
 
     /// MCP corporate actions have their own history and must not be clamped
