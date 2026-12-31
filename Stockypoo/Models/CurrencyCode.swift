@@ -5,4 +5,5 @@ enum CurrencyCode {
     static let gbx = "GBX"
     static let gbPence = "GBp"
     static let usd = "USD"
+    static let usdt = "USDT"
 }
