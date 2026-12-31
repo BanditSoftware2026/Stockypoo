@@ -71,6 +71,11 @@ struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
     var countryCode: String { market.countryCode?.rawValue ?? "" }
     var currencyCode: String {
         if market == .euStocks, let quotedCurrency { return quotedCurrency }
+        // Some London lines trade in another currency (WETF is in dollars).
+        // Sterling labels keep the pence default.
+        if market == .ukStocks, let quotedCurrency, !Self.isSterling(quotedCurrency) {
+            return quotedCurrency
+        }
         return Self.currencyCode(forSymbol: symbol, market: market)
     }
     var assetType: AssetType { market == .commodities ? .commodity : .stock }
@@ -84,6 +89,10 @@ struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
             if code.count == 3, code.allSatisfy(\.isLetter) { return code }
         }
         return nil
+    }
+
+    static func isSterling(_ code: String) -> Bool {
+        [CurrencyCode.gbp, CurrencyCode.gbx].contains(code.uppercased())
     }
 
     static func currencyCode(forSymbol symbol: String, market: LondonStrategicEdgeMarket) -> String {
@@ -372,6 +381,9 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         market: LondonStrategicEdgeMarket
     ) -> String {
         switch market {
+        case .ukStocks where !instrument.currencyCode.isEmpty
+            && !LondonStrategicEdgeInstrument.isSterling(instrument.currencyCode):
+            return instrument.currencyCode.uppercased()
         case .euStocks where !instrument.currencyCode.isEmpty:
             return instrument.currencyCode.uppercased()
         default:
@@ -387,6 +399,14 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         companyName: String,
         marketCode: String?
     ) async throws -> CompanyProfileClassification? {
+        // The provider's direct symbol lookup is more reliable than q-search
+        // for ETFs. For London listings, try the exchange-qualified symbol
+        // first (VUSA.L), then the catalogue's original symbol.
+        for candidate in Self.directProfileLookupSymbols(symbol: symbol, marketCode: marketCode) {
+            guard let data = try await companyProfilePreview(catalogueSymbol: candidate) else { continue }
+            if let profile = try Self.parseCompanyProfilePreview(data) { return profile }
+        }
+
         guard let catalogueSymbol = try await profileCatalogueSymbol(
             symbol: symbol, countryCode: countryCode,
             companyName: companyName, marketCode: marketCode
@@ -401,11 +421,35 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         companyName: String,
         marketCode: String?
     ) async throws -> CompanyProfileDetails? {
+        for candidate in Self.directProfileLookupSymbols(symbol: symbol, marketCode: marketCode) {
+            guard let data = try await companyProfilePreview(catalogueSymbol: candidate) else { continue }
+            if let details = try CompanyProfileDetails.parse(data) { return details }
+        }
+
         guard let catalogueSymbol = try await profileCatalogueSymbol(
             symbol: symbol, countryCode: countryCode,
             companyName: companyName, marketCode: marketCode
         ), let data = try await companyProfilePreview(catalogueSymbol: catalogueSymbol) else { return nil }
         return try CompanyProfileDetails.parse(data)
+    }
+
+    /// Symbols that safely name a listing without a catalogue search. A bare
+    /// ticker is only unambiguous for US shares: European and Canadian ones
+    /// collide with other companies (MC is also Moelis).
+    static func directProfileLookupSymbols(symbol: String, marketCode: String?) -> [String] {
+        let cleaned = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !cleaned.isEmpty else { return [] }
+
+        switch marketCode.flatMap(LondonStrategicEdgeMarket.init(rawValue:)) {
+        case .ukStocks:
+            if cleaned.hasSuffix(".L") { return [cleaned] }
+            // BP. is listed in the profiles as BP.L, not BP..L.
+            return [cleaned.trimmingCharacters(in: CharacterSet(charactersIn: ".")) + ".L"]
+        case .usStocks:
+            return [cleaned]
+        default:
+            return []
+        }
     }
 
     private func profileCatalogueSymbol(
@@ -874,6 +918,20 @@ extension LondonStrategicEdgeProvider {
         let countryMatches: (CompanyProfileSeries) -> Bool = {
             country.isEmpty || $0.country?.uppercased() == country
         }
+        // UK-domicile and UK-listing are different concepts for ETFs.
+        // Prefer the London-listed profile when the catalogue contains the
+        // same base ticker and issuer name, even if the fund is domiciled
+        // elsewhere (for example VUSA.L is domiciled in Ireland).
+        if marketCode == LondonStrategicEdgeMarket.ukStocks.rawValue {
+            if let londonListing = series.first(where: {
+                $0.symbol.uppercased().hasSuffix(".L")
+                    && base($0.symbol) == base(symbol)
+                    && (firstWord == nil || nameWords($0.name ?? "").first == firstWord)
+            }) {
+                return londonListing.symbol
+            }
+        }
+
         let candidates = series.filter {
             countryMatches($0)
                 && (firstWord == nil || nameWords($0.name ?? "").first == firstWord)
@@ -939,10 +997,39 @@ extension LondonStrategicEdgeProvider {
                 let beta: Double?
                 let country: String?
                 let updatedAt: String?
+                let isETF: BooleanFlag?
+                let isFund: BooleanFlag?
 
                 enum CodingKeys: String, CodingKey {
                     case sector, industry, beta, country
                     case updatedAt = "updated_at"
+                    case isETF = "is_etf"
+                    case isFund = "is_fund"
+                }
+            }
+
+            /// LSE currently sends these flags as 0/1 numbers. Accept booleans
+            /// and numeric strings as well so a provider format change is harmless.
+            struct BooleanFlag: Decodable {
+                let value: Bool
+
+                init(from decoder: Decoder) throws {
+                    let container = try decoder.singleValueContainer()
+                    if let value = try? container.decode(Bool.self) {
+                        self.value = value
+                    } else if let value = try? container.decode(Int.self) {
+                        self.value = value != 0
+                    } else if let value = try? container.decode(String.self) {
+                        self.value = value == "1" || value.lowercased() == "true"
+                    } else {
+                        throw DecodingError.typeMismatch(
+                            Bool.self,
+                            DecodingError.Context(
+                                codingPath: decoder.codingPath,
+                                debugDescription: "Expected a boolean or 0/1 flag."
+                            )
+                        )
+                    }
                 }
             }
             let rows: [Row]
@@ -961,7 +1048,13 @@ extension LondonStrategicEdgeProvider {
             industry: StockClassification.cleaned(row.industry),
             beta: row.beta,
             providerUpdatedAt: row.updatedAt.flatMap { utcTimestampFormatter.date(from: $0) },
-            countryCode: StockClassification.cleaned(row.country)?.uppercased()
+            countryCode: StockClassification.cleaned(row.country)?.uppercased(),
+            assetType: {
+                if row.isETF?.value == true { return .etf }
+                if row.isFund?.value == true { return .fund }
+                if row.isETF != nil || row.isFund != nil { return .stock }
+                return nil
+            }()
         )
     }
 

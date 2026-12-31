@@ -8,7 +8,7 @@ struct StockClassificationService {
 
     /// Stores the provider's values. Missing values keep what was stored before
     /// and manual overrides are never changed.
-    /// Returns false when the provider has no classification or beta for the stock.
+    /// Returns false when the provider has no sector, industry, beta or instrument type.
     @discardableResult
     func refresh(
         _ stock: Stock,
@@ -24,7 +24,8 @@ struct StockClassificationService {
             marketCode: stock.marketCode
         )
         guard let profile,
-              profile.sector != nil || profile.industry != nil || profile.beta != nil else {
+              profile.sector != nil || profile.industry != nil || profile.beta != nil
+                || profile.assetType != nil else {
             // Record the completed lookup even when no usable profile exists.
             // This prevents every visit to the detail screen from repeating it.
             stock.classificationProvider = provider.identifier
@@ -33,6 +34,7 @@ struct StockClassificationService {
             return false
         }
 
+        if let assetType = profile.assetType { stock.assetType = assetType }
         if let sector = profile.sector { stock.providerSector = sector }
         if let industry = profile.industry { stock.providerIndustry = industry }
         // Fill a missing country (European shares have none) as a simplified

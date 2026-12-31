@@ -184,6 +184,20 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
         XCTAssertEqual(instrument.providerInstrumentID, "100000001")
     }
 
+    func testLondonLineKeepsNonSterlingCurrency() {
+        var instrument = LondonStrategicEdgeInstrument(
+            symbol: "WETF",
+            name: "BNP PARIBAS EASY MSCI WORLD UCITS ETF",
+            pairID: 1000010246,
+            isActive: true
+        )
+        instrument.quotedCurrency = "USD"
+        XCTAssertEqual(instrument.currencyCode, "USD")
+
+        instrument.quotedCurrency = "GBP"
+        XCTAssertEqual(instrument.currencyCode, "GBX")
+    }
+
     func testLegacyExchangeCodesMapToMarkets() {
         XCTAssertEqual(LondonStrategicEdgeMarket(exchangeCode: "AIM"), .ukStocks)
         XCTAssertEqual(LondonStrategicEdgeMarket(exchangeCode: "NASDAQ"), .usStocks)

@@ -51,6 +51,27 @@ final class StockClassificationTests: XCTestCase {
         XCTAssertEqual(stock.classification.sector, "Financials")
     }
 
+    func testRefreshUpdatesInstrumentTypeFromProviderProfile() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        XCTAssertEqual(stock.assetType, .stock)
+
+        let profile = CompanyProfileClassification(
+            sector: nil,
+            industry: nil,
+            beta: nil,
+            providerUpdatedAt: nil,
+            assetType: .etf
+        )
+        let found = try await StockClassificationService(context: context)
+            .refresh(stock, using: StubProvider(profile: profile))
+
+        XCTAssertTrue(found)
+        XCTAssertEqual(stock.assetType, .etf)
+        XCTAssertEqual(stock.classificationProvider, "stub")
+    }
+
     func testRefreshWithoutProfileRecordsCompletedLookupWithoutChangingClassification() async throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
@@ -78,6 +99,58 @@ final class StockClassificationTests: XCTestCase {
 
         XCTAssertEqual(autoCanada, "ACQ.TO")
         XCTAssertNil(berkshireA)
+    }
+
+    func testDirectLondonProfileLookupTriesExchangeQualifiedSymbolFirst() {
+        XCTAssertEqual(
+            LondonStrategicEdgeProvider.directProfileLookupSymbols(
+                symbol: "VUSA",
+                marketCode: LondonStrategicEdgeMarket.ukStocks.rawValue
+            ),
+            ["VUSA.L"]
+        )
+        XCTAssertEqual(
+            LondonStrategicEdgeProvider.directProfileLookupSymbols(
+                symbol: "VUSA.L",
+                marketCode: LondonStrategicEdgeMarket.ukStocks.rawValue
+            ),
+            ["VUSA.L"]
+        )
+        XCTAssertEqual(
+            LondonStrategicEdgeProvider.directProfileLookupSymbols(
+                symbol: "AAPL",
+                marketCode: LondonStrategicEdgeMarket.usStocks.rawValue
+            ),
+            ["AAPL"]
+        )
+        XCTAssertEqual(
+            LondonStrategicEdgeProvider.directProfileLookupSymbols(
+                symbol: "MC",
+                marketCode: LondonStrategicEdgeMarket.euStocks.rawValue
+            ),
+            []
+        )
+    }
+
+    func testLondonETFListingMatchesWhenFundDomicileDiffersFromListingCountry() {
+        let series = [
+            CompanyProfileSeries(
+                symbol: "VUSA.L",
+                name: "Vanguard S&P 500 UCITS ETF (USD) Distributing",
+                country: "IE"
+            )
+        ]
+
+        XCTAssertEqual(
+            LondonStrategicEdgeProvider.profileSymbol(
+                in: series,
+                symbol: "VUSA",
+                countryCode: "GB",
+                companyName: "Vanguard S&P 500 UCITS ETF",
+                marketCode: LondonStrategicEdgeMarket.ukStocks.rawValue
+            ),
+            "VUSA.L"
+        )
     }
 
     func testEuropeanListingIsPreferredOverAdrAndCanadianDepositaryRows() {
@@ -175,6 +248,25 @@ final class StockClassificationTests: XCTestCase {
         XCTAssertEqual(profile?.beta ?? 0, 0.928, accuracy: 0.000_001)
         XCTAssertEqual(profile?.countryCode, "GB")
         XCTAssertNotNil(profile?.providerUpdatedAt)
+    }
+
+    func testPreviewParserIdentifiesETFAndFundInstrumentTypes() throws {
+        let etfJSON = #"{"rows":[{"is_etf":1,"is_fund":0}]}"#
+        let fundJSON = #"{"rows":[{"is_etf":0,"is_fund":1}]}"#
+        let stockJSON = #"{"rows":[{"is_etf":0,"is_fund":0}]}"#
+
+        XCTAssertEqual(
+            try LondonStrategicEdgeProvider.parseCompanyProfilePreview(Data(etfJSON.utf8))?.assetType,
+            .etf
+        )
+        XCTAssertEqual(
+            try LondonStrategicEdgeProvider.parseCompanyProfilePreview(Data(fundJSON.utf8))?.assetType,
+            .fund
+        )
+        XCTAssertEqual(
+            try LondonStrategicEdgeProvider.parseCompanyProfilePreview(Data(stockJSON.utf8))?.assetType,
+            .stock
+        )
     }
 
     func testPreviewParserReturnsNilForNoRowsAndThrowsForBadJSON() throws {
