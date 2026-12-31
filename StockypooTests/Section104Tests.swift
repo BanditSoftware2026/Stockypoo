@@ -326,7 +326,7 @@ final class Section104GainCalculatorTests: XCTestCase {
         rulesRequest.fetchLimit = 1
         rulesRequest.predicate = NSPredicate(format: "taxYear == %@", "2026/27")
         let rules = try XCTUnwrap(try context.fetch(rulesRequest).first)
-        rules.annualCGTExemptionGBP = NSDecimalNumber(value: 5_000)
+        rules.annualCGTExemptionGBP = NSDecimalNumber(value: 3_000)
         rules.capitalGainsTaxRate = NSDecimalNumber(string: "0.4")
 
         let estimate = try XCTUnwrap(try RealisedGainLossProcessingService().estimateTax(
@@ -340,7 +340,7 @@ final class Section104GainCalculatorTests: XCTestCase {
         // The earlier £2,000 gain leaves £1,000 of the £3,000 exemption.
         XCTAssertEqual(estimate.yearGainBeforeGBP, 2000)
         XCTAssertEqual(estimate.yearGainAfterGBP, 5000)
-        XCTAssertEqual(estimate.estimatedTaxGBP, 480)
+        XCTAssertEqual(estimate.estimatedTaxGBP, 800)
     }
 
     func testSaleTaxEstimateIsNegativeWhenALossGivesTaxBack() {
