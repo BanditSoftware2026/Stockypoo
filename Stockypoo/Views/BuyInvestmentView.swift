@@ -265,6 +265,11 @@ struct BuyInvestmentView: View {
             if let stock = selectedStock,
                !MarketDataCurrencyCode.isPence(stock.currencyCode ?? ""),
                MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.gbp) != CurrencyCode.gbp {
+                if stock.currencyCode == CurrencyCode.usdt {
+                    Text("USDT is converted at the US dollar rate, assuming 1 USDT = 1 USD.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
                 TextField("GBP per 1 \(stock.currencyCode ?? "foreign currency")", text: $exchangeRateText)
                     .keyboardType(.decimalPad)
                 if let exchangeRateDate {
@@ -328,7 +333,11 @@ struct BuyInvestmentView: View {
 
     private var outdatedPriceWarning: String? {
         guard let marketPriceDate,
-              ExpectedClosingDate.isOutdated(marketPriceDate, forTradeOn: purchaseDate) else {
+              ExpectedClosingDate.isOutdated(
+                  marketPriceDate,
+                  forTradeOn: purchaseDate,
+                  tradesEveryDay: selectedStock?.londonStrategicEdgeMarket == .crypto
+              ) else {
             return nil
         }
         let date = marketPriceDate.formatted(date: .abbreviated, time: .omitted)
@@ -356,7 +365,11 @@ struct BuyInvestmentView: View {
                     for: stock,
                     onOrBefore: purchaseDate
                 )?.tradingDate.map {
-                    ExpectedClosingDate.isOutdated($0, forTradeOn: purchaseDate)
+                    ExpectedClosingDate.isOutdated(
+                        $0,
+                        forTradeOn: purchaseDate,
+                        tradesEveryDay: stock.londonStrategicEdgeMarket == .crypto
+                    )
                 } ?? true
 
                 if forceRefresh || isOutdated {
@@ -518,7 +531,7 @@ struct BuyInvestmentView: View {
                 rateRequest.predicate = NSPredicate(
                     format: "rateDate == %@ AND baseCurrencyCode ==[c] %@ AND quoteCurrencyCode ==[c] %@",
                     rateDay as NSDate,
-                    MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.usd),
+                    ExchangeRateLookupService.fxCurrencyCode(for: stock.currencyCode ?? CurrencyCode.usd),
                     CurrencyCode.gbp
                 )
                 if try context.fetch(rateRequest).isEmpty {
