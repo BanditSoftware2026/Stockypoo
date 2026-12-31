@@ -10,6 +10,12 @@ struct StalePriceRefreshService {
     /// Replaced by tests to simulate a failed save.
     var save: @Sendable (NSManagedObjectContext) throws -> Void = { try $0.save() }
 
+    private var utcCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar
+    }
+
     /// Holdings that are already current are left alone to save API requests.
     nonisolated static func stockIDsNeedingPrices(
         in valuation: PortfolioMarketValuation
@@ -26,10 +32,8 @@ struct StalePriceRefreshService {
         asOf endDate: Date = Date(),
         in context: NSManagedObjectContext
     ) async throws {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let lastDay = UTCDateBoundary.localCalendarDayAsUTC(for: endDate)
-        let firstDay = calendar.date(byAdding: .year, value: -1, to: lastDay)!
+        let firstDay = utcCalendar.date(byAdding: .year, value: -1, to: lastDay)!
         let stockID = await context.perform { stock.objectID }
         try await synchroniseAndSave(
             stockID,
@@ -73,15 +77,16 @@ struct StalePriceRefreshService {
             return [error.localizedDescription]
         }
 
-        let startDate = Calendar.current.date(byAdding: .day, value: -30, to: endDate) ?? endDate
+        let lastDay = UTCDateBoundary.localCalendarDayAsUTC(for: endDate)
+        let firstDay = utcCalendar.date(byAdding: .day, value: -30, to: lastDay)!
         var failures: [String] = []
 
         for (stockID, symbol, instrumentID) in stocks {
             do {
                 try await synchroniseAndSave(
                     stockID,
-                    from: startDate,
-                    through: endDate,
+                    from: firstDay,
+                    through: lastDay,
                     using: try provider(forInstrumentID: instrumentID),
                     in: context
                 )
