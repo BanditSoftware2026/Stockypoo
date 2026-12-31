@@ -416,21 +416,24 @@ private struct StockDetailView: View {
                 Text("No price history has been imported yet.")
                     .font(.footnote)
                     .foregroundColor(.secondary)
-                if isLoadingPrices {
-                    ProgressView("Loading price history…")
-                } else {
-                    Button("Load price history", action: loadPriceHistory)
-                }
-                if let priceLoadError {
-                    Text(priceLoadError)
-                        .font(.footnote)
-                        .foregroundColor(.red)
-                }
             } else {
                 priceHistoryChart
                 Text("Showing the latest \(priceBars.count) available trading days.")
                     .font(.caption)
                     .foregroundColor(.secondary)
+            }
+            if isLoadingPrices {
+                ProgressView("Loading price history…")
+            } else {
+                Button(
+                    priceBars.isEmpty ? "Load price history" : "Refresh price history",
+                    action: loadPriceHistory
+                )
+            }
+            if let priceLoadError {
+                Text(priceLoadError)
+                    .font(.footnote)
+                    .foregroundColor(.red)
             }
         }
     }
