@@ -662,8 +662,12 @@ struct ManualDividendView: View {
             Picker("Stock", selection: $stockID) {
                 Text("Choose").tag(NSManagedObjectID?.none)
                 ForEach(londonStocks, id: \.objectID) { stock in
-                    Text(stock.symbol ?? "—").tag(Optional(stock.objectID))
+                    Text("\(stock.companyName ?? stock.symbol ?? "Investment") (\(stock.symbol ?? "—"))")
+                        .tag(Optional(stock.objectID))
                 }
+            }
+            if let selectedStock = londonStocks.first(where: { $0.objectID == stockID }) {
+                LabeledContent("Selected stock", value: "\(selectedStock.companyName ?? selectedStock.symbol ?? "Investment") (\(selectedStock.symbol ?? "—"))")
             }
             DatePicker("Ex-date", selection: $exDate, displayedComponents: .date)
             DatePicker("Payment date", selection: $paymentDate, displayedComponents: .date)
@@ -743,8 +747,12 @@ struct ManualStockSplitView: View {
             Picker("Stock", selection: $stockID) {
                 Text("Choose").tag(NSManagedObjectID?.none)
                 ForEach(stocks, id: \.objectID) { stock in
-                    Text(stock.symbol ?? "—").tag(Optional(stock.objectID))
+                    Text("\(stock.companyName ?? stock.symbol ?? "Investment") (\(stock.symbol ?? "—"))")
+                        .tag(Optional(stock.objectID))
                 }
+            }
+            if let selectedStock = stocks.first(where: { $0.objectID == stockID }) {
+                LabeledContent("Selected stock", value: "\(selectedStock.companyName ?? selectedStock.symbol ?? "Investment") (\(selectedStock.symbol ?? "—"))")
             }
             DatePicker("Effective date", selection: $effectiveDate, displayedComponents: .date)
             Section("For a 4-for-1 split, enter 4 new and 1 old") {
