@@ -37,4 +37,30 @@ extension Stock {
         get { AssetType(rawValue: assetTypeRawValue ?? "stock") ?? .stock }
         set { assetTypeRawValue = newValue.rawValue }
     }
+
+    /// Defines the currency and display unit used when entering a manual dividend.
+    var manualDividendDefinition: StockDividendDefinition {
+        let quotedCurrency = MarketDataCurrencyCode.normalized(
+            currencyCode ?? CurrencyCode.usd
+        )
+        if MarketDataCurrencyCode.isPence(currencyCode ?? "") {
+            return StockDividendDefinition(
+                currencyCode: CurrencyCode.gbx,
+                amountUnitLabel: "Pence per share",
+                confirmationUnit: "p"
+            )
+        }
+        return StockDividendDefinition(
+            currencyCode: quotedCurrency,
+            amountUnitLabel: "\(quotedCurrency) per share",
+            confirmationUnit: quotedCurrency
+        )
+    }
+}
+
+/// Currency and display conventions for manually entered dividends.
+struct StockDividendDefinition {
+    let currencyCode: String
+    let amountUnitLabel: String
+    let confirmationUnit: String
 }
