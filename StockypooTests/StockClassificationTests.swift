@@ -101,6 +101,30 @@ final class StockClassificationTests: XCTestCase {
         XCTAssertNil(berkshireA)
     }
 
+    func testDirectLondonProfileLookupTriesExchangeQualifiedSymbolFirst() {
+        XCTAssertEqual(
+            LondonStrategicEdgeProvider.directProfileLookupSymbols(
+                symbol: "VUSA",
+                marketCode: StockExchange.londonStockExchange.rawValue
+            ),
+            ["VUSA.L", "VUSA"]
+        )
+        XCTAssertEqual(
+            LondonStrategicEdgeProvider.directProfileLookupSymbols(
+                symbol: "VUSA.L",
+                marketCode: StockExchange.londonStockExchange.rawValue
+            ),
+            ["VUSA.L"]
+        )
+        XCTAssertEqual(
+            LondonStrategicEdgeProvider.directProfileLookupSymbols(
+                symbol: "AAPL",
+                marketCode: StockExchange.newYorkStockExchange.rawValue
+            ),
+            ["AAPL"]
+        )
+    }
+
     func testLondonETFListingMatchesWhenFundDomicileDiffersFromListingCountry() {
         let series = [
             CompanyProfileSeries(
