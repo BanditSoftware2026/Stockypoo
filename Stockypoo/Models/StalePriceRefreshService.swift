@@ -30,9 +30,10 @@ struct StalePriceRefreshService {
             from: firstDay,
             through: lastDay,
             using: provider,
-            in: context
+            in: context,
+            refetchingRecent: true
         )
-        try context.save()
+        try await context.perform { try context.save() }
     }
 
     /// As above, with the provider chosen for the stock.
