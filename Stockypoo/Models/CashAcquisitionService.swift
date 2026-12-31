@@ -19,6 +19,8 @@ enum CashAcquisitionError: Error, LocalizedError {
 /// holding becomes an ordinary sale with no fee, so cash, share matching and
 /// capital gains tax follow the usual rules. All portfolios succeed or none do.
 struct CashAcquisitionService {
+    /// Marks the sales an acquisition creates, so they can be told apart and undone.
+    static let sourceIdentifier = "cashAcquisition"
     /// - Parameters:
     ///   - pricePerShare: the offer price in the stock's quote currency.
     /// - Returns: the number of portfolios closed.
@@ -72,11 +74,12 @@ struct CashAcquisitionService {
             guard !trades.contains(where: { ($0.executedAt ?? .distantPast) > date }) else {
                 throw CashAcquisitionError.laterTrades(portfolio: name)
             }
-            _ = try InvestmentSaleService(banditFeeRate: .zero).sell(
+            let result = try InvestmentSaleService(banditFeeRate: .zero).sell(
                 stock: stock, from: portfolio, quantity: quantity, pricePerShare: pricePerShare,
                 exchangeRateToGBP: exchangeRateToGBP, marketPriceAsOf: effectiveDate,
                 executedAt: effectiveDate, in: child
             )
+            result.transaction.sourceIdentifier = Self.sourceIdentifier
             let cash = try cashHistory.currentCashBalance(for: portfolio, in: child)
             portfolio.cashBalanceGBP = NSDecimalNumber(decimal: cash)
             try PortfolioPerformanceSnapshotService().repairSnapshots(

@@ -320,6 +320,15 @@ final class Section104GainCalculatorTests: XCTestCase {
         makeTrade(in: context, portfolio: a, stock: stock, type: .buy, quantity: 1000, price: 10, day: 1)
         makeTrade(in: context, portfolio: a, stock: stock, type: .sell, quantity: 100, price: 30, day: 2)
 
+        // Pin this calculation test to its intended historical assumptions rather
+        // than relying on whatever defaults the persistence seeder currently uses.
+        let rulesRequest: NSFetchRequest<TaxYearRules> = TaxYearRules.fetchRequest()
+        rulesRequest.fetchLimit = 1
+        rulesRequest.predicate = NSPredicate(format: "taxYear == %@", "2026/27")
+        let rules = try XCTUnwrap(try context.fetch(rulesRequest).first)
+        rules.annualCGTExemptionGBP = NSDecimalNumber(value: 5_000)
+        rules.capitalGainsTaxRate = NSDecimalNumber(string: "0.4")
+
         let estimate = try XCTUnwrap(try RealisedGainLossProcessingService().estimateTax(
             forSaleOf: 100,
             of: stock,
