@@ -209,6 +209,8 @@ struct MarketDataPricePoint {
     let closePrice: Decimal
     let adjustedClosePrice: Decimal?
     let volume: Int64
+    /// Fractional coin volume when the provider supplies quantity_units=coin.
+    var volumeCoin: Decimal? = nil
     let currencyCode: String
 }
 
