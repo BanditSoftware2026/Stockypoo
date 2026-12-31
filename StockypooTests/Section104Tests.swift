@@ -566,3 +566,15 @@ final class SaleTaxAllocationTests: XCTestCase {
         XCTAssertNil(SaleTaxAllocation.make(gains: [100], index: 3, annualExemptionGBP: 3_000))
     }
 }
+
+final class AssetWordingTests: XCTestCase {
+
+    func testCryptoIsCountedInUnitsAndSharesInShares() {
+        XCTAssertEqual(AssetType.crypto.unitName, "unit")
+        XCTAssertEqual(AssetType.stock.unitName, "share")
+        XCTAssertEqual(
+            Section104.MatchRule.sameDay.explanation(for: .crypto),
+            "Matched to units bought on the same day."
+        )
+    }
+}
