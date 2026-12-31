@@ -295,6 +295,26 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
         XCTAssertEqual(points.first?.currencyCode, "USDT")
     }
 
+    func testUnitWordsAreNotReadAsCurrencies() {
+        XCTAssertNil(LondonStrategicEdgeInstrument.quotedCurrency(unit: "pence", currency: nil))
+        XCTAssertEqual(
+            LondonStrategicEdgeInstrument.quotedCurrency(unit: nil, currency: "usdt"),
+            "USDT"
+        )
+    }
+
+    func testCryptoExportWithOnlyATimeColumnIsParsed() throws {
+        let csv = "\"time\",\"open\",\"high\",\"low\",\"close\",\"volume\",\"trades\"\n"
+            + "\"2026-11-16 00:00:00\",65351.05,65392.01,64672.55,64924.01,929.45591,170809\n"
+
+        let points = try LondonStrategicEdgeProvider.parsePriceCSV(
+            csv, currencyCode: "USDT", quantityUnits: "coin"
+        )
+
+        XCTAssertEqual(points.first?.tradingDate, Date(timeIntervalSince1970: 1_794_787_200))
+        XCTAssertEqual(points.first?.volumeCoin, Decimal(string: "929.45591"))
+    }
+
     func testCryptoHasNoDividendsOrSplits() async throws {
         let instrument = MarketDataInstrument(
             stockID: UUID(), symbol: "BTCUSDT", exchangeCode: "CRYPTO", currencyCode: "USDT",
