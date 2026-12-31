@@ -476,3 +476,49 @@ private final class CryptoPairsStub: URLProtocol {
         client?.urlProtocolDidFinishLoading(self)
     }
 }
+
+
+final class LondonStrategicEdgeForexRequestTests: XCTestCase {
+
+    func testForexRequestsNameThePairInBothDirections() async throws {
+        ForexSymbolRecorder.symbols = []
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [ForexSymbolRecorder.self]
+        let provider = LondonStrategicEdgeProvider(
+            apiKey: "forex-test",
+            session: URLSession(configuration: configuration)
+        )
+
+        // The stub returns no candles, so the lookup ends in an error after
+        // trying the pair both ways round.
+        _ = try? await provider.fetchDailyExchangeRates(
+            base: "USD", quote: "GBP",
+            from: Date(timeIntervalSince1970: 1_790_000_000),
+            through: Date(timeIntervalSince1970: 1_790_000_000)
+        )
+
+        XCTAssertEqual(ForexSymbolRecorder.symbols, ["GBP_USD", "USD_GBP"])
+    }
+}
+
+/// Records each requested symbol and answers with a header-only CSV.
+private final class ForexSymbolRecorder: URLProtocol {
+    static var symbols: [String] = []
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url,
+              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+        else { return }
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+        if let symbol = items?.first(where: { $0.name == "symbol" })?.value {
+            Self.symbols.append(symbol)
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data("time,close\n".utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
