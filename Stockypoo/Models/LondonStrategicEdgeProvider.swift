@@ -421,21 +421,23 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         return try CompanyProfileDetails.parse(data)
     }
 
-    /// Direct profile lookup candidates, ordered from the exchange-qualified
-    /// listing symbol to the original catalogue symbol.
+    /// Symbols that safely name a listing without a catalogue search. A bare
+    /// ticker is only unambiguous for US shares: European and Canadian ones
+    /// collide with other companies (MC is also Moelis).
     static func directProfileLookupSymbols(symbol: String, marketCode: String?) -> [String] {
         let cleaned = symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard !cleaned.isEmpty else { return [] }
 
-        var candidates: [String] = []
-        if marketCode == StockExchange.londonStockExchange.rawValue
-            || marketCode == StockExchange.alternativeInvestmentMarket.rawValue {
-            candidates.append(cleaned.hasSuffix(".L") ? cleaned : "\(cleaned).L")
+        switch marketCode.flatMap(LondonStrategicEdgeMarket.init(rawValue:)) {
+        case .ukStocks:
+            if cleaned.hasSuffix(".L") { return [cleaned] }
+            // BP. is listed in the profiles as BP.L, not BP..L.
+            return [cleaned.trimmingCharacters(in: CharacterSet(charactersIn: ".")) + ".L"]
+        case .usStocks:
+            return [cleaned]
+        default:
+            return []
         }
-        candidates.append(cleaned)
-
-        var seen = Set<String>()
-        return candidates.filter { seen.insert($0.uppercased()).inserted }
     }
 
     private func profileCatalogueSymbol(
@@ -908,8 +910,7 @@ extension LondonStrategicEdgeProvider {
         // Prefer the London-listed profile when the catalogue contains the
         // same base ticker and issuer name, even if the fund is domiciled
         // elsewhere (for example VUSA.L is domiciled in Ireland).
-        if marketCode == StockExchange.londonStockExchange.rawValue
-            || marketCode == StockExchange.alternativeInvestmentMarket.rawValue {
+        if marketCode == LondonStrategicEdgeMarket.ukStocks.rawValue {
             if let londonListing = series.first(where: {
                 $0.symbol.uppercased().hasSuffix(".L")
                     && base($0.symbol) == base(symbol)
