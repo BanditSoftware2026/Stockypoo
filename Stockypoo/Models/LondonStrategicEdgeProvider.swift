@@ -71,6 +71,11 @@ struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
     var countryCode: String { market.countryCode?.rawValue ?? "" }
     var currencyCode: String {
         if market == .euStocks, let quotedCurrency { return quotedCurrency }
+        // Some London lines trade in another currency (WETF is in dollars).
+        // Sterling labels keep the pence default.
+        if market == .ukStocks, let quotedCurrency, !Self.isSterling(quotedCurrency) {
+            return quotedCurrency
+        }
         return Self.currencyCode(forSymbol: symbol, market: market)
     }
     var assetType: AssetType { market == .commodities ? .commodity : .stock }
@@ -84,6 +89,10 @@ struct LondonStrategicEdgeInstrument: Identifiable, Equatable {
             if code.count == 3, code.allSatisfy(\.isLetter) { return code }
         }
         return nil
+    }
+
+    static func isSterling(_ code: String) -> Bool {
+        [CurrencyCode.gbp, CurrencyCode.gbx].contains(code.uppercased())
     }
 
     static func currencyCode(forSymbol symbol: String, market: LondonStrategicEdgeMarket) -> String {
@@ -372,6 +381,9 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         market: LondonStrategicEdgeMarket
     ) -> String {
         switch market {
+        case .ukStocks where !instrument.currencyCode.isEmpty
+            && !LondonStrategicEdgeInstrument.isSterling(instrument.currencyCode):
+            return instrument.currencyCode.uppercased()
         case .euStocks where !instrument.currencyCode.isEmpty:
             return instrument.currencyCode.uppercased()
         default:
