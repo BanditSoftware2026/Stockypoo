@@ -273,6 +273,7 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
         XCTAssertEqual(bitcoin.assetType, .crypto)
         XCTAssertEqual(bitcoin.exchangeCode, "CRYPTO")
         XCTAssertEqual(LondonStrategicEdgeMarket(exchangeCode: "CRYPTO"), .crypto)
+        XCTAssertEqual(LondonStrategicEdgeMarket.crypto.currencyCode, "")
         XCTAssertEqual(
             LondonStrategicEdgeInstrument.currencyCode(forSymbol: "BTCXYZ", market: .crypto),
             ""
