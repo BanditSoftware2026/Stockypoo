@@ -101,22 +101,56 @@ final class StalePriceRefreshServiceTests: XCTestCase {
     }
 
     @MainActor
-    func testFailedSaveReachesTheCaller() async throws {
-        let persistence = PersistenceController(inMemory: true)
-        let context = FailingSaveContext(concurrencyType: .mainQueueConcurrencyType)
-        context.persistentStoreCoordinator = persistence.container.persistentStoreCoordinator
+    func testFailedSaveLeavesNothingPending() async throws {
+        let context = PersistenceController(inMemory: true).container.viewContext
         let stock = makeStock(in: context)
         try context.save()
-        context.failsSave = true
+        var service = StalePriceRefreshService()
+        service.save = { _ in
+            throw NSError(domain: NSCocoaErrorDomain, code: NSPersistentStoreSaveError)
+        }
 
         do {
-            try await StalePriceRefreshService().importHistory(
+            try await service.importHistory(
                 for: stock, using: HistoryStubProvider(tradingDate: date(18)),
                 asOf: date(21), in: context
             )
             XCTFail("Expected the save error")
         } catch {
             XCTAssertEqual((error as NSError).code, NSPersistentStoreSaveError)
+        }
+
+        XCTAssertFalse(context.hasChanges)
+        XCTAssertEqual(try context.count(for: DailyPriceBar.fetchRequest()), 0)
+        XCTAssertEqual(try context.count(for: MarketDataSyncState.fetchRequest()), 0)
+    }
+
+    @MainActor
+    func testStaleRefreshSavesPricesButNotOtherPendingEdits() async throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        try context.save()
+        stock.companyName = "Unsaved edit"
+        var service = StalePriceRefreshService()
+        service.providerOverride = HistoryStubProvider(tradingDate: date(18))
+        let valuation = PortfolioMarketValuation(
+            portfolioID: UUID(),
+            valuationDate: date(21),
+            holdings: [holding(.stalePrice, stockID: try XCTUnwrap(stock.id))],
+            skippedHoldingCount: 0
+        )
+
+        let failures = await service.refresh(valuation, asOf: date(21), in: context)
+
+        XCTAssertEqual(failures, [])
+        XCTAssertTrue(context.hasChanges)
+        // A separate context only sees what reached the store.
+        let reader = persistence.container.newBackgroundContext()
+        try await reader.perform {
+            XCTAssertEqual(try reader.count(for: DailyPriceBar.fetchRequest()), 1)
+            let request: NSFetchRequest<Stock> = Stock.fetchRequest()
+            XCTAssertEqual(try reader.fetch(request).first?.companyName, "Test Inc")
         }
     }
 
@@ -165,10 +199,13 @@ final class StalePriceRefreshServiceTests: XCTestCase {
         return calendar.date(from: DateComponents(year: 2026, month: 12, day: day))!
     }
 
-    private func holding(_ status: PortfolioMarketValuationStatus) -> HoldingMarketValuation {
+    private func holding(
+        _ status: PortfolioMarketValuationStatus,
+        stockID: UUID = UUID()
+    ) -> HoldingMarketValuation {
         HoldingMarketValuation(
             holdingID: UUID(),
-            stockID: UUID(),
+            stockID: stockID,
             symbol: "TEST",
             companyName: "Test Inc",
             quantity: 1,
@@ -207,17 +244,6 @@ final class InvestmentHistoryEndingTests: XCTestCase {
     }
 }
 
-
-private final class FailingSaveContext: NSManagedObjectContext {
-    var failsSave = false
-
-    override func save() throws {
-        if failsSave {
-            throw NSError(domain: NSCocoaErrorDomain, code: NSPersistentStoreSaveError)
-        }
-        try super.save()
-    }
-}
 
 private final class HistoryStubProvider: MarketDataProvider {
     let identifier = "history-stub"
