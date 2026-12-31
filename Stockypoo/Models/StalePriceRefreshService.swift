@@ -5,6 +5,11 @@ import CoreData
 @MainActor
 struct StalePriceRefreshService {
 
+    /// Replaced by tests; otherwise the provider is chosen per stock.
+    var providerOverride: MarketDataProvider?
+    /// Replaced by tests to simulate a failed save.
+    var save: @Sendable (NSManagedObjectContext) throws -> Void = { try $0.save() }
+
     /// Holdings that are already current are left alone to save API requests.
     nonisolated static func stockIDsNeedingPrices(
         in valuation: PortfolioMarketValuation
@@ -25,15 +30,14 @@ struct StalePriceRefreshService {
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let lastDay = UTCDateBoundary.localCalendarDayAsUTC(for: endDate)
         let firstDay = calendar.date(byAdding: .year, value: -1, to: lastDay)!
-        _ = try await MarketDataSyncService().synchronise(
-            stock: stock,
+        try await synchroniseAndSave(
+            stock,
             from: firstDay,
             through: lastDay,
             using: provider,
             in: context,
             refetchingRecent: true
         )
-        try await context.perform { try context.save() }
     }
 
     /// As above, with the provider chosen for the stock.
@@ -74,8 +78,8 @@ struct StalePriceRefreshService {
 
         for (stock, symbol, instrumentID) in stocks {
             do {
-                _ = try await MarketDataSyncService().synchronise(
-                    stock: stock,
+                try await synchroniseAndSave(
+                    stock,
                     from: startDate,
                     through: endDate,
                     using: try provider(forInstrumentID: instrumentID),
@@ -89,8 +93,50 @@ struct StalePriceRefreshService {
         return failures
     }
 
+    /// Imports and saves one stock in its own context, so a failure leaves no
+    /// pending changes and never saves or discards the caller's other edits.
+    /// The stock must already be saved.
+    private func synchroniseAndSave(
+        _ stock: Stock,
+        from startDate: Date,
+        through endDate: Date,
+        using provider: MarketDataProvider,
+        in context: NSManagedObjectContext,
+        refetchingRecent: Bool = false
+    ) async throws {
+        var root = context
+        while let parent = root.parent { root = parent }
+        let isolated = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
+        isolated.persistentStoreCoordinator = root.persistentStoreCoordinator
+        isolated.mergePolicy = NSMergeByPropertyObjectTrumpMergePolicy
+
+        _ = try await MarketDataSyncService().synchronise(
+            stock: stock,
+            from: startDate,
+            through: endDate,
+            using: provider,
+            in: isolated,
+            refetchingRecent: refetchingRecent
+        )
+
+        let save = self.save
+        let changes: [AnyHashable: Any] = try await isolated.perform {
+            try isolated.obtainPermanentIDs(for: Array(isolated.insertedObjects))
+            let changes: [AnyHashable: Any] = [
+                NSInsertedObjectIDsKey: isolated.insertedObjects.map(\.objectID),
+                NSUpdatedObjectIDsKey: isolated.updatedObjects.map(\.objectID)
+            ]
+            try save(isolated)
+            return changes
+        }
+        // Show the saved prices straight away.
+        NSManagedObjectContext.mergeChanges(fromRemoteContextSave: changes, into: [context])
+    }
+
     /// Matches the provider choice made by the buy and sell screens.
     private func provider(forInstrumentID instrumentID: String?) throws -> MarketDataProvider {
+        if let providerOverride { return providerOverride }
+
         let usesLondonStrategicEdge = Int64(instrumentID ?? "") != nil
 
         if usesLondonStrategicEdge {
