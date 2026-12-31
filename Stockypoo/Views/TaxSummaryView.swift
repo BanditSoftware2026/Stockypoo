@@ -755,6 +755,6 @@ struct SaleTaxBreakdownView: View {
     }
 
     private static func shares(_ quantity: Decimal) -> String {
-        quantity.formatted(.number.precision(.fractionLength(0...4)))
+        quantity.formattedQuantity()
     }
 }
