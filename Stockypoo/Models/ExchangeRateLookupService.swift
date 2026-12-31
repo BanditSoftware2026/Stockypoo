@@ -48,6 +48,14 @@ struct ExchangeRateLookupService {
         self.maximumAgeInDays = max(0, maximumAgeInDays)
     }
 
+    /// The currency whose rates stand in for a traded currency. London Strategic
+    /// Edge has no Tether forex pair, so USDT is converted as US dollars. This
+    /// assumes a 1:1 peg; prices keep their USDT label.
+    static func fxCurrencyCode(for currencyCode: String) -> String {
+        let code = MarketDataCurrencyCode.normalized(currencyCode)
+        return code == CurrencyCode.usdt ? CurrencyCode.usd : code
+    }
+
     func rate(
         from baseCurrencyCode: String,
         to quoteCurrencyCode: String,
@@ -70,8 +78,8 @@ struct ExchangeRateLookupService {
         in context: NSManagedObjectContext
     ) throws -> (rate: Decimal, rateDate: Date) {
 
-        let base = baseCurrencyCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        let quote = quoteCurrencyCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let base = Self.fxCurrencyCode(for: baseCurrencyCode)
+        let quote = Self.fxCurrencyCode(for: quoteCurrencyCode)
 
         guard base.count == 3, quote.count == 3 else {
             throw ExchangeRateLookupError.invalidCurrencyCode(
@@ -227,7 +235,7 @@ struct ExchangeRatePreparationService {
                             ?? CurrencyCode.gbp
                         let currency = MarketDataCurrencyCode.isPence(rawCurrency)
                             ? CurrencyCode.gbp
-                            : MarketDataCurrencyCode.normalized(rawCurrency)
+                            : ExchangeRateLookupService.fxCurrencyCode(for: rawCurrency)
 
                         if currency != CurrencyCode.gbp {
                             currencies.insert(currency)
@@ -326,7 +334,7 @@ struct ExchangeRatePreparationService {
         // Rates already stored are never overwritten.
         let missing = await context.perform {
             requests.filter { request in
-                let currency = MarketDataCurrencyCode.normalized(request.currencyCode)
+                let currency = ExchangeRateLookupService.fxCurrencyCode(for: request.currencyCode)
                 return currency != CurrencyCode.gbp && (try? ExchangeRateLookupService().rate(
                     from: currency, to: CurrencyCode.gbp, on: request.date, in: context
                 )) == nil
@@ -335,7 +343,7 @@ struct ExchangeRatePreparationService {
         if let key = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
            !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let provider = LondonStrategicEdgeProvider(apiKey: key)
-            let byCurrency = Dictionary(grouping: missing) { MarketDataCurrencyCode.normalized($0.currencyCode) }
+            let byCurrency = Dictionary(grouping: missing) { ExchangeRateLookupService.fxCurrencyCode(for: $0.currencyCode) }
             for (currency, group) in byCurrency.sorted(by: { $0.key < $1.key }) {
                 guard let first = group.map(\.date).min(), let last = group.map(\.date).max() else { continue }
                 do {
@@ -374,7 +382,7 @@ struct ExchangeRatePreparationService {
             return $0.date < $1.date
         }) {
             try Task.checkCancellation()
-            let currency = MarketDataCurrencyCode.normalized(request.currencyCode)
+            let currency = ExchangeRateLookupService.fxCurrencyCode(for: request.currencyCode)
             guard currency != CurrencyCode.gbp else { continue }
 
             let alreadyStored = try await context.perform {
