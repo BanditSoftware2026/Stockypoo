@@ -874,6 +874,21 @@ extension LondonStrategicEdgeProvider {
         let countryMatches: (CompanyProfileSeries) -> Bool = {
             country.isEmpty || $0.country?.uppercased() == country
         }
+        // UK-domicile and UK-listing are different concepts for ETFs.
+        // Prefer the London-listed profile when the catalogue contains the
+        // same base ticker and issuer name, even if the fund is domiciled
+        // elsewhere (for example VUSA.L is domiciled in Ireland).
+        if marketCode == StockExchange.londonStockExchange.rawValue
+            || marketCode == StockExchange.alternativeInvestmentMarket.rawValue {
+            if let londonListing = series.first(where: {
+                $0.symbol.uppercased().hasSuffix(".L")
+                    && base($0.symbol) == base(symbol)
+                    && (firstWord == nil || nameWords($0.name ?? "").first == firstWord)
+            }) {
+                return londonListing.symbol
+            }
+        }
+
         let candidates = series.filter {
             countryMatches($0)
                 && (firstWord == nil || nameWords($0.name ?? "").first == firstWord)
