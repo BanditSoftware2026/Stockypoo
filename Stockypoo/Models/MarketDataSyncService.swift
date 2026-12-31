@@ -51,6 +51,8 @@ struct MarketDataSyncService {
         self.correctionLookbackDays = max(0, correctionLookbackDays)
     }
 
+    /// `stock` must belong to `context`. For a stock from another context,
+    /// use the `stockID:` form.
     func synchronise(
         stock: Stock,
         from requestedStartDate: Date,
@@ -60,8 +62,9 @@ struct MarketDataSyncService {
         fetchedAt: Date = Date(),
         refetchingRecent: Bool = false
     ) async throws -> MarketDataSyncSummary {
-        try await synchronise(
-            stockID: stock.objectID,
+        let stockID = await context.perform { stock.objectID }
+        return try await synchronise(
+            stockID: stockID,
             from: requestedStartDate,
             through: requestedEndDate,
             using: provider,
