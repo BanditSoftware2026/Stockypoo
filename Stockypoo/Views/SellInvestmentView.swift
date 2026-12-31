@@ -269,8 +269,8 @@ struct SellInvestmentView: View {
                     }
                 }
                 if selectedStock != nil {
-                    LabeledContent("\(unitNamePlural.capitalized) held", value: availableQuantity.formatted())
-                    LabeledContent("Average cost", value: ((selectedHolding?.averageCostPerShareGBP ?? .zero).decimalValue).formatted(.currency(code: CurrencyCode.gbp)))
+                    LabeledContent("\(unitNamePlural.capitalized) held", value: availableQuantity.formattedQuantity())
+                    LabeledContent("Average cost", value: ((selectedHolding?.averageCostPerShareGBP ?? .zero).decimalValue).formattedPrice(currencyCode: CurrencyCode.gbp))
                     if hasTradeHistory {
                         Text("Only \(unitNamePlural) currently recorded in this portfolio can be sold.")
                             .font(.caption)
@@ -301,7 +301,7 @@ struct SellInvestmentView: View {
                     "Latest closing price",
                     value: MarketDataCurrencyCode.isPence(stock.currencyCode ?? "")
                         ? "\(marketPrice.formatted())p"
-                        : marketPrice.formatted(.currency(code: stock.currencyCode ?? CurrencyCode.gbp))
+                        : marketPrice.formattedPrice(currencyCode: stock.currencyCode ?? CurrencyCode.gbp)
                 )
                 if let marketPriceDate {
                     LabeledContent(
@@ -363,7 +363,7 @@ struct SellInvestmentView: View {
             TextField("Number of \(selectedStock?.assetType.unitNamePlural ?? "shares or units")", text: $quantityText)
                 .keyboardType(.decimalPad)
             if let quantity, quantity > availableQuantity {
-                Text("You cannot sell more than the \(availableQuantity.formatted()) \(unitNamePlural) held.")
+                Text("You cannot sell more than the \(availableQuantity.formattedQuantity()) \(unitNamePlural) held.")
                     .font(.footnote)
                     .foregroundColor(.red)
             }
@@ -664,7 +664,7 @@ struct Section104BreakdownRows: View {
                     Spacer()
                     Text(line.costGBP.formatted(.currency(code: CurrencyCode.gbp)))
                 }
-                Text("\(Self.shares(line.quantity)) \(assetType.unitNamePlural) at \(line.costPerShareGBP.formatted(.currency(code: CurrencyCode.gbp))) each. \(line.rule.explanation(for: assetType))")
+                Text("\(Self.shares(line.quantity)) \(assetType.unitNamePlural) at \(line.costPerShareGBP.formattedPrice(currencyCode: CurrencyCode.gbp)) each. \(line.rule.explanation(for: assetType))")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -673,7 +673,7 @@ struct Section104BreakdownRows: View {
     }
 
     private static func shares(_ quantity: Decimal) -> String {
-        quantity.formatted(.number.precision(.fractionLength(0...4)))
+        quantity.formattedQuantity()
     }
 }
 
