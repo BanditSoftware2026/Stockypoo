@@ -72,6 +72,15 @@ final class StalePriceRefreshServiceTests: XCTestCase {
         XCTAssertEqual(provider.requestedEnd, date(21))
         XCTAssertFalse(context.hasChanges)
         XCTAssertEqual(try context.count(for: DailyPriceBar.fetchRequest()), 1)
+
+        // A same-day refresh asks for the last week again, without duplicates.
+        try await StalePriceRefreshService().importHistory(
+            for: stock, using: provider, asOf: localAfternoon, in: context
+        )
+
+        XCTAssertEqual(provider.requestedStart, date(14))
+        XCTAssertEqual(provider.requestedEnd, date(21))
+        XCTAssertEqual(try context.count(for: DailyPriceBar.fetchRequest()), 1)
     }
 
     /// A day in December 2026, at midnight UTC.
