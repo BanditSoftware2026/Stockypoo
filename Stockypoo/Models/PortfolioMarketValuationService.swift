@@ -280,7 +280,11 @@ struct PortfolioMarketValuationService {
             let marketValue = quantity * price * exchangeRate
             let unrealisedGainLoss = marketValue - costBasis
             let ageDays = calendarDayDifference(from: priceDate, to: valuationDate)
-            let isStale = ageDays > max(0, maximumPriceAgeDays)
+            // Crypto trades every day, so anything before yesterday is out of date.
+            let allowedAgeDays = stock.londonStrategicEdgeMarket == .crypto
+                ? min(maximumPriceAgeDays, 1)
+                : maximumPriceAgeDays
+            let isStale = ageDays > max(0, allowedAgeDays)
 
             valuations.append(
                 HoldingMarketValuation(
