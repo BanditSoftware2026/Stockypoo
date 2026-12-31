@@ -265,6 +265,57 @@ final class DividendPaymentServiceTests: XCTestCase {
         XCTAssertEqual(record.netAmountGBP?.decimalValue, 5)
     }
 
+    func testManualDividendUsesStockQuotedCurrencyForNonPenceStock() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = Stock(
+            context: context,
+            symbol: "AAPL",
+            companyName: "Apple Inc.",
+            exchangeCode: "NASDAQ",
+            countryCode: "US",
+            currencyCode: "USD"
+        )
+
+        let event = try ManualDividendService().add(
+            stock: stock,
+            exDate: utcDate(year: 2026, month: 12, day: 1),
+            paymentDate: utcDate(year: 2026, month: 12, day: 15),
+            amountPerShare: Decimal(string: "0.26")!,
+            in: context
+        )
+
+        XCTAssertEqual(event.amountPerShare?.decimalValue, Decimal(string: "0.26")!)
+        XCTAssertEqual(event.currencyCode, "USD")
+        XCTAssertEqual(stock.manualDividendDefinition.amountUnitLabel, "USD per share")
+    }
+
+    func testManualDividendRetainsPenceDefinitionForGBXStock() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = Stock(
+            context: context,
+            symbol: "VOD",
+            companyName: "Vodafone Group",
+            exchangeCode: "LSE",
+            countryCode: "GB",
+            currencyCode: "GBX"
+        )
+
+        let event = try ManualDividendService().add(
+            stock: stock,
+            exDate: utcDate(year: 2026, month: 12, day: 1),
+            paymentDate: utcDate(year: 2026, month: 12, day: 15),
+            amountPerShare: Decimal(5),
+            in: context
+        )
+
+        XCTAssertEqual(event.amountPerShare?.decimalValue, Decimal(5))
+        XCTAssertEqual(event.currencyCode, CurrencyCode.gbx)
+        XCTAssertEqual(stock.manualDividendDefinition.amountUnitLabel, "Pence per share")
+        XCTAssertEqual(stock.manualDividendDefinition.confirmationUnit, "p")
+    }
+
     func testPaymentDatePolicyEstimatesOnlyMissingLondonDates() {
         let exDate = utcDate(year: 2026, month: 4, day: 16)
         let reported = utcDate(year: 2026, month: 5, day: 20)
