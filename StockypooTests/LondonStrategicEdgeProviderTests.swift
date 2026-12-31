@@ -250,6 +250,61 @@ final class LondonStrategicEdgeProviderTests: XCTestCase {
         XCTAssertTrue(splits.isEmpty)
     }
 
+    func testCryptoUsesQuoteCurrencyAndHasNoCountry() {
+        let bitcoin = LondonStrategicEdgeInstrument(
+            symbol: "BTCUSDT",
+            name: "Bitcoin / Tether",
+            pairID: 30000000001,
+            isActive: true,
+            market: .crypto,
+            quotedCurrency: "USDT"
+        )
+        let ethereum = LondonStrategicEdgeInstrument(
+            symbol: "ETHBTC",
+            name: "Ethereum / Bitcoin",
+            pairID: 30000000002,
+            isActive: true,
+            market: .crypto
+        )
+
+        XCTAssertEqual(bitcoin.currencyCode, "USDT")
+        XCTAssertEqual(ethereum.currencyCode, "BTC")
+        XCTAssertEqual(bitcoin.countryCode, "")
+        XCTAssertEqual(bitcoin.assetType, .crypto)
+        XCTAssertEqual(bitcoin.exchangeCode, "CRYPTO")
+        XCTAssertEqual(LondonStrategicEdgeMarket(exchangeCode: "CRYPTO"), .crypto)
+    }
+
+    func testCryptoDailyCSVPreservesFractionalCoinVolume() throws {
+        let csv = "date,open,high,low,close,volume_coin\\n"
+            + "2026-12-30,87000,88000,86000,87500,112.61536\\n"
+
+        let points = try LondonStrategicEdgeProvider.parsePriceCSV(
+            csv,
+            currencyCode: "USDT",
+            quantityUnits: "coin"
+        )
+
+        XCTAssertEqual(points.count, 1)
+        XCTAssertEqual(points.first?.volumeCoin, Decimal(string: "112.61536"))
+        XCTAssertEqual(points.first?.currencyCode, "USDT")
+    }
+
+    func testCryptoHasNoDividendsOrSplits() async throws {
+        let instrument = MarketDataInstrument(
+            stockID: UUID(), symbol: "BTCUSDT", exchangeCode: "CRYPTO", currencyCode: "USDT",
+            providerInstrumentID: "30000000001", marketCode: "crypto"
+        )
+        let provider = LondonStrategicEdgeProvider(apiKey: "unused")
+        let now = Date()
+
+        let dividends = try await provider.fetchDividendEvents(for: instrument, from: now, through: now)
+        let splits = try await provider.fetchStockSplits(for: instrument, from: now, through: now)
+
+        XCTAssertTrue(dividends.isEmpty)
+        XCTAssertTrue(splits.isEmpty)
+    }
+
     func testPairSplitsAreReadForTheMatchingPairOnly() throws {
         let json = """
         {"pairs":[
