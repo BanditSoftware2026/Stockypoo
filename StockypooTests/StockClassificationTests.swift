@@ -101,6 +101,27 @@ final class StockClassificationTests: XCTestCase {
         XCTAssertNil(berkshireA)
     }
 
+    func testLondonETFListingMatchesWhenFundDomicileDiffersFromListingCountry() {
+        let series = [
+            CompanyProfileSeries(
+                symbol: "VUSA.L",
+                name: "Vanguard S&P 500 UCITS ETF (USD) Distributing",
+                country: "IE"
+            )
+        ]
+
+        XCTAssertEqual(
+            LondonStrategicEdgeProvider.profileSymbol(
+                in: series,
+                symbol: "VUSA",
+                countryCode: "GB",
+                companyName: "Vanguard S&P 500 UCITS ETF",
+                marketCode: StockExchange.londonStockExchange.rawValue
+            ),
+            "VUSA.L"
+        )
+    }
+
     func testEuropeanListingIsPreferredOverAdrAndCanadianDepositaryRows() {
         let asml = [
             CompanyProfileSeries(symbol: "ASML", name: "ASML Holding N.V.", country: "NL"),
