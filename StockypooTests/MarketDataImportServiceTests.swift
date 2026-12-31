@@ -86,6 +86,38 @@ final class MarketDataImportServiceTests: XCTestCase {
         XCTAssertEqual(savedBar.closePrice?.decimalValue, Decimal(string: "252.5"))
     }
 
+    func testImportPersistsFractionalCoinVolume() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let stock = makeStock(in: context)
+        stock.currencyCode = "USDT"
+        let date = utcDate(year: 2026, month: 12, day: 30)
+        let point = MarketDataPricePoint(
+            tradingDate: date,
+            openPrice: Decimal(87000),
+            highPrice: Decimal(88000),
+            lowPrice: Decimal(86000),
+            closePrice: Decimal(87500),
+            adjustedClosePrice: nil,
+            volume: 0,
+            volumeCoin: Decimal(string: "112.61536"),
+            currencyCode: "USDT"
+        )
+
+        _ = try MarketDataImportService().importDailyPrices(
+            [point],
+            for: stock,
+            sourceIdentifier: "london-strategic-edge",
+            in: context
+        )
+        try context.save()
+
+        let request: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
+        let savedBar = try XCTUnwrap(context.fetch(request).first)
+        XCTAssertEqual(savedBar.volumeCoin?.decimalValue, Decimal(string: "112.61536"))
+        XCTAssertEqual(savedBar.currencyCode, "USDT")
+    }
+
     func testImportRejectsInconsistentOHLCValues() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
