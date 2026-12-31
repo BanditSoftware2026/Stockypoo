@@ -75,8 +75,10 @@ final class CashAcquisitionServiceTests: XCTestCase {
         let context = persistence.container.viewContext
         let stock = makeStock(in: context)
         let portfolio = makeHolder(of: stock, quantity: 100, in: context)
-        portfolio.startingCapitalGBP = 0
-        portfolio.cashBalanceGBP = 0
+        // The opening holding was funded by the portfolio's original capital.
+        // This leaves the full £235 acquisition proceeds available for the later purchase.
+        portfolio.startingCapitalGBP = 100
+        portfolio.cashBalanceGBP = 100
         try CashAcquisitionService().apply(to: stock, pricePerShare: 235,
             exchangeRateToGBP: Decimal(1) / 100, effectiveDate: date(month: 11, day: 30), in: context)
         let other = Stock(context: context, symbol: "OTHR", companyName: "Other plc",
