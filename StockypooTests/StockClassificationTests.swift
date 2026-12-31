@@ -198,6 +198,25 @@ final class StockClassificationTests: XCTestCase {
         XCTAssertNotNil(profile?.providerUpdatedAt)
     }
 
+    func testPreviewParserIdentifiesETFAndFundInstrumentTypes() throws {
+        let etfJSON = #"{"rows":[{"is_etf":1,"is_fund":0}]}"#
+        let fundJSON = #"{"rows":[{"is_etf":0,"is_fund":1}]}"#
+        let stockJSON = #"{"rows":[{"is_etf":0,"is_fund":0}]}"#
+
+        XCTAssertEqual(
+            try LondonStrategicEdgeProvider.parseCompanyProfilePreview(Data(etfJSON.utf8))?.assetType,
+            .etf
+        )
+        XCTAssertEqual(
+            try LondonStrategicEdgeProvider.parseCompanyProfilePreview(Data(fundJSON.utf8))?.assetType,
+            .fund
+        )
+        XCTAssertEqual(
+            try LondonStrategicEdgeProvider.parseCompanyProfilePreview(Data(stockJSON.utf8))?.assetType,
+            .stock
+        )
+    }
+
     func testPreviewParserReturnsNilForNoRowsAndThrowsForBadJSON() throws {
         XCTAssertNil(try LondonStrategicEdgeProvider.parseCompanyProfilePreview(Data(#"{"rows":[]}"#.utf8)))
         XCTAssertThrowsError(try LondonStrategicEdgeProvider.parseCompanyProfilePreview(Data("nope".utf8)))
