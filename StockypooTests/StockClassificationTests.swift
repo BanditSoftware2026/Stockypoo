@@ -105,23 +105,30 @@ final class StockClassificationTests: XCTestCase {
         XCTAssertEqual(
             LondonStrategicEdgeProvider.directProfileLookupSymbols(
                 symbol: "VUSA",
-                marketCode: StockExchange.londonStockExchange.rawValue
+                marketCode: LondonStrategicEdgeMarket.ukStocks.rawValue
             ),
-            ["VUSA.L", "VUSA"]
+            ["VUSA.L"]
         )
         XCTAssertEqual(
             LondonStrategicEdgeProvider.directProfileLookupSymbols(
                 symbol: "VUSA.L",
-                marketCode: StockExchange.londonStockExchange.rawValue
+                marketCode: LondonStrategicEdgeMarket.ukStocks.rawValue
             ),
             ["VUSA.L"]
         )
         XCTAssertEqual(
             LondonStrategicEdgeProvider.directProfileLookupSymbols(
                 symbol: "AAPL",
-                marketCode: StockExchange.newYorkStockExchange.rawValue
+                marketCode: LondonStrategicEdgeMarket.usStocks.rawValue
             ),
             ["AAPL"]
+        )
+        XCTAssertEqual(
+            LondonStrategicEdgeProvider.directProfileLookupSymbols(
+                symbol: "MC",
+                marketCode: LondonStrategicEdgeMarket.euStocks.rawValue
+            ),
+            []
         )
     }
 
@@ -140,7 +147,7 @@ final class StockClassificationTests: XCTestCase {
                 symbol: "VUSA",
                 countryCode: "GB",
                 companyName: "Vanguard S&P 500 UCITS ETF",
-                marketCode: StockExchange.londonStockExchange.rawValue
+                marketCode: LondonStrategicEdgeMarket.ukStocks.rawValue
             ),
             "VUSA.L"
         )
