@@ -8,7 +8,7 @@ struct StockClassificationService {
 
     /// Stores the provider's values. Missing values keep what was stored before
     /// and manual overrides are never changed.
-    /// Returns false when the provider has no classification or beta for the stock.
+    /// Returns false when the provider has no sector, industry, beta or instrument type.
     @discardableResult
     func refresh(
         _ stock: Stock,
