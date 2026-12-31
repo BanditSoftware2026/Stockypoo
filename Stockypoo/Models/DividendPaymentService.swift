@@ -212,7 +212,7 @@ enum ManualDividendError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .invalidAmount: return "Enter an amount in pence greater than zero."
+        case .invalidAmount: return "Enter a dividend amount greater than zero."
         case .paymentBeforeExDate: return "The payment date cannot be before the ex-date."
         case .alreadyExists: return "This stock already has a dividend on that ex-date."
         }
@@ -229,10 +229,10 @@ struct ManualDividendService {
         stock: Stock,
         exDate: Date,
         paymentDate: Date,
-        pencePerShare: Decimal,
+        amountPerShare: Decimal,
         in context: NSManagedObjectContext
     ) throws -> MarketDividendEvent {
-        guard pencePerShare > .zero else { throw ManualDividendError.invalidAmount }
+        guard amountPerShare > .zero else { throw ManualDividendError.invalidAmount }
         let exDay = Self.utcDay(exDate)
         let paymentDay = Self.utcDay(paymentDate)
         guard paymentDay >= exDay else { throw ManualDividendError.paymentBeforeExDate }
@@ -251,8 +251,9 @@ struct ManualDividendService {
         event.stock = stock
         event.exDate = exDay
         event.paymentDate = paymentDay
-        event.amountPerShare = NSDecimalNumber(decimal: pencePerShare)
-        event.currencyCode = CurrencyCode.gbx
+        let definition = stock.manualDividendDefinition
+        event.amountPerShare = NSDecimalNumber(decimal: amountPerShare)
+        event.currencyCode = definition.currencyCode
         event.eventTypeRawValue = "cash"
         event.sourceIdentifier = Self.sourceIdentifier
         return event
