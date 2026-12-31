@@ -435,7 +435,6 @@ private struct StockDetailView: View {
         }
     }
 
-    private var priceHistoryChart: some View {
     private func loadPriceHistory() {
         guard DataActivityCoordinator.shared.beginActivity() else {
             priceLoadError = DataActivityCoordinator.clearingMessage
@@ -454,6 +453,7 @@ private struct StockDetailView: View {
         }
     }
 
+    private var priceHistoryChart: some View {
         Chart(Array(priceBars.reversed()), id: \.objectID) { bar in
             LineMark(
                 x: .value("Trading date", bar.tradingDate ?? Date()),
