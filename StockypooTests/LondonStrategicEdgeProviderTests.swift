@@ -439,3 +439,40 @@ final class LondonStrategicEdgeEmptyDividendTests: XCTestCase {
         )
     }
 }
+
+final class LondonStrategicEdgeCryptoSearchTests: XCTestCase {
+
+    func testSearchOffersOnlyDollarAndTetherQuotes() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [CryptoPairsStub.self]
+        let provider = LondonStrategicEdgeProvider(
+            apiKey: "crypto-search-test",
+            session: URLSession(configuration: configuration)
+        )
+
+        let results = try await provider.searchInstruments(matching: "eth", market: .crypto)
+
+        XCTAssertEqual(results.map(\.symbol), ["ETHUSDT", "ETH/USD"])
+    }
+}
+
+private final class CryptoPairsStub: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url,
+              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+        else { return }
+        let json = """
+        {"pairs":[
+        {"name":"Ethereum","pair_id":1,"symbol":"ETHUSDT"},
+        {"name":"Ethereum","pair_id":2,"symbol":"ETHBTC"},
+        {"name":"Ethereum","pair_id":3,"symbol":"ETH/USD"}]}
+        """
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(json.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
