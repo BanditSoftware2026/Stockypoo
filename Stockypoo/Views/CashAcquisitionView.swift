@@ -27,8 +27,12 @@ struct CashAcquisitionView: View {
             Picker("Stock", selection: $stockID) {
                 Text("Choose").tag(NSManagedObjectID?.none)
                 ForEach(stocks, id: \.objectID) { stock in
-                    Text(stock.symbol ?? "—").tag(Optional(stock.objectID))
+                    Text("\(stock.companyName ?? stock.symbol ?? "Investment") (\(stock.symbol ?? "—"))")
+                        .tag(Optional(stock.objectID))
                 }
+            }
+            if let stock {
+                LabeledContent("Selected stock", value: "\(stock.companyName ?? stock.symbol ?? "Investment") (\(stock.symbol ?? "—"))")
             }
             DatePicker("Effective date", selection: $effectiveDate, in: ...Date(), displayedComponents: .date)
             LabeledContent("Offer per share (\(currencyCode))") {
