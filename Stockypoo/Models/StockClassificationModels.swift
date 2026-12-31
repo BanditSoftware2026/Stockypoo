@@ -59,6 +59,8 @@ struct CompanyProfileClassification: Equatable {
     let providerUpdatedAt: Date?
     /// The country the provider lists for the company.
     var countryCode: String? = nil
+    /// Instrument type identified by the provider's ETF/fund flags.
+    var assetType: AssetType? = nil
 }
 
 /// One entry in a provider's company profile catalogue.
