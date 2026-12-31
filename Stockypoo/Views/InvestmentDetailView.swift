@@ -474,7 +474,7 @@ struct InvestmentDetailView: View {
                 }
             }
 
-            Text("Historical values use recorded closing prices, the shares held on each date, and that day’s exchange rates. The final point is today’s value at the latest exchange rate. Missing price or FX data is omitted.")
+            Text("Historical values use recorded closing prices, the quantity held on each date, and that day’s exchange rates. The final point is today’s value at the latest exchange rate. Missing price or FX data is omitted.")
                 .font(.caption)
                 .foregroundColor(.secondary)
         }
@@ -484,12 +484,16 @@ struct InvestmentDetailView: View {
         .clipShape(RoundedRectangle(cornerRadius: 16))
     }
 
+    private var assetType: AssetType {
+        holding.stock?.assetType ?? .stock
+    }
+
     private var holdingBreakdown: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Holding")
                 .font(.headline)
-            detailRow("Shares held", value: quantity.formatted(.number.precision(.fractionLength(0...4))))
-            detailRow("Average cost per share", value: ((holding.averageCostPerShareGBP ?? .zero).decimalValue).formatted(.currency(code: CurrencyCode.gbp)))
+            detailRow("\(assetType.unitNamePlural.capitalized) held", value: quantity.formattedQuantity())
+            detailRow("Average cost per \(assetType.unitName)", value: ((holding.averageCostPerShareGBP ?? .zero).decimalValue).formattedPrice(currencyCode: CurrencyCode.gbp))
             detailRow("Invested capital", value: costBasisGBP.formatted(.currency(code: CurrencyCode.gbp)))
             if let marketValueGBP {
                 detailRow("Current market value", value: marketValueGBP.formatted(.currency(code: CurrencyCode.gbp)))
@@ -521,7 +525,7 @@ struct InvestmentDetailView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(transaction.tradeType == .buy ? "Bought" : "Sold")
                                 .font(.subheadline.weight(.semibold))
-                            Text("\((transaction.quantity ?? .zero).decimalValue.formatted(.number.precision(.fractionLength(0...4)))) shares · \((transaction.executedAt ?? Date()).formatted(date: .abbreviated, time: .omitted))")
+                            Text("\((transaction.quantity ?? .zero).decimalValue.formattedQuantity()) \(assetType.unitNamePlural) · \((transaction.executedAt ?? Date()).formatted(date: .abbreviated, time: .omitted))")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
