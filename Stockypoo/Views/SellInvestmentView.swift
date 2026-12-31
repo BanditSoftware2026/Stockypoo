@@ -30,6 +30,8 @@ struct SellInvestmentView: View {
     @State private var saleSummary = ""
     @State private var showingSaleComplete = false
     @State private var saleExplanation: Section104SaleExplanation?
+    /// Kept from the sale, as the selection can change once everything is sold.
+    @State private var soldAssetType: AssetType = .stock
     @State private var dividendItems: [DividendForecastItem]?
 
     init(portfolio: Portfolio) {
@@ -48,6 +50,10 @@ struct SellInvestmentView: View {
 
     private var selectedHolding: Holding? {
         holdings.first { $0.id == selectedHoldingID }
+    }
+
+    private var unitNamePlural: String {
+        selectedStock?.assetType.unitNamePlural ?? "shares"
     }
 
     private var selectedStock: Stock? {
@@ -228,7 +234,11 @@ struct SellInvestmentView: View {
             Text("Sell \(quantityText) \(selectedStock?.symbol ?? "units") for \(netProceedsGBP.formatted(.currency(code: CurrencyCode.gbp))) after the \(banditFeeRate.formatted(.percent)) Bandit Bank fee and before any capital gains tax.")
         }
         .sheet(isPresented: $showingSaleComplete, onDismiss: { dismiss() }) {
-            SaleCompleteView(summary: saleSummary, explanation: saleExplanation)
+            SaleCompleteView(
+                summary: saleSummary,
+                explanation: saleExplanation,
+                assetType: soldAssetType
+            )
         }
     }
 
@@ -259,10 +269,10 @@ struct SellInvestmentView: View {
                     }
                 }
                 if selectedStock != nil {
-                    LabeledContent("Shares held", value: availableQuantity.formatted())
+                    LabeledContent("\(unitNamePlural.capitalized) held", value: availableQuantity.formatted())
                     LabeledContent("Average cost", value: ((selectedHolding?.averageCostPerShareGBP ?? .zero).decimalValue).formatted(.currency(code: CurrencyCode.gbp)))
                     if hasTradeHistory {
-                        Text("Only shares currently recorded in this portfolio can be sold.")
+                        Text("Only \(unitNamePlural) currently recorded in this portfolio can be sold.")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     } else {
@@ -350,14 +360,14 @@ struct SellInvestmentView: View {
 
     private var quantitySection: some View {
         Section {
-            TextField("Number of shares or units", text: $quantityText)
+            TextField("Number of \(selectedStock?.assetType.unitNamePlural ?? "shares or units")", text: $quantityText)
                 .keyboardType(.decimalPad)
             if let quantity, quantity > availableQuantity {
-                Text("You cannot sell more than the \(availableQuantity.formatted()) shares held.")
+                Text("You cannot sell more than the \(availableQuantity.formatted()) \(unitNamePlural) held.")
                     .font(.footnote)
                     .foregroundColor(.red)
             }
-            Button("Sell all shares") {
+            Button("Sell all \(unitNamePlural)") {
                 quantityText = NSDecimalNumber(decimal: availableQuantity).stringValue
             }
             .disabled(availableQuantity <= .zero)
@@ -395,7 +405,10 @@ struct SellInvestmentView: View {
                     )
                 }
                 DisclosureGroup("How the cost is worked out") {
-                    Section104BreakdownRows(explanation: taxPreview)
+                    Section104BreakdownRows(
+                        explanation: taxPreview,
+                        assetType: selectedStock?.assetType ?? .stock
+                    )
                 }
             }
             if let dividendImpact {
@@ -411,7 +424,7 @@ struct SellInvestmentView: View {
         } header: {
             Text("Sale estimate")
         } footer: {
-            Text("Cost is worked out with UK share matching across all your portfolios, so it can differ from this portfolio's average cost. Estimates are as of today: buying this investment again within 30 days can change them.")
+            Text("Cost is worked out with UK matching rules across all your portfolios, so it can differ from this portfolio's average cost. Estimates are as of today: buying this investment again within 30 days can change them.")
         }
     }
 
@@ -608,6 +621,7 @@ struct SellInvestmentView: View {
 
             saleSummary = "Sold \(quantityText) \(stock.symbol ?? "units"). Net cash credited \(result.netProceedsGBP.formatted(.currency(code: CurrencyCode.gbp))), after a Bandit Bank fee of \(result.banditFeeGBP.formatted(.currency(code: CurrencyCode.gbp))) and capital gains tax deducted / refunded of \((result.transaction.capitalGainsTaxPaidGBP ?? .zero).decimalValue.formatted(.currency(code: CurrencyCode.gbp))). Realised gain / loss: \(result.realisedSale.realisedGainLossGBP.formatted(.currency(code: CurrencyCode.gbp)))."
             saleExplanation = result.taxExplanation
+            soldAssetType = stock.assetType
             showingSaleComplete = true
         } catch {
             context.rollback()
@@ -639,6 +653,7 @@ private enum MarketPriceLoadError: Error, LocalizedError {
 /// One row per matching rule used for a sale, in plain English.
 struct Section104BreakdownRows: View {
     let explanation: Section104SaleExplanation
+    let assetType: AssetType
 
     var body: some View {
         ForEach(explanation.lines) { line in
@@ -649,7 +664,7 @@ struct Section104BreakdownRows: View {
                     Spacer()
                     Text(line.costGBP.formatted(.currency(code: CurrencyCode.gbp)))
                 }
-                Text("\(Self.shares(line.quantity)) shares at \(line.costPerShareGBP.formatted(.currency(code: CurrencyCode.gbp))) each. \(line.rule.explanation)")
+                Text("\(Self.shares(line.quantity)) \(assetType.unitNamePlural) at \(line.costPerShareGBP.formatted(.currency(code: CurrencyCode.gbp))) each. \(line.rule.explanation(for: assetType))")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -668,6 +683,7 @@ struct SaleCompleteView: View {
 
     let summary: String
     let explanation: Section104SaleExplanation?
+    let assetType: AssetType
 
     var body: some View {
         NavigationStack {
@@ -683,7 +699,7 @@ struct SaleCompleteView: View {
                             value: explanation.netProceedsGBP.formatted(.currency(code: CurrencyCode.gbp))
                         )
                         LabeledContent(
-                            "Cost of shares sold",
+                            "Cost of \(assetType.unitNamePlural) sold",
                             value: explanation.allowableCostGBP.formatted(.currency(code: CurrencyCode.gbp))
                         )
                         LabeledContent(
@@ -696,11 +712,11 @@ struct SaleCompleteView: View {
                     }
 
                     Section {
-                        Section104BreakdownRows(explanation: explanation)
+                        Section104BreakdownRows(explanation: explanation, assetType: assetType)
                     } header: {
                         Text("How the cost was matched")
                     } footer: {
-                        Text("UK share matching treats all your portfolios as one owner. Tax rates and the annual exemption are simplified simulation settings.")
+                        Text("UK matching rules treat all your portfolios as one owner. Tax rates and the annual exemption are simplified simulation settings.")
                     }
                 }
             }
