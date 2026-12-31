@@ -83,7 +83,8 @@ enum LondonStrategicEdgeMarket: String, CaseIterable, Identifiable {
         case .ukStocks: return CurrencyCode.gbx
         case .usStocks: return CurrencyCode.usd
         case .caStocks: return "CAD"
-        case .commodities, .crypto: return CurrencyCode.usd
+        case .commodities: return CurrencyCode.usd
+        case .crypto: return ""
         case .euStocks: return "EUR"
         }
     }
