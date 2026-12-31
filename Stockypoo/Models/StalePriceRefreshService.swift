@@ -21,11 +21,14 @@ struct StalePriceRefreshService {
         asOf endDate: Date = Date(),
         in context: NSManagedObjectContext
     ) async throws {
-        let startDate = Calendar.current.date(byAdding: .year, value: -1, to: endDate) ?? endDate
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let lastDay = UTCDateBoundary.localCalendarDayAsUTC(for: endDate)
+        let firstDay = calendar.date(byAdding: .year, value: -1, to: lastDay)!
         _ = try await MarketDataSyncService().synchronise(
             stock: stock,
-            from: startDate,
-            through: endDate,
+            from: firstDay,
+            through: lastDay,
             using: provider,
             in: context
         )
