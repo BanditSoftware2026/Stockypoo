@@ -661,6 +661,14 @@ struct ManualDividendView: View {
         selectedStock?.manualDividendDefinition
     }
 
+    private var confirmationAmount: String {
+        guard let definition = dividendDefinition else { return amountText }
+        if definition.confirmationUnit == "p" {
+            return "\(amountText)p"
+        }
+        return "\(amountText) \(definition.confirmationUnit)"
+    }
+
     var body: some View {
         Form {
             Picker("Stock", selection: $stockID) {
@@ -686,11 +694,14 @@ struct ManualDividendView: View {
             }
         }
         .navigationTitle("Add Dividend")
+        .onChange(of: stockID) { _ in
+            amountText = ""
+        }
         .alert("Confirm dividend", isPresented: $isConfirming) {
             Button("Add") { Task { await save() } }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("Add \(amountText) \(dividendDefinition?.confirmationUnit ?? "") per share? You can remove it later from Manage Manual Entries.")
+            Text("Add \(confirmationAmount) per share? You can remove it later from Manage Manual Entries.")
         }
     }
 
