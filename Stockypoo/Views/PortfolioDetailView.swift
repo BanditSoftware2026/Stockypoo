@@ -1325,7 +1325,7 @@ private struct HoldingDetailRow: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
 
-                Text("\(quantity.formatted(.number.precision(.fractionLength(0...4)))) shares · Avg. cost \(averageCost.formatted(.currency(code: currencyCode)))")
+                Text("\(quantity.formattedQuantity()) \((holding.stock?.assetType ?? .stock).unitNamePlural) · Avg. cost \(averageCost.formattedPrice(currencyCode: currencyCode))")
                     .font(.caption)
                     .foregroundColor(.secondary)
 
@@ -1415,7 +1415,7 @@ private struct TransactionDetailRow: View {
                     }
                 }
 
-                Text("\(quantity.formatted(.number.precision(.fractionLength(0...4)))) shares · \((transaction.executedAt ?? Date()).formatted(date: .abbreviated, time: .omitted))")
+                Text("\(quantity.formattedQuantity()) \((transaction.stock?.assetType ?? .stock).unitNamePlural) · \((transaction.executedAt ?? Date()).formatted(date: .abbreviated, time: .omitted))")
                     .font(.caption)
                     .foregroundColor(.secondary)
 
