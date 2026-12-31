@@ -253,7 +253,7 @@ enum InvestmentSaleError: Error, LocalizedError {
         case .invalidExchangeRate:
             return "Enter a valid exchange rate greater than zero."
         case .insufficientShares(let available, let requested):
-            return "You are trying to sell \(requested.formatted()) shares, but only \(available.formatted()) are held."
+            return "You are trying to sell \(requested.formatted()), but only \(available.formatted()) are held."
         case .missingTradeHistory:
             return "This holding has no completed trade history, so its sale cost basis cannot yet be calculated."
         case .missingIdentity:
