@@ -30,6 +30,25 @@ final class PortfolioMarketValuationServiceTests: XCTestCase {
         XCTAssertFalse(result.hasIncompleteValuation)
     }
 
+    func testValuesUSDTHoldingAtTheUSDollarRate() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let portfolio = makePortfolio(in: context)
+        let bitcoin = makeStock(in: context, symbol: "BTCUSDT", currency: "USDT")
+        makeHolding(in: context, portfolio: portfolio, stock: bitcoin, quantity: 2, costBasis: 100)
+        makePrice(in: context, stock: bitcoin, date: utcDate(2026, 12, 8), close: 100, currency: "USDT")
+        makeRate(in: context, date: utcDate(2026, 12, 9), base: "USD", quote: "GBP", value: "0.8")
+
+        let result = try PortfolioMarketValuationService().calculate(
+            for: portfolio,
+            asOf: utcDate(2026, 12, 10),
+            in: context
+        )
+
+        XCTAssertEqual(result.totalMarketValueGBP, 160)
+        XCTAssertFalse(result.hasIncompleteValuation)
+    }
+
     func testUsesLatestPriceOnOrBeforeValuationDate() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
