@@ -160,7 +160,6 @@ final class StalePriceRefreshServiceTests: XCTestCase {
         let stock = makeStock(in: context)
         try context.save()
         let provider = HistoryStubProvider(tradingDate: date(18))
-        // Just after local midnight, when the local and UTC days can differ.
         let asOf = try XCTUnwrap(Calendar.current.date(
             from: DateComponents(year: 2026, month: 12, day: 21, hour: 0, minute: 30)
         ))
@@ -216,6 +215,52 @@ final class StalePriceRefreshServiceTests: XCTestCase {
             utc.date(from: DateComponents(year: 2026, month: 11, day: 21))
         )
         XCTAssertEqual(provider.requestedEnd, date(21))
+    }
+
+    @MainActor
+    func testLocalDayAheadOfUTCSetsTheRequestedDates() async throws {
+        let context = PersistenceController(inMemory: true).container.viewContext
+        let stock = makeStock(in: context)
+        try context.save()
+        var london = Calendar(identifier: .gregorian)
+        london.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/London"))
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        func utcDay(_ year: Int, _ month: Int, _ day: Int) throws -> Date {
+            try XCTUnwrap(utc.date(from: DateComponents(year: year, month: month, day: day)))
+        }
+        // 00:30 on 15 July in London is still 14 July in UTC.
+        let asOf = try XCTUnwrap(london.date(
+            from: DateComponents(year: 2026, month: 7, day: 15, hour: 0, minute: 30)
+        ))
+        XCTAssertEqual(utc.component(.day, from: asOf), 14)
+        let provider = HistoryStubProvider(tradingDate: try utcDay(2026, 7, 10))
+        var service = StalePriceRefreshService()
+        service.localCalendar = london
+        service.providerOverride = provider
+        let valuation = PortfolioMarketValuation(
+            portfolioID: UUID(),
+            valuationDate: asOf,
+            holdings: [holding(.stalePrice, stockID: try XCTUnwrap(stock.id))],
+            skippedHoldingCount: 0
+        )
+
+        let failures = await service.refresh(valuation, asOf: asOf, in: context)
+
+        XCTAssertEqual(failures, [])
+        XCTAssertEqual(provider.requestedStart, try utcDay(2026, 6, 15))
+        XCTAssertEqual(provider.requestedEnd, try utcDay(2026, 7, 15))
+
+        // A fresh store has no coverage, so the history import asks for the whole year.
+        let freshContext = PersistenceController(inMemory: true).container.viewContext
+        let freshStock = makeStock(in: freshContext)
+        try freshContext.save()
+        try await service.importHistory(
+            for: freshStock, using: provider, asOf: asOf, in: freshContext
+        )
+
+        XCTAssertEqual(provider.requestedStart, try utcDay(2025, 7, 15))
+        XCTAssertEqual(provider.requestedEnd, try utcDay(2026, 7, 15))
     }
 
     /// Characterisation test, as below for concurrency debugging.
