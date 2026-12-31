@@ -1221,6 +1221,9 @@ extension LondonStrategicEdgeProvider {
         return points.sorted { $0.tradingDate < $1.tradingDate }
     }
 
+    /// USDT is converted at the US dollar rate.
+    private static let supportedCryptoQuotes = [CurrencyCode.usdt, CurrencyCode.usd]
+
     private static func instrument(
         from pair: Pair,
         market: LondonStrategicEdgeMarket
@@ -1244,8 +1247,11 @@ extension LondonStrategicEdgeProvider {
                 currency: pair.stockDetails?.currency
             )
         )
-        // Never assume an unknown crypto quote currency is USD.
-        guard !instrument.currencyCode.isEmpty else { return nil }
+        // Only offer crypto pairs that can be converted to pounds. A BTC or ETH
+        // quote would need a second price, which Stockypoo does not fetch.
+        if market == .crypto, !supportedCryptoQuotes.contains(instrument.currencyCode) {
+            return nil
+        }
         return instrument
     }
 }
