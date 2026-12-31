@@ -318,7 +318,7 @@ final class Section104GainCalculatorTests: XCTestCase {
         let a = makePortfolio(in: context, name: "A")
         let stock = makeStock(in: context)
         makeTrade(in: context, portfolio: a, stock: stock, type: .buy, quantity: 1000, price: 10, day: 1)
-        makeTrade(in: context, portfolio: a, stock: stock, type: .sell, quantity: 100, price: 50, day: 2)
+        makeTrade(in: context, portfolio: a, stock: stock, type: .sell, quantity: 100, price: 30, day: 2)
 
         let estimate = try XCTUnwrap(try RealisedGainLossProcessingService().estimateTax(
             forSaleOf: 100,
@@ -328,9 +328,10 @@ final class Section104GainCalculatorTests: XCTestCase {
             in: context
         ))
 
-        XCTAssertEqual(estimate.yearGainBeforeGBP, 4000)
-        XCTAssertEqual(estimate.yearGainAfterGBP, 7000)
-        XCTAssertEqual(estimate.estimatedTaxGBP, 800)
+        // The earlier £2,000 gain leaves £1,000 of the £3,000 exemption.
+        XCTAssertEqual(estimate.yearGainBeforeGBP, 2000)
+        XCTAssertEqual(estimate.yearGainAfterGBP, 5000)
+        XCTAssertEqual(estimate.estimatedTaxGBP, 480)
     }
 
     func testSaleTaxEstimateIsNegativeWhenALossGivesTaxBack() {
