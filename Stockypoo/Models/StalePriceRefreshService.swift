@@ -7,6 +7,8 @@ struct StalePriceRefreshService {
 
     /// Replaced by tests; otherwise the provider is chosen per stock.
     var providerOverride: MarketDataProvider?
+    /// Decides which calendar day a moment falls on. Fixed by tests.
+    var localCalendar: Calendar = .current
     /// Replaced by tests to simulate a failed save.
     var save: @Sendable (NSManagedObjectContext) throws -> Void = { try $0.save() }
 
@@ -32,7 +34,7 @@ struct StalePriceRefreshService {
         asOf endDate: Date = Date(),
         in context: NSManagedObjectContext
     ) async throws {
-        let lastDay = UTCDateBoundary.localCalendarDayAsUTC(for: endDate)
+        let lastDay = UTCDateBoundary.localCalendarDayAsUTC(for: endDate, localCalendar: localCalendar)
         let firstDay = utcCalendar.date(byAdding: .year, value: -1, to: lastDay)!
         let stockID = await context.perform { stock.objectID }
         try await synchroniseAndSave(
@@ -77,7 +79,7 @@ struct StalePriceRefreshService {
             return [error.localizedDescription]
         }
 
-        let lastDay = UTCDateBoundary.localCalendarDayAsUTC(for: endDate)
+        let lastDay = UTCDateBoundary.localCalendarDayAsUTC(for: endDate, localCalendar: localCalendar)
         let firstDay = utcCalendar.date(byAdding: .day, value: -30, to: lastDay)!
         var failures: [String] = []
 
