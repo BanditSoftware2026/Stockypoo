@@ -7,6 +7,8 @@ import CoreData
 struct StockClassificationSection: View {
     @Environment(\.managedObjectContext) private var context
     @ObservedObject var stock: Stock
+    /// Called when the person taps refresh, not on the automatic first check.
+    var onManualRefresh: () -> Void = {}
     @FetchRequest(sortDescriptors: []) private var catalogue: FetchedResults<Stock>
 
     @State private var sectorDraft = ""
@@ -47,7 +49,10 @@ struct StockClassificationSection: View {
                 }
             }
 
-            Button(isRefreshing ? "Refreshing…" : "Refresh from London Strategic Edge", action: refresh)
+            Button(isRefreshing ? "Refreshing…" : "Refresh from London Strategic Edge") {
+                onManualRefresh()
+                refresh()
+            }
                 .disabled(isRefreshing)
             if stock.classification.hasManualOverride {
                 Button("Replace manual entries with provider data", role: .destructive) {
