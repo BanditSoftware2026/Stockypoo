@@ -373,121 +373,138 @@ struct BuyInvestmentView: View {
                 isLoadingPrice = false
                 return
             }
-            defer {
-                DataActivityCoordinator.shared.endActivity()
-                if loadID == priceLoadID { isLoadingPrice = false }
-            }
 
             do {
-                let isOutdated = latestStoredPrice(
+                try await fetchMarketPrice(
                     for: stock,
-                    onOrBefore: tradeDate
-                )?.tradingDate.map {
-                    ExpectedClosingDate.isOutdated(
-                        $0,
-                        forTradeOn: tradeDate,
-                        tradesEveryDay: stock.londonStrategicEdgeMarket == .crypto
-                    )
-                } ?? true
-
-                if forceRefresh || isOutdated {
-                    do {
-                        guard stock.londonStrategicEdgeMarket != nil else {
-                            throw MarketPriceLoadError.unsupportedMarket
-                        }
-                        guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
-                              !apiKey.isEmpty else {
-                            throw MarketPriceLoadError.missingCredential
-                        }
-                        let provider = LondonStrategicEdgeProvider(apiKey: apiKey)
-
-                        let endDate = tradeDate
-                        let startDate = Calendar.current.date(
-                            byAdding: .day,
-                            value: -30,
-                            to: endDate
-                        ) ?? endDate
-
-                        _ = try await MarketDataSyncService().synchronise(
-                            stock: stock,
-                            from: startDate,
-                            through: endDate,
-                            using: provider,
-                            in: context
-                        )
-                        guard loadID == priceLoadID else { return }
-                    } catch {
-                        guard loadID == priceLoadID else { return }
-                        // Fall back to a stored price, with a visible warning.
-                        guard latestStoredPrice(for: stock, onOrBefore: tradeDate) != nil else {
-                            throw error
-                        }
-                        priceFetchError = error.localizedDescription
-                    }
-                }
-
-                guard let price = latestStoredPrice(for: stock, onOrBefore: tradeDate),
-                      let close = price.closePrice?.decimalValue,
-                      let tradingDate = price.tradingDate else {
-                    throw MarketPriceLoadError.noPrice
-                }
-
-                marketPrice = close
-                marketPriceText = NSDecimalNumber(decimal: close).stringValue
-                marketPriceDate = tradingDate
-
-                if MarketDataCurrencyCode.isPence(stock.currencyCode ?? "") {
-                    exchangeRateText = "0.01"
-                } else if MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.gbp) != CurrencyCode.gbp,
-                          let date = price.tradingDate {
-                    let baseCurrency = ExchangeRateLookupService.fxCurrencyCode(for: stock.currencyCode ?? CurrencyCode.usd)
-                    let lookupService = ExchangeRateLookupService()
-                    let lookupDate = Calendar.current.isDateInToday(tradeDate) ? Date() : date
-
-                    if let storedRate = try? lookupService.datedRate(
-                        from: baseCurrency,
-                        to: CurrencyCode.gbp,
-                        on: lookupDate,
-                        in: context
-                    ) {
-                        exchangeRateText = NSDecimalNumber(decimal: storedRate.rate).stringValue
-                        exchangeRateDate = storedRate.rateDate
-                    } else {
-                        try await ExchangeRatePreparationService().prepareRates(
-                            for: Set([
-                                HistoricalExchangeRateRequest(
-                                    currencyCode: baseCurrency,
-                                    date: date
-                                )
-                            ]),
-                            in: context
-                        )
-                        guard loadID == priceLoadID else { return }
-
-                        guard let preparedRate = try? lookupService.datedRate(
-                            from: baseCurrency,
-                            to: CurrencyCode.gbp,
-                            on: date,
-                            in: context
-                        ) else {
-                            throw ExchangeRateLookupError.rateNotFound(
-                                baseCurrency: baseCurrency,
-                                quoteCurrency: CurrencyCode.gbp,
-                                onOrBefore: date
-                            )
-                        }
-
-                        exchangeRateText = NSDecimalNumber(decimal: preparedRate.rate).stringValue
-                        exchangeRateDate = preparedRate.rateDate
-                    }
-                }
+                    tradeDate: tradeDate,
+                    forceRefresh: forceRefresh,
+                    loadID: loadID
+                )
             } catch {
-                guard loadID == priceLoadID else { return }
-                errorMessage = error.localizedDescription
+                // No early return here: the activity below must still end.
+                if loadID == priceLoadID {
+                    errorMessage = error.localizedDescription
+                }
             }
+
+            // Runs for every load that began an activity, including superseded ones.
+            DataActivityCoordinator.shared.endActivity()
+            if loadID == priceLoadID { isLoadingPrice = false }
         }
     }
 
+    /// Loads the price and exchange rate. Returns early once a newer load starts.
+    @MainActor
+    private func fetchMarketPrice(
+        for stock: Stock,
+        tradeDate: Date,
+        forceRefresh: Bool,
+        loadID: UUID
+    ) async throws {
+        let isOutdated = latestStoredPrice(
+            for: stock,
+            onOrBefore: tradeDate
+        )?.tradingDate.map {
+            ExpectedClosingDate.isOutdated(
+                $0,
+                forTradeOn: tradeDate,
+                tradesEveryDay: stock.londonStrategicEdgeMarket == .crypto
+            )
+        } ?? true
+
+        if forceRefresh || isOutdated {
+            do {
+                guard stock.londonStrategicEdgeMarket != nil else {
+                    throw MarketPriceLoadError.unsupportedMarket
+                }
+                guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
+                      !apiKey.isEmpty else {
+                    throw MarketPriceLoadError.missingCredential
+                }
+                let provider = LondonStrategicEdgeProvider(apiKey: apiKey)
+
+                let endDate = tradeDate
+                let startDate = Calendar.current.date(
+                    byAdding: .day,
+                    value: -30,
+                    to: endDate
+                ) ?? endDate
+
+                _ = try await MarketDataSyncService().synchronise(
+                    stock: stock,
+                    from: startDate,
+                    through: endDate,
+                    using: provider,
+                    in: context
+                )
+                guard loadID == priceLoadID else { return }
+            } catch {
+                guard loadID == priceLoadID else { return }
+                // Fall back to a stored price, with a visible warning.
+                guard latestStoredPrice(for: stock, onOrBefore: tradeDate) != nil else {
+                    throw error
+                }
+                priceFetchError = error.localizedDescription
+            }
+        }
+
+        guard let price = latestStoredPrice(for: stock, onOrBefore: tradeDate),
+              let close = price.closePrice?.decimalValue,
+              let tradingDate = price.tradingDate else {
+            throw MarketPriceLoadError.noPrice
+        }
+
+        marketPrice = close
+        marketPriceText = NSDecimalNumber(decimal: close).stringValue
+        marketPriceDate = tradingDate
+
+        if MarketDataCurrencyCode.isPence(stock.currencyCode ?? "") {
+            exchangeRateText = "0.01"
+        } else if MarketDataCurrencyCode.normalized(stock.currencyCode ?? CurrencyCode.gbp) != CurrencyCode.gbp,
+                  let date = price.tradingDate {
+            let baseCurrency = ExchangeRateLookupService.fxCurrencyCode(for: stock.currencyCode ?? CurrencyCode.usd)
+            let lookupService = ExchangeRateLookupService()
+            let lookupDate = Calendar.current.isDateInToday(tradeDate) ? Date() : date
+
+            if let storedRate = try? lookupService.datedRate(
+                from: baseCurrency,
+                to: CurrencyCode.gbp,
+                on: lookupDate,
+                in: context
+            ) {
+                exchangeRateText = NSDecimalNumber(decimal: storedRate.rate).stringValue
+                exchangeRateDate = storedRate.rateDate
+            } else {
+                try await ExchangeRatePreparationService().prepareRates(
+                    for: Set([
+                        HistoricalExchangeRateRequest(
+                            currencyCode: baseCurrency,
+                            date: date
+                        )
+                    ]),
+                    in: context
+                )
+                guard loadID == priceLoadID else { return }
+
+                guard let preparedRate = try? lookupService.datedRate(
+                    from: baseCurrency,
+                    to: CurrencyCode.gbp,
+                    on: date,
+                    in: context
+                ) else {
+                    throw ExchangeRateLookupError.rateNotFound(
+                        baseCurrency: baseCurrency,
+                        quoteCurrency: CurrencyCode.gbp,
+                        onOrBefore: date
+                    )
+                }
+
+                exchangeRateText = NSDecimalNumber(decimal: preparedRate.rate).stringValue
+                exchangeRateDate = preparedRate.rateDate
+            }
+        }
+    }
 
     private func latestStoredPrice(for stock: Stock, onOrBefore date: Date) -> DailyPriceBar? {
         let request: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
