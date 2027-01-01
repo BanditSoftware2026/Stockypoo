@@ -70,7 +70,8 @@ struct PortfolioRiskCalculator {
 
     func calculate(
         returns: [PortfolioRiskReturnObservation],
-        valuationPoints: [PortfolioRiskValuePoint]? = nil
+        valuationPoints: [PortfolioRiskValuePoint]? = nil,
+        periodsPerYear: Double = 252
     ) -> PortfolioRiskMetrics? {
         let observations = returns.sorted { $0.date < $1.date }
             .filter { $0.dailyReturn.isFinite && $0.dailyReturn >= -1 }
@@ -89,7 +90,8 @@ struct PortfolioRiskCalculator {
 
         return PortfolioRiskMetrics(
             annualisedVolatilityPercent: annualisedVolatilityPercent(
-                of: observations.map(\.dailyReturn)
+                of: observations.map(\.dailyReturn),
+                periodsPerYear: periodsPerYear
             ),
             maximumDrawdownPercent: drawdown.maximumPercent,
             currentDrawdownPercent: drawdown.currentPercent,
@@ -101,15 +103,18 @@ struct PortfolioRiskCalculator {
 
     // MARK: - Volatility
 
-    /// Sample standard deviation of daily returns, annualised with 252
-    /// sessions. Requires at least two returns.
-    private func annualisedVolatilityPercent(of dailyReturns: [Double]) -> Double {
+    /// Sample standard deviation of daily returns, annualised by the number
+    /// of return periods in a year. Requires at least two returns.
+    private func annualisedVolatilityPercent(
+        of dailyReturns: [Double],
+        periodsPerYear: Double
+    ) -> Double {
         let mean = dailyReturns.reduce(0, +) / Double(dailyReturns.count)
         let squaredDeviationTotal = dailyReturns.reduce(0.0) {
             $0 + pow($1 - mean, 2)
         }
         let sampleVariance = squaredDeviationTotal / Double(dailyReturns.count - 1)
-        return sqrt(sampleVariance) * sqrt(252) * 100
+        return sqrt(sampleVariance) * sqrt(periodsPerYear) * 100
     }
 
     // MARK: - Drawdown
