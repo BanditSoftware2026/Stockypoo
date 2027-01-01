@@ -75,7 +75,14 @@ struct PortfolioRiskAnalysisService {
             periodStart: periodStart,
             asOf: date
         )
-        let tradingDates = try loader.tradingDates(
+        // Crypto trades every day. Alongside other assets its weekend prices
+        // are left out, so those moves fall into the next weekday return. A
+        // crypto-only analysis keeps every day and annualises over a full year.
+        let cryptoCount = involvedStocks.filter { $0.assetType == .crypto }.count
+        let isCryptoOnly = cryptoCount > 0 && cryptoCount == involvedStocks.count
+        let isMixedWithCrypto = cryptoCount > 0 && !isCryptoOnly
+
+        let priceDates = try loader.tradingDates(
             for: involvedStocks,
             from: priceHistoryStart(
                 periodStart: periodStart,
@@ -85,6 +92,7 @@ struct PortfolioRiskAnalysisService {
             ),
             asOf: date
         )
+        let tradingDates = isMixedWithCrypto ? weekdays(in: priceDates) : priceDates
         let valuationPointsByPortfolio = periodValuationPoints(
             snapshots: snapshots,
             portfolios: selectedPortfolios,
@@ -126,7 +134,8 @@ struct PortfolioRiskAnalysisService {
         return PortfolioRiskAnalysisReport(
             metrics: riskCalculator.calculate(
                 returns: selectedReturns,
-                valuationPoints: selectedValuationPoints
+                valuationPoints: selectedValuationPoints,
+                periodsPerYear: isCryptoOnly ? 365 : 252
             ),
             concentration: concentration,
             includedPortfolioCount: selectedPortfolios.count,
@@ -210,6 +219,12 @@ struct PortfolioRiskAnalysisService {
             )
         }
         return metadataByStockID
+    }
+
+    private func weekdays(in dates: Set<Date>) -> Set<Date> {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return dates.filter { !calendar.isDateInWeekend($0) }
     }
 
     /// Earliest date from which price bars are needed to build the trading
