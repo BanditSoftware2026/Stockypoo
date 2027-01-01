@@ -31,6 +31,9 @@ struct BuyInvestmentView: View {
     @State private var exchangeRateDate: Date?
     @State private var purchaseDate = Date()
     @State private var isLoadingPrice = false
+    @State private var priceLoadTask: Task<Void, Never>?
+    /// Identifies the newest price load. Older loads must not update the screen.
+    @State private var priceLoadID = UUID()
     @State private var isPurchasing = false
     @State private var errorMessage: String?
     @State private var showingConfirmation = false
@@ -347,27 +350,42 @@ struct BuyInvestmentView: View {
 
     
     private func loadMarketPrice(forceRefresh: Bool = false) {
-        guard let stock = selectedStock else { return }
+        priceLoadTask?.cancel()
+        let loadID = UUID()
+        priceLoadID = loadID
+
+        guard let stock = selectedStock else {
+            isLoadingPrice = false
+            return
+        }
 
         isLoadingPrice = true
         errorMessage = nil
         priceFetchError = nil
         exchangeRateDate = nil
 
-        Task { @MainActor in
+        let tradeDate = purchaseDate
+
+        priceLoadTask = Task { @MainActor in
+            // A newer load may have started before this one got to run.
+            guard loadID == priceLoadID else { return }
             guard DataActivityCoordinator.shared.beginActivity() else {
                 isLoadingPrice = false
                 return
+            }
+            defer {
+                DataActivityCoordinator.shared.endActivity()
+                if loadID == priceLoadID { isLoadingPrice = false }
             }
 
             do {
                 let isOutdated = latestStoredPrice(
                     for: stock,
-                    onOrBefore: purchaseDate
+                    onOrBefore: tradeDate
                 )?.tradingDate.map {
                     ExpectedClosingDate.isOutdated(
                         $0,
-                        forTradeOn: purchaseDate,
+                        forTradeOn: tradeDate,
                         tradesEveryDay: stock.londonStrategicEdgeMarket == .crypto
                     )
                 } ?? true
@@ -383,7 +401,7 @@ struct BuyInvestmentView: View {
                         }
                         let provider = LondonStrategicEdgeProvider(apiKey: apiKey)
 
-                        let endDate = purchaseDate
+                        let endDate = tradeDate
                         let startDate = Calendar.current.date(
                             byAdding: .day,
                             value: -30,
@@ -397,16 +415,18 @@ struct BuyInvestmentView: View {
                             using: provider,
                             in: context
                         )
+                        guard loadID == priceLoadID else { return }
                     } catch {
+                        guard loadID == priceLoadID else { return }
                         // Fall back to a stored price, with a visible warning.
-                        guard latestStoredPrice(for: stock, onOrBefore: purchaseDate) != nil else {
+                        guard latestStoredPrice(for: stock, onOrBefore: tradeDate) != nil else {
                             throw error
                         }
                         priceFetchError = error.localizedDescription
                     }
                 }
 
-                guard let price = latestStoredPrice(for: stock, onOrBefore: purchaseDate),
+                guard let price = latestStoredPrice(for: stock, onOrBefore: tradeDate),
                       let close = price.closePrice?.decimalValue,
                       let tradingDate = price.tradingDate else {
                     throw MarketPriceLoadError.noPrice
@@ -422,7 +442,7 @@ struct BuyInvestmentView: View {
                           let date = price.tradingDate {
                     let baseCurrency = ExchangeRateLookupService.fxCurrencyCode(for: stock.currencyCode ?? CurrencyCode.usd)
                     let lookupService = ExchangeRateLookupService()
-                    let lookupDate = Calendar.current.isDateInToday(purchaseDate) ? Date() : date
+                    let lookupDate = Calendar.current.isDateInToday(tradeDate) ? Date() : date
 
                     if let storedRate = try? lookupService.datedRate(
                         from: baseCurrency,
@@ -442,6 +462,7 @@ struct BuyInvestmentView: View {
                             ]),
                             in: context
                         )
+                        guard loadID == priceLoadID else { return }
 
                         guard let preparedRate = try? lookupService.datedRate(
                             from: baseCurrency,
@@ -461,11 +482,9 @@ struct BuyInvestmentView: View {
                     }
                 }
             } catch {
+                guard loadID == priceLoadID else { return }
                 errorMessage = error.localizedDescription
             }
-
-            isLoadingPrice = false
-            DataActivityCoordinator.shared.endActivity()
         }
     }
 
