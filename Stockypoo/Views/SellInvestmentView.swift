@@ -24,6 +24,9 @@ struct SellInvestmentView: View {
     @State private var priceFetchError: String?
     @State private var exchangeRateDate: Date?
     @State private var isLoadingPrice = false
+    @State private var priceLoadTask: Task<Void, Never>?
+    /// Identifies the newest price load. Older loads must not update the screen.
+    @State private var priceLoadID = UUID()
     @State private var isSelling = false
     @State private var errorMessage: String?
     @State private var showingConfirmation = false
@@ -443,17 +446,30 @@ struct SellInvestmentView: View {
     }
 
     private func loadMarketPrice(forceRefresh: Bool = false) {
-        guard let stock = selectedStock else { return }
+        priceLoadTask?.cancel()
+        let loadID = UUID()
+        priceLoadID = loadID
+
+        guard let stock = selectedStock else {
+            isLoadingPrice = false
+            return
+        }
 
         isLoadingPrice = true
         errorMessage = nil
         priceFetchError = nil
         exchangeRateDate = nil
-        
-        Task { @MainActor in
+
+        priceLoadTask = Task { @MainActor in
+            // A newer load may have started before this one got to run.
+            guard loadID == priceLoadID else { return }
             guard DataActivityCoordinator.shared.beginActivity() else {
                 isLoadingPrice = false
                 return
+            }
+            defer {
+                DataActivityCoordinator.shared.endActivity()
+                if loadID == priceLoadID { isLoadingPrice = false }
             }
 
             do {
@@ -490,7 +506,9 @@ struct SellInvestmentView: View {
                             using: provider,
                             in: context
                         )
+                        guard loadID == priceLoadID else { return }
                     } catch {
+                        guard loadID == priceLoadID else { return }
                         // Fall back to a stored price, with a visible warning.
                         guard latestStoredPrice(for: stock) != nil else {
                             throw error
@@ -532,6 +550,7 @@ struct SellInvestmentView: View {
                             ]),
                             in: context
                         )
+                        guard loadID == priceLoadID else { return }
 
                         guard let preparedRate = try? lookupService.datedRate(
                             from: baseCurrency,
@@ -551,11 +570,9 @@ struct SellInvestmentView: View {
                     }
                 }
             } catch {
+                guard loadID == priceLoadID else { return }
                 errorMessage = error.localizedDescription
             }
-
-            isLoadingPrice = false
-            DataActivityCoordinator.shared.endActivity()
         }
     }
 
