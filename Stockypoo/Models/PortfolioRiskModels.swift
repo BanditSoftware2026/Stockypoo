@@ -126,9 +126,41 @@ struct PortfolioRiskConcentration {
     }
 }
 
+/// One portfolio's current priced holdings and cash, before any merging.
+struct PortfolioRiskPortfolioExposure {
+    let portfolioID: UUID
+    let name: String
+    let holdings: [PortfolioRiskHoldingExposure]
+    let cashGBP: Decimal
+    let unpricedHoldingCount: Int
+    let stalePriceCount: Int
+}
+
+struct PortfolioBeta {
+    /// Nil when no priced holding has a provider beta.
+    let beta: Double?
+    /// Share of priced holding value (cash excluded) that has a beta.
+    let coveragePercent: Double
+    let hasPricedHoldings: Bool
+    let unpricedHoldingCount: Int
+}
+
+struct PortfolioBetaRow: Identifiable {
+    let id: UUID
+    let name: String
+    let result: PortfolioBeta
+}
+
+/// Covers every active portfolio, whichever one is selected.
+struct PortfolioBetaReport {
+    let combined: PortfolioBeta
+    let portfolios: [PortfolioBetaRow]
+}
+
 struct PortfolioRiskAnalysisReport {
     let metrics: PortfolioRiskMetrics?
     let concentration: PortfolioRiskConcentration
+    let beta: PortfolioBetaReport
     let includedPortfolioCount: Int
     let selectedPortfolioID: UUID?
     let period: PortfolioRiskPeriod
