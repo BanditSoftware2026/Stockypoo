@@ -5,6 +5,7 @@ struct PortfolioRiskAnalysisService {
 
     private let riskCalculator = PortfolioRiskCalculator()
     private let concentrationCalculator = PortfolioRiskConcentrationCalculator()
+    private let betaCalculator = PortfolioBetaCalculator()
     private let valuationService = PortfolioMarketValuationService()
 
     /// Runs Core Data fetches and risk calculations on a private context so
@@ -63,7 +64,11 @@ struct PortfolioRiskAnalysisService {
 
         let loader = PortfolioRiskDataLoader(context: context)
 
-        let holdingsByPortfolio = try loader.holdings(for: selectedPortfolios)
+        // Beta covers every active portfolio, so load and value them all once.
+        let activeHoldings = try loader.holdings(for: activePortfolios)
+        let holdingsByPortfolio = zip(activePortfolios, activeHoldings)
+            .filter { selectedPortfolios.contains($0.0) }
+            .map { $0.1 }
         let involvedStocks = try loader.involvedStocks(
             portfolios: selectedPortfolios,
             holdingsByPortfolio: holdingsByPortfolio,
@@ -116,19 +121,24 @@ struct PortfolioRiskAnalysisService {
             )
         }
 
-        let concentration = try buildConcentration(
-            portfolios: selectedPortfolios,
-            holdingsByPortfolio: holdingsByPortfolio,
+        let exposures = try portfolioExposures(
+            portfolios: activePortfolios,
+            holdingsByPortfolio: activeHoldings,
             asOf: date,
             in: context
         )
+        let selectedExposures = exposures.filter { exposure in
+            guard let selectedPortfolioID else { return true }
+            return exposure.portfolioID == selectedPortfolioID
+        }
 
         return PortfolioRiskAnalysisReport(
             metrics: riskCalculator.calculate(
                 returns: selectedReturns,
                 valuationPoints: selectedValuationPoints
             ),
-            concentration: concentration,
+            concentration: buildConcentration(from: selectedExposures),
+            beta: buildBetaReport(from: exposures),
             includedPortfolioCount: selectedPortfolios.count,
             selectedPortfolioID: selectedPortfolioID,
             period: period,
@@ -137,62 +147,95 @@ struct PortfolioRiskAnalysisService {
         )
     }
 
-    /// Current-value concentration across the portfolios: priced, positive
-    /// holdings merged by stock, plus cash and valuation-quality counts.
-    private func buildConcentration(
+    /// Values each portfolio once: its priced, positive holdings, cash and
+    /// valuation-quality counts.
+    private func portfolioExposures(
         portfolios: [Portfolio],
         holdingsByPortfolio: [[Holding]],
         asOf date: Date,
         in context: NSManagedObjectContext
-    ) throws -> PortfolioRiskConcentration {
-        var exposuresByStock: [UUID: PortfolioRiskHoldingExposure] = [:]
-        var cashTotal: Decimal = .zero
-        var unpricedCount = 0
-        var staleCount = 0
-
-        for (index, portfolio) in portfolios.enumerated() {
-            cashTotal += (portfolio.cashBalanceGBP ?? .zero).decimalValue
+    ) throws -> [PortfolioRiskPortfolioExposure] {
+        try zip(portfolios, holdingsByPortfolio).map { portfolio, holdings in
             let valuation = try valuationService.calculate(
                 for: portfolio,
                 asOf: date,
                 in: context
             )
-            unpricedCount += valuation.missingPriceCount
-                + valuation.missingExchangeRateCount
-                + valuation.skippedHoldingCount
-            staleCount += valuation.staleHoldingCount
-
-            let metadataByStockID = stockMetadata(for: holdingsByPortfolio[index])
-
-            for holding in valuation.holdings {
+            let metadataByStockID = stockMetadata(for: holdings)
+            let exposures = valuation.holdings.compactMap {
+                holding -> PortfolioRiskHoldingExposure? in
                 guard let value = holding.marketValueGBP, value > .zero else {
-                    continue
+                    return nil
                 }
-                if var existing = exposuresByStock[holding.stockID] {
-                    // Same stock held in another portfolio: add to the total and
-                    // keep the descriptive fields from the first portfolio seen.
-                    existing.valueGBP += value
-                    exposuresByStock[holding.stockID] = existing
-                } else {
-                    let metadata = metadataByStockID[holding.stockID]
-                    exposuresByStock[holding.stockID] = PortfolioRiskHoldingExposure(
-                        stockID: holding.stockID,
-                        symbol: holding.symbol,
-                        companyName: holding.companyName,
-                        countryCode: metadata?.country ?? "",
-                        assetType: metadata?.assetType ?? "stock",
-                        beta: metadata?.beta,
-                        valueGBP: value
-                    )
-                }
+                let metadata = metadataByStockID[holding.stockID]
+                return PortfolioRiskHoldingExposure(
+                    stockID: holding.stockID,
+                    symbol: holding.symbol,
+                    companyName: holding.companyName,
+                    countryCode: metadata?.country ?? "",
+                    assetType: metadata?.assetType ?? "stock",
+                    beta: metadata?.beta,
+                    valueGBP: value
+                )
+            }
+
+            return PortfolioRiskPortfolioExposure(
+                portfolioID: valuation.portfolioID,
+                name: portfolio.name ?? "Unnamed portfolio",
+                holdings: exposures,
+                cashGBP: (portfolio.cashBalanceGBP ?? .zero).decimalValue,
+                unpricedHoldingCount: valuation.missingPriceCount
+                    + valuation.missingExchangeRateCount
+                    + valuation.skippedHoldingCount,
+                stalePriceCount: valuation.staleHoldingCount
+            )
+        }
+    }
+
+    /// Current-value concentration, with the same stock merged across portfolios.
+    private func buildConcentration(
+        from exposures: [PortfolioRiskPortfolioExposure]
+    ) -> PortfolioRiskConcentration {
+        var holdingsByStock: [UUID: PortfolioRiskHoldingExposure] = [:]
+        for holding in exposures.flatMap(\.holdings) {
+            // Keep the descriptive fields from the first portfolio seen.
+            if var existing = holdingsByStock[holding.stockID] {
+                existing.valueGBP += holding.valueGBP
+                holdingsByStock[holding.stockID] = existing
+            } else {
+                holdingsByStock[holding.stockID] = holding
             }
         }
 
         return concentrationCalculator.calculate(
-            holdings: Array(exposuresByStock.values),
-            cashGBP: cashTotal,
-            unpricedHoldingCount: unpricedCount,
-            stalePriceCount: staleCount
+            holdings: Array(holdingsByStock.values),
+            cashGBP: exposures.reduce(.zero) { $0 + $1.cashGBP },
+            unpricedHoldingCount: exposures.reduce(0) { $0 + $1.unpricedHoldingCount },
+            stalePriceCount: exposures.reduce(0) { $0 + $1.stalePriceCount }
+        )
+    }
+
+    /// Beta per portfolio, plus all holdings and cash weighted together.
+    private func buildBetaReport(
+        from exposures: [PortfolioRiskPortfolioExposure]
+    ) -> PortfolioBetaReport {
+        PortfolioBetaReport(
+            combined: betaCalculator.calculate(
+                holdings: exposures.flatMap(\.holdings),
+                cashGBP: exposures.reduce(.zero) { $0 + $1.cashGBP },
+                unpricedHoldingCount: exposures.reduce(0) { $0 + $1.unpricedHoldingCount }
+            ),
+            portfolios: exposures.map { exposure in
+                PortfolioBetaRow(
+                    id: exposure.portfolioID,
+                    name: exposure.name,
+                    result: betaCalculator.calculate(
+                        holdings: exposure.holdings,
+                        cashGBP: exposure.cashGBP,
+                        unpricedHoldingCount: exposure.unpricedHoldingCount
+                    )
+                )
+            }
         )
     }
 
