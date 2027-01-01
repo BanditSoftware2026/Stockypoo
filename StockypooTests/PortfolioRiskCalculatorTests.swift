@@ -709,6 +709,75 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
         XCTAssertEqual(report.metrics?.observationCount, 20)
     }
 
+    func testMixedPortfolioLeavesOutCryptoWeekends() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        // Five full weeks from Monday 30 November 2026.
+        let dates = (0..<35).map { utcDate(2026, 11, 30).addingTimeInterval(Double($0 * 86_400)) }
+        let weekdays = Set(weekdayDates(starting: dates[0], count: 25))
+        let portfolio = makePortfolio(in: context)
+        portfolio.startDate = dates[0]
+        let share = makeStock(in: context, symbol: "SHARE")
+        let coin = makeStock(in: context, symbol: "COIN")
+        coin.assetType = .crypto
+        makeHolding(in: context, portfolio: portfolio, stock: share, quantity: 1)
+        makeHolding(in: context, portfolio: portfolio, stock: coin, quantity: 1)
+
+        for date in dates {
+            if weekdays.contains(date) {
+                makePrice(in: context, stock: share, date: date, close: 10)
+            }
+            makePrice(in: context, stock: coin, date: date, close: 10)
+            makeSnapshot(in: context, portfolio: portfolio, date: date, value: 100)
+        }
+
+        let report = try PortfolioRiskAnalysisService().analyse(
+            portfolios: [portfolio],
+            selectedPortfolioID: portfolio.id,
+            period: .all,
+            asOf: dates[34],
+            in: context
+        )
+
+        XCTAssertEqual(report.returnObservationCount, 24)
+    }
+
+    func testCryptoOnlyPortfolioAnnualisesOverEveryDay() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let dates = (0..<21).map { utcDate(2026, 11, 28).addingTimeInterval(Double($0 * 86_400)) }
+        let values: [Decimal] = (0..<21).map { $0.isMultiple(of: 2) ? 100 : 110 }
+        let portfolio = makePortfolio(in: context)
+        portfolio.startDate = dates[0]
+        let coin = makeStock(in: context, symbol: "COIN")
+        coin.assetType = .crypto
+        makeHolding(in: context, portfolio: portfolio, stock: coin, quantity: 1)
+
+        for (date, value) in zip(dates, values) {
+            makePrice(in: context, stock: coin, date: date, close: 10)
+            makeSnapshot(in: context, portfolio: portfolio, date: date, value: value)
+        }
+
+        let report = try PortfolioRiskAnalysisService().analyse(
+            portfolios: [portfolio],
+            selectedPortfolioID: portfolio.id,
+            period: .all,
+            asOf: dates[20],
+            in: context
+        )
+
+        // Ten rises of 10% and ten matching falls.
+        let returns = Array(repeating: 0.1, count: 10) + Array(repeating: 100.0 / 110.0 - 1, count: 10)
+        let mean = returns.reduce(0, +) / 20
+        let variance = returns.reduce(0.0) { $0 + pow($1 - mean, 2) } / 19
+        XCTAssertEqual(report.returnObservationCount, 20)
+        XCTAssertEqual(
+            try XCTUnwrap(report.metrics).annualisedVolatilityPercent,
+            sqrt(variance) * sqrt(365) * 100,
+            accuracy: 0.000001
+        )
+    }
+
     func testAnalyseAsyncMatchesSynchronousAnalysis() async throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
