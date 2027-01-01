@@ -460,3 +460,105 @@ final class PersistenceControllerTests: XCTestCase {
     }
 
 }
+
+final class PersistenceMigrationTests: XCTestCase {
+
+    func testV17PriceHistorySurvivesMigrationToV18() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let storeURL = directory.appendingPathComponent("Stockypoo.sqlite")
+
+        let firstDay = Date(timeIntervalSince1970: 1_790_000_000)
+        let secondDay = firstDay.addingTimeInterval(86_400)
+        try makeV17Store(at: storeURL, tradingDates: [firstDay, secondDay])
+
+        // The app's shared model instance, so that no entity is registered twice.
+        let currentModel = PersistenceController(inMemory: true).container.managedObjectModel
+
+        // Guards the test itself: the store on disk must really need migrating.
+        let metadata = try NSPersistentStoreCoordinator.metadataForPersistentStore(
+            ofType: NSSQLiteStoreType, at: storeURL
+        )
+        XCTAssertFalse(currentModel.isConfiguration(withName: nil, compatibleWithStoreMetadata: metadata))
+
+        let container = NSPersistentContainer(name: "Stockypoo", managedObjectModel: currentModel)
+        let description = NSPersistentStoreDescription(url: storeURL)
+        // The same options that PersistenceController sets.
+        description.shouldMigrateStoreAutomatically = true
+        description.shouldInferMappingModelAutomatically = true
+        container.persistentStoreDescriptions = [description]
+        var loadError: Error?
+        container.loadPersistentStores { _, error in loadError = error }
+        XCTAssertNil(loadError)
+
+        let request: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
+        request.sortDescriptors = [NSSortDescriptor(key: "tradingDate", ascending: true)]
+        let bars = try container.viewContext.fetch(request)
+
+        XCTAssertEqual(bars.map(\.tradingDate), [firstDay, secondDay])
+        for bar in bars {
+            XCTAssertEqual(bar.stock?.symbol, "VOD")
+            XCTAssertEqual(bar.openPrice?.decimalValue, Decimal(string: "70.10"))
+            XCTAssertEqual(bar.highPrice?.decimalValue, Decimal(string: "71.20"))
+            XCTAssertEqual(bar.lowPrice?.decimalValue, Decimal(string: "69.80"))
+            XCTAssertEqual(bar.closePrice?.decimalValue, Decimal(string: "70.95"))
+            XCTAssertEqual(bar.adjustedClosePrice?.decimalValue, Decimal(string: "70.90"))
+            XCTAssertEqual(bar.volume, 1_250_000)
+            XCTAssertEqual(bar.currencyCode, "GBP")
+            XCTAssertEqual(bar.sourceIdentifier, "migration-test")
+            XCTAssertNil(bar.volumeCoin)
+        }
+    }
+
+    /// Writes a SQLite store with the V17 model. Plain managed objects are used
+    /// because the app's classes describe the current model.
+    private func makeV17Store(at storeURL: URL, tradingDates: [Date]) throws {
+        let modelURL = try XCTUnwrap(
+            Bundle(for: PersistenceController.self).url(
+                forResource: "StockypooV17", withExtension: "mom", subdirectory: "Stockypoo.momd"
+            )
+        )
+        let model = try XCTUnwrap(NSManagedObjectModel(contentsOf: modelURL))
+        model.entities.forEach { $0.managedObjectClassName = NSStringFromClass(NSManagedObject.self) }
+
+        let coordinator = NSPersistentStoreCoordinator(managedObjectModel: model)
+        let store = try coordinator.addPersistentStore(
+            ofType: NSSQLiteStoreType, configurationName: nil, at: storeURL
+        )
+        let context = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
+        context.persistentStoreCoordinator = coordinator
+
+        let stock = NSEntityDescription.insertNewObject(forEntityName: "Stock", into: context)
+        stock.setValuesForKeys([
+            "id": UUID(),
+            "symbol": "VOD",
+            "companyName": "Vodafone Group",
+            "exchangeCode": "LSE",
+            "countryCode": "GB",
+            "currencyCode": "GBP"
+        ])
+
+        for tradingDate in tradingDates {
+            let bar = NSEntityDescription.insertNewObject(forEntityName: "DailyPriceBar", into: context)
+            bar.setValuesForKeys([
+                "id": UUID(),
+                "stock": stock,
+                "tradingDate": tradingDate,
+                "fetchedAt": tradingDate,
+                "openPrice": NSDecimalNumber(string: "70.10"),
+                "highPrice": NSDecimalNumber(string: "71.20"),
+                "lowPrice": NSDecimalNumber(string: "69.80"),
+                "closePrice": NSDecimalNumber(string: "70.95"),
+                "adjustedClosePrice": NSDecimalNumber(string: "70.90"),
+                "volume": NSNumber(value: 1_250_000),
+                "currencyCode": "GBP",
+                "sourceIdentifier": "migration-test"
+            ])
+        }
+
+        try context.save()
+        try coordinator.remove(store)
+    }
+}
