@@ -47,7 +47,7 @@ final class StalePriceRefreshServiceTests: XCTestCase {
         let context = PersistenceController(inMemory: true).container.viewContext
         let stock = makeStock(in: context)
         stock.marketCode = nil
-        stock.exchangeCode = nil
+        stock.exchangeCode = "UNKNOWN"
         try context.save()
 
         do {
