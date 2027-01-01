@@ -348,6 +348,37 @@ final class PortfolioRiskAnalysisServiceTests: XCTestCase {
         XCTAssertEqual(report.concentration.cashGBP, 25)
     }
 
+    func testBetaCoversAllActivePortfoliosWhenOneIsSelected() throws {
+        let persistence = PersistenceController(inMemory: true)
+        let context = persistence.container.viewContext
+        let date = utcDate(2026, 12, 18)
+        let first = makePortfolio(in: context, name: "First")
+        let second = makePortfolio(in: context, name: "Second")
+        let archived = makePortfolio(in: context, name: "Archived")
+        archived.isArchived = true
+        first.cashBalanceGBP = 0
+        second.cashBalanceGBP = 0
+        for (portfolio, symbol, beta) in [(first, "LOW", 0.5), (second, "HIGH", 1.5), (archived, "OLD", 9.0)] {
+            let stock = makeStock(in: context, symbol: symbol)
+            stock.providerBeta = NSNumber(value: beta)
+            makeHolding(in: context, portfolio: portfolio, stock: stock, quantity: 10)
+            makePrice(in: context, stock: stock, date: date, close: 10)
+        }
+        try context.save()
+
+        let report = try PortfolioRiskAnalysisService().analyse(
+            portfolios: [first, second, archived],
+            selectedPortfolioID: first.id,
+            period: .oneYear,
+            asOf: date,
+            in: context
+        )
+
+        XCTAssertEqual(report.beta.portfolios.map(\.name), ["First", "Second"])
+        XCTAssertEqual(try XCTUnwrap(report.beta.combined.beta), 1.0, accuracy: 0.000001)
+        XCTAssertEqual(report.concentration.holdings.map(\.symbol), ["LOW"])
+    }
+
     func testCombinedAnalysisMergesSameStockAcrossActivePortfoliosAndExcludesArchived() throws {
         let persistence = PersistenceController(inMemory: true)
         let context = persistence.container.viewContext
