@@ -42,6 +42,7 @@ struct PortfolioRiskDashboardView: View {
                 } else if let report {
                     riskOverview(report)
                     drawdownSection(report)
+                    betaSection(report)
                     concentrationSection(report)
                     geographicSection(report)
                     dataQualitySection(report)
@@ -201,6 +202,59 @@ struct PortfolioRiskDashboardView: View {
         .padding(16)
         .background(Color(.secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func betaSection(_ report: PortfolioRiskAnalysisReport) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionHeading(
+                "Portfolio beta",
+                subtitle: "Current value-weighted provider betas, with cash as zero. Provider benchmarks and periods are not known and may differ between markets, so treat this as an indication."
+            )
+
+            if report.beta.portfolios.isEmpty {
+                Text("No active portfolios.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                betaRow("All portfolios", result: report.beta.combined)
+                Divider()
+                ForEach(report.beta.portfolios) { row in
+                    betaRow(row.name, result: row.result)
+                }
+            }
+        }
+        .padding(16)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func betaRow(_ name: String, result: PortfolioBeta) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .font(.subheadline.weight(.semibold))
+                Text(betaCoverageDescription(result))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if result.unpricedHoldingCount > 0 {
+                    Text("Holdings excluded without a valuation: \(result.unpricedHoldingCount)")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+            }
+            Spacer()
+            Text(result.beta.map {
+                $0.formatted(.number.precision(.fractionLength(2)))
+            } ?? "Unavailable")
+                .font(.subheadline.monospacedDigit())
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func betaCoverageDescription(_ result: PortfolioBeta) -> String {
+        guard result.hasPricedHoldings else { return "No priced holdings" }
+        guard result.beta != nil else { return "No holding has a provider beta" }
+        return "Covers \(formattedPercentage(result.coveragePercent)) of holdings by value"
     }
 
     private func concentrationSection(_ report: PortfolioRiskAnalysisReport) -> some View {
