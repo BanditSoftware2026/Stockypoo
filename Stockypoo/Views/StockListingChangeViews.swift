@@ -135,15 +135,15 @@ struct ManualListingChangesSection: View {
         } header: {
             Text("Listing changes")
         }
-        .confirmationDialog(
+        .alert(
             "Delete this listing change?",
             isPresented: Binding(
                 get: { pendingRemoval != nil },
                 set: { if !$0 { pendingRemoval = nil } }
-            ),
-            titleVisibility: .visible
+            )
         ) {
             Button("Delete Change", role: .destructive) { removePending() }
+            Button("Cancel", role: .cancel) { }
         }
     }
 
