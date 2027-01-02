@@ -77,7 +77,8 @@ struct StockListingChangeService {
         }
         let wanted = symbol.trimmingCharacters(in: .whitespacesAndNewlines)
         return instruments.first {
-            $0.symbol.caseInsensitiveCompare(wanted) == .orderedSame
+            $0.isActive
+                && $0.symbol.caseInsensitiveCompare(wanted) == .orderedSame
                 && unit($0.currencyCode) == unit(currencyCode)
         }
     }
@@ -105,6 +106,7 @@ struct StockListingChangeService {
         let name = companyName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !name.isEmpty { stock.companyName = name }
         stock.providerInstrumentID = providerInstrumentID
+        resetCoverage(of: stock, in: context)
         try save(context)
     }
 
@@ -150,10 +152,18 @@ struct StockListingChangeService {
             stock.symbol = oldSymbol
             stock.companyName = event.oldCompanyName ?? stock.companyName
             stock.providerInstrumentID = event.oldProviderInstrumentID ?? ""
+            resetCoverage(of: stock, in: context)
         }
         event.stock = nil
         context.delete(event)
         try save(context)
+    }
+
+    /// Coverage describes what was downloaded for the previous ticker, so the
+    /// next sync must request it all again. Imports still protect older data.
+    private func resetCoverage(of stock: Stock, in context: NSManagedObjectContext) {
+        let states = stock.marketDataSyncStates as? Set<MarketDataSyncState> ?? []
+        states.forEach(context.delete)
     }
 
     private func validatedDate(_ selected: Date, for stock: Stock) throws -> Date {
