@@ -100,7 +100,11 @@ struct StockListingChangeView: View {
             if type == .tickerChange {
                 // Replace prices held under the old ticker straight away.
                 do {
-                    try await StalePriceRefreshService().importHistory(for: stock, in: context)
+                    try await StalePriceRefreshService().importHistory(
+                        for: stock,
+                        from: stock.latestTickerChangeDate ?? effectiveDate,
+                        in: context
+                    )
                 } catch {
                     message = "Saved, but prices were not updated: \(error.localizedDescription)"
                 }
@@ -201,12 +205,27 @@ struct ManualListingChangesSection: View {
             errorMessage = DataActivityCoordinator.clearingMessage
             return
         }
-        defer { DataActivityCoordinator.shared.endActivity() }
-        do {
-            try StockListingChangeService().remove(event, in: context)
-            errorMessage = nil
-        } catch {
-            errorMessage = error.localizedDescription
+        // Read these first: removing the event deletes it.
+        let stock = event.stock
+        let changedOn = event.typeRawValue == StockListingEventType.tickerChange.rawValue
+            ? event.effectiveDate
+            : nil
+        Task { @MainActor in
+            defer { DataActivityCoordinator.shared.endActivity() }
+            do {
+                try StockListingChangeService().remove(event, in: context)
+                errorMessage = nil
+            } catch {
+                errorMessage = error.localizedDescription
+                return
+            }
+            guard let stock, let changedOn else { return }
+            // Replace the prices downloaded under the removed ticker.
+            do {
+                try await StalePriceRefreshService().importHistory(for: stock, from: changedOn, in: context)
+            } catch {
+                errorMessage = "Removed, but prices were not updated: \(error.localizedDescription)"
+            }
         }
     }
 }
