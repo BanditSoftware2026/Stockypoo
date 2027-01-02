@@ -63,6 +63,119 @@ final class StockListingChangeServiceTests: XCTestCase {
         XCTAssertFalse(stock.isDelisted)
     }
 
+    func testAnInactiveStockCannotBeDelisted() {
+        let stock = makeStock("OLD")
+        stock.isActive = false
+
+        XCTAssertThrowsError(try service.delist(stock, effectiveDate: date, in: context)) {
+            XCTAssertEqual($0 as? StockListingChangeError, .notActive)
+        }
+        XCTAssertFalse(stock.isDelisted)
+    }
+
+    func testOnlyCompletedTradesBlockADelisting() throws {
+        let stock = makeStock("GONE")
+        let trade = makeTrade(of: stock, in: makePortfolio(), on: date)
+
+        XCTAssertThrowsError(try service.delist(stock, effectiveDate: date, in: context)) {
+            XCTAssertEqual($0 as? StockListingChangeError, .tradesAfterDelisting)
+        }
+        trade.statusRawValue = TransactionStatus.cancelled.rawValue
+        XCTAssertNoThrow(try service.delist(stock, effectiveDate: date, in: context))
+    }
+
+    func testADelistedHoldingCanBeSoldButNotBought() throws {
+        let stock = makeStock("GONE")
+        let holder = makePortfolio()
+        _ = try InvestmentPurchaseService(banditFeeRate: .zero).purchase(
+            stock: stock, for: holder, quantity: 10, pricePerShare: 100,
+            exchangeRateToGBP: Decimal(1) / 100, marketPriceAsOf: day(-10),
+            executedAt: day(-10), in: context
+        )
+        try service.delist(stock, effectiveDate: date, in: context)
+
+        XCTAssertThrowsError(try InvestmentPurchaseService(banditFeeRate: .zero).purchase(
+            stock: stock, for: holder, quantity: 1, pricePerShare: 100,
+            exchangeRateToGBP: Decimal(1) / 100, marketPriceAsOf: day(1),
+            executedAt: day(1), in: context
+        )) {
+            guard case .delisted = $0 as? InvestmentPurchaseError else {
+                return XCTFail("Unexpected error: \($0)")
+            }
+        }
+        XCTAssertNoThrow(try InvestmentSaleService(banditFeeRate: .zero).sell(
+            stock: stock, from: holder, quantity: 10, pricePerShare: 100,
+            exchangeRateToGBP: Decimal(1) / 100, marketPriceAsOf: day(1),
+            executedAt: day(1), in: context
+        ))
+    }
+
+    func testChangesMustBeInOrderAndUndoneLatestFirst() throws {
+        let stock = makeStock("OLD")
+        try service.changeTicker(of: stock, to: "NEW", effectiveDate: date, in: context)
+        let first = try XCTUnwrap(firstEvent())
+
+        XCTAssertThrowsError(
+            try service.changeTicker(of: stock, to: "NEXT", effectiveDate: date, in: context)
+        ) { XCTAssertEqual($0 as? StockListingChangeError, .beforeEarlierChange) }
+
+        try service.delist(stock, effectiveDate: day(1), in: context)
+        XCTAssertThrowsError(try service.remove(first, in: context)) {
+            XCTAssertEqual($0 as? StockListingChangeError, .notLatestChange)
+        }
+    }
+
+    func testImportsLeaveDataBeforeATickerChangeAlone() throws {
+        let stock = makeStock("OLD")
+        let importer = MarketDataImportService()
+        _ = try importer.importDailyPrices(
+            [price(100, on: day(-1))], for: stock, sourceIdentifier: "test", in: context
+        )
+        try service.changeTicker(of: stock, to: "NEW", effectiveDate: date, in: context)
+
+        _ = try importer.importDailyPrices(
+            [price(999, on: day(-1)), price(110, on: date)],
+            for: stock, sourceIdentifier: "test", in: context
+        )
+        _ = try importer.importDividendEvents(
+            [MarketDataDividendEvent(exDate: day(-1), amountPerShare: 1, currencyCode: "GBX")],
+            for: stock, sourceIdentifier: "test", in: context
+        )
+        _ = try importer.importStockSplitEvents(
+            [MarketDataStockSplitEvent(effectiveDate: day(-1), numerator: 2, denominator: 1)],
+            for: stock, sourceIdentifier: "test", in: context
+        )
+
+        let request: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
+        request.sortDescriptors = [NSSortDescriptor(key: "tradingDate", ascending: true)]
+        XCTAssertEqual(try context.fetch(request).map { $0.closePrice?.intValue }, [100, 110])
+        XCTAssertEqual(stock.marketDividendEvents?.count ?? 0, 0)
+        XCTAssertEqual(stock.stockSplitEvents?.count ?? 0, 0)
+    }
+
+    private func day(_ offset: Int) -> Date {
+        calendar.date(byAdding: .day, value: offset, to: date)!
+    }
+
+    private func price(_ value: Decimal, on date: Date) -> MarketDataPricePoint {
+        MarketDataPricePoint(
+            tradingDate: date, openPrice: value, highPrice: value, lowPrice: value,
+            closePrice: value, adjustedClosePrice: nil, volume: 0, currencyCode: "GBX"
+        )
+    }
+
+    private func makePortfolio() -> Portfolio {
+        let portfolio = Portfolio(context: context, name: "Test")
+        portfolio.startDate = day(-30)
+        return portfolio
+    }
+
+    private func makeTrade(of stock: Stock, in portfolio: Portfolio, on date: Date) -> TradeTransaction {
+        TradeTransaction(context: context, portfolio: portfolio, stock: stock, tradeType: .buy,
+            quantity: 10, pricePerShare: 100, tradeCurrencyCode: "GBX",
+            exchangeRateToGBP: Decimal(1) / 100, banditFeeGBP: 0, executedAt: date)
+    }
+
     private func firstEvent() throws -> StockListingEvent? {
         let request: NSFetchRequest<StockListingEvent> = StockListingEvent.fetchRequest()
         return try context.fetch(request).first
