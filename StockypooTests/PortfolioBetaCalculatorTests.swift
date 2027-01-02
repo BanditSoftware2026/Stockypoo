@@ -50,6 +50,31 @@ final class PortfolioBetaCalculatorTests: XCTestCase {
         XCTAssertTrue(result.hasPricedHoldings)
     }
 
+    func testCashOnlyHasZeroBeta() throws {
+        let result = calculator.calculate(
+            holdings: [], cashGBP: 500, unpricedHoldingCount: 0
+        )
+
+        XCTAssertEqual(try XCTUnwrap(result.beta), 0, accuracy: 0.000001)
+        XCTAssertFalse(result.hasPricedHoldings)
+    }
+
+    func testCashWithOnlyUnpricedHoldingsIsUnavailable() {
+        let result = calculator.calculate(
+            holdings: [], cashGBP: 500, unpricedHoldingCount: 1
+        )
+
+        XCTAssertNil(result.beta)
+    }
+
+    func testNoHoldingsAndNoCashIsUnavailable() {
+        let result = calculator.calculate(
+            holdings: [], cashGBP: 0, unpricedHoldingCount: 0
+        )
+
+        XCTAssertNil(result.beta)
+    }
+
     func testNegativeCashDoesNotInflateBeta() throws {
         let result = calculator.calculate(
             holdings: [holding(value: 100, beta: 1)],
