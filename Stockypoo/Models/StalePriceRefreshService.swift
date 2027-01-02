@@ -53,6 +53,27 @@ struct StalePriceRefreshService {
         try await importHistory(for: stock, using: provider, in: context)
     }
 
+    /// Fetches and saves closing prices from a given day, however long ago,
+    /// such as the day a ticker changed.
+    func importHistory(
+        for stock: Stock,
+        from startDate: Date,
+        asOf endDate: Date = Date(),
+        in context: NSManagedObjectContext
+    ) async throws {
+        let lastDay = UTCDateBoundary.localCalendarDayAsUTC(for: endDate, localCalendar: localCalendar)
+        let (stockID, instrumentID) = await context.perform {
+            (stock.objectID, stock.providerInstrumentID)
+        }
+        try await synchroniseAndSave(
+            stockID,
+            from: startDate,
+            through: lastDay,
+            using: try provider(forInstrumentID: instrumentID),
+            in: context
+        )
+    }
+
     /// Returns one message for each stock that could not be fetched.
     /// A failure does not stop the remaining stocks.
     func refresh(
