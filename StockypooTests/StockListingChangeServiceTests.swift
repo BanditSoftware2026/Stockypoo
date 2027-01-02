@@ -141,20 +141,9 @@ final class StockListingChangeServiceTests: XCTestCase {
             [price(999, on: day(-1)), price(110, on: date)],
             for: stock, sourceIdentifier: "test", in: context
         )
-        _ = try importer.importDividendEvents(
-            [MarketDataDividendEvent(exDate: day(-1), amountPerShare: 1, currencyCode: "GBX")],
-            for: stock, sourceIdentifier: "test", in: context
-        )
-        _ = try importer.importStockSplitEvents(
-            [MarketDataStockSplitEvent(effectiveDate: day(-1), numerator: 2, denominator: 1)],
-            for: stock, sourceIdentifier: "test", in: context
-        )
-
         let request: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
         request.sortDescriptors = [NSSortDescriptor(key: "tradingDate", ascending: true)]
         XCTAssertEqual(try context.fetch(request).map { $0.closePrice?.intValue }, [100, 110])
-        XCTAssertEqual(stock.marketDividendEvents?.count ?? 0, 0)
-        XCTAssertEqual(stock.stockSplitEvents?.count ?? 0, 0)
     }
 
     func testPricesCannotBeImportedAfterADelisting() async throws {
@@ -261,6 +250,37 @@ final class StockListingChangeServiceTests: XCTestCase {
         let bars = try context.fetch(request)
         XCTAssertEqual(bars.map(\.tradingDate), [day(-20), day(-5)])
         XCTAssertEqual(bars.map { $0.closePrice?.intValue }, [100, 1])
+    }
+
+    func testImportsAddMissingEventsBeforeATickerChangeAndKeepStoredOnes() throws {
+        let stock = makeStock("OLD")
+        let importer = MarketDataImportService()
+        func dividend(_ amount: Decimal, _ offset: Int) -> MarketDataDividendEvent {
+            MarketDataDividendEvent(exDate: day(offset), amountPerShare: amount, currencyCode: "GBX")
+        }
+        func split(_ ratio: Decimal, _ offset: Int) -> MarketDataStockSplitEvent {
+            MarketDataStockSplitEvent(effectiveDate: day(offset), numerator: ratio, denominator: 1)
+        }
+        _ = try importer.importDividendEvents(
+            [dividend(1, -200)], for: stock, sourceIdentifier: "test", in: context
+        )
+        _ = try importer.importStockSplitEvents(
+            [split(2, -200)], for: stock, sourceIdentifier: "test", in: context
+        )
+        try service.changeTicker(of: stock, to: "NEW", providerInstrumentID: "77",
+                                 effectiveDate: date, in: context)
+
+        _ = try importer.importDividendEvents(
+            [dividend(9, -200), dividend(3, -100)], for: stock, sourceIdentifier: "test", in: context
+        )
+        _ = try importer.importStockSplitEvents(
+            [split(9, -200), split(3, -100)], for: stock, sourceIdentifier: "test", in: context
+        )
+
+        let dividends = stock.marketDividendEvents as? Set<MarketDividendEvent> ?? []
+        XCTAssertEqual(dividends.compactMap { $0.amountPerShare?.intValue }.sorted(), [1, 3])
+        let splits = stock.stockSplitEvents as? Set<StockSplitEvent> ?? []
+        XCTAssertEqual(splits.compactMap { $0.numerator?.intValue }.sorted(), [2, 3])
     }
 
     private func day(_ offset: Int) -> Date {
