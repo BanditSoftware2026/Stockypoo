@@ -215,7 +215,7 @@ struct ManualCorporateActionDeletionService {
 
         do {
             try removeSales(sales, of: stock, from: portfolios, on: effectiveDate, in: context)
-            stock.isActive = true
+            stock.isActive = !stock.isDelisted
             try context.save()
         } catch {
             context.rollback()
