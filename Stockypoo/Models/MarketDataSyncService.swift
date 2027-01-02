@@ -6,9 +6,12 @@ enum MarketDataSyncError: Error, LocalizedError {
     case missingStockIdentity
     case syncAlreadyInProgress
     case syncInvalidated
+    case delisted
 
     var errorDescription: String? {
         switch self {
+        case .delisted:
+            return "This investment is delisted, so its price is no longer updated."
         case .invalidDateRange:
             return "The requested market-data start date must be on or before the end date."
         case .missingStockIdentity:
@@ -105,6 +108,8 @@ struct MarketDataSyncService {
                   let currencyCode = storedStock.currencyCode, !currencyCode.isEmpty else {
                 throw MarketDataSyncError.missingStockIdentity
             }
+            // Checked here so that every price import is covered.
+            guard !storedStock.isDelisted else { throw MarketDataSyncError.delisted }
 
             let instrument = MarketDataInstrument(
                 stockID: stockID,
