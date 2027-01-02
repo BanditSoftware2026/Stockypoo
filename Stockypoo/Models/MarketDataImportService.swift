@@ -105,7 +105,6 @@ struct MarketDataImportService {
         }
 
         try validate(points, expectedCurrencyCode: stockCurrency)
-        let points = points.filter { !stock.predatesTickerChange($0.tradingDate) }
 
         // If every imported quote is in pence, retain that unit on the
         // instrument as well so later syncs can use it when metadata is absent.
@@ -144,6 +143,9 @@ struct MarketDataImportService {
             let bar: DailyPriceBar
 
             if let existingBar = barsByDate[point.tradingDate] {
+                // Keep what the old ticker recorded. Missing days are still
+                // filled, so that backdated trades can be priced.
+                if stock.predatesTickerChange(point.tradingDate) { continue }
                 bar = existingBar
                 updatedCount += 1
             } else {
