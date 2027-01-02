@@ -864,6 +864,11 @@ private struct AddStockView: View {
                 return
             }
 
+            if matchingStocks.contains(where: \.isDelisted) {
+                errorMessage = "\(instrument.symbol) is recorded as delisted. Remove the delisting in Corporate Actions first."
+                return
+            }
+
             let stock: Stock
             if let archivedStock = matchingStocks.first {
                 // Reactivate the existing record so historical trades,
