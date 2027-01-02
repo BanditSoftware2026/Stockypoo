@@ -252,7 +252,12 @@ struct PortfolioRiskDashboardView: View {
     }
 
     private func betaCoverageDescription(_ result: PortfolioBeta) -> String {
-        guard result.hasPricedHoldings else { return "No priced holdings" }
+        guard result.hasPricedHoldings else {
+            if result.beta != nil { return "Cash only" }
+            return result.unpricedHoldingCount > 0
+                ? "No priced holdings"
+                : "No holdings or cash"
+        }
         guard result.beta != nil else { return "No holding has a provider beta" }
         return "Covers \(formattedPercentage(result.coveragePercent)) of holdings by value"
     }
