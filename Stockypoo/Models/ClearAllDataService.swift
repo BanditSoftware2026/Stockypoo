@@ -12,6 +12,7 @@ struct ClearAllDataService {
         "Portfolio", "Holding", "TradeTransaction", "BanditBankEntry", "TaxTransaction",
         "DividendRecord", "PortfolioPerformanceSnapshot", "PortfolioBenchmark",
         "Stock", "DailyPriceBar", "MarketDividendEvent", "StockSplitEvent",
+        "StockListingEvent",
         "MarketDataSyncState", "ExchangeRate", "MarketIndex", "IndexPriceBar"
     ]
 
