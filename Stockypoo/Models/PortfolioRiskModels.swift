@@ -137,7 +137,7 @@ struct PortfolioRiskPortfolioExposure {
 }
 
 struct PortfolioBeta {
-    /// Nil when no priced holding has a provider beta.
+    /// Nil when there is no measurable holding beta and the portfolio is not cash-only.
     let beta: Double?
     /// Share of priced holding value (cash excluded) that has a beta.
     let coveragePercent: Double
