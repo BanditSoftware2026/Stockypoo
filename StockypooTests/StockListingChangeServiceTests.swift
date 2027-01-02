@@ -6,30 +6,6 @@ final class StockListingChangeServiceTests: XCTestCase {
     private var controller: PersistenceController!
     private var context: NSManagedObjectContext { controller.container.viewContext }
 
-private final class RangeRecordingProvider: MarketDataProvider {
-    let identifier = "listing-change-test-provider"
-    var requestedStarts: [Date] = []
-
-    func fetchDailyPrices(
-        for instrument: MarketDataInstrument,
-        from startDate: Date,
-        through endDate: Date
-    ) async throws -> [MarketDataPricePoint] {
-        requestedStarts.append(startDate)
-        return [MarketDataPricePoint(
-            tradingDate: startDate, openPrice: 1, highPrice: 1, lowPrice: 1,
-            closePrice: 1, adjustedClosePrice: nil, volume: 0, currencyCode: "GBX"
-        )]
-    }
-
-    func fetchDividendEvents(
-        for instrument: MarketDataInstrument,
-        from startDate: Date,
-        through endDate: Date
-    ) async throws -> [MarketDataDividendEvent] {
-        []
-    }
-}
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
@@ -273,5 +249,30 @@ private final class RangeRecordingProvider: MarketDataProvider {
     private func makeStock(_ symbol: String) -> Stock {
         Stock(context: context, symbol: symbol, companyName: "\(symbol) plc",
               exchangeCode: "LSE", countryCode: "GB", currencyCode: "GBX")
+    }
+}
+
+private final class RangeRecordingProvider: MarketDataProvider {
+    let identifier = "listing-change-test-provider"
+    var requestedStarts: [Date] = []
+
+    func fetchDailyPrices(
+        for instrument: MarketDataInstrument,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataPricePoint] {
+        requestedStarts.append(startDate)
+        return [MarketDataPricePoint(
+            tradingDate: startDate, openPrice: 1, highPrice: 1, lowPrice: 1,
+            closePrice: 1, adjustedClosePrice: nil, volume: 0, currencyCode: "GBX"
+        )]
+    }
+
+    func fetchDividendEvents(
+        for instrument: MarketDataInstrument,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataDividendEvent] {
+        []
     }
 }
