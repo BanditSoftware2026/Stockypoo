@@ -218,6 +218,30 @@ final class StockListingChangeServiceTests: XCTestCase {
         )
     }
 
+    func testASaleAfterTheDateDoesNotBlockADelisting() {
+        let stock = makeStock("GONE")
+        let trade = makeTrade(of: stock, in: makePortfolio(), on: day(1))
+        trade.tradeTypeRawValue = TradeType.sell.rawValue
+
+        XCTAssertNoThrow(try service.delist(stock, effectiveDate: date, in: context))
+    }
+
+    @MainActor
+    func testHistoryIsRefreshedFromAChangeOverAYearAgo() async throws {
+        let stock = makeStock("OLD")
+        let changedOn = day(-500)
+        try service.changeTicker(of: stock, to: "NEW", providerInstrumentID: "77",
+                                 effectiveDate: changedOn, in: context)
+        let provider = RangeRecordingProvider()
+        var refresh = StalePriceRefreshService()
+        refresh.providerOverride = provider
+        refresh.localCalendar = calendar
+
+        try await refresh.importHistory(for: stock, from: changedOn, asOf: date, in: context)
+
+        XCTAssertEqual(provider.requestedStarts, [changedOn])
+    }
+
     private func day(_ offset: Int) -> Date {
         calendar.date(byAdding: .day, value: offset, to: date)!
     }
