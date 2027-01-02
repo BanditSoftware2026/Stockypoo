@@ -97,6 +97,14 @@ struct StockListingChangeView: View {
                 )
             }
             message = "Saved."
+            if type == .tickerChange {
+                // Replace prices held under the old ticker straight away.
+                do {
+                    try await StalePriceRefreshService().importHistory(for: stock, in: context)
+                } catch {
+                    message = "Saved, but prices were not updated: \(error.localizedDescription)"
+                }
+            }
             stockID = nil
             newSymbol = ""
             newName = ""
