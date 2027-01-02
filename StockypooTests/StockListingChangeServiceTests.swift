@@ -26,15 +26,18 @@ final class StockListingChangeServiceTests: XCTestCase {
         let stock = makeStock("OLD")
         stock.providerInstrumentID = "42"
 
-        try service.changeTicker(of: stock, to: " new ", effectiveDate: date, in: context)
+        try service.changeTicker(of: stock, to: " new ", providerInstrumentID: "77",
+                                 companyName: "New plc", effectiveDate: date, in: context)
         XCTAssertEqual(stock.symbol, "NEW")
-        XCTAssertEqual(stock.providerInstrumentID, "")
+        XCTAssertEqual(stock.providerInstrumentID, "77")
+        XCTAssertEqual(stock.companyName, "New plc")
         XCTAssertEqual(stock.latestTickerChangeDate, date)
 
         let event = try XCTUnwrap(firstEvent())
         try service.remove(event, in: context)
         XCTAssertEqual(stock.symbol, "OLD")
         XCTAssertEqual(stock.providerInstrumentID, "42")
+        XCTAssertEqual(stock.companyName, "OLD plc")
         XCTAssertNil(stock.latestTickerChangeDate)
     }
 
@@ -43,7 +46,7 @@ final class StockListingChangeServiceTests: XCTestCase {
         _ = makeStock("NEW")
 
         XCTAssertThrowsError(
-            try service.changeTicker(of: stock, to: "NEW", effectiveDate: date, in: context)
+            try service.changeTicker(of: stock, to: "NEW", providerInstrumentID: "77", effectiveDate: date, in: context)
         ) { XCTAssertEqual($0 as? StockListingChangeError, .symbolInUse) }
         XCTAssertEqual(stock.symbol, "OLD")
     }
@@ -99,7 +102,7 @@ final class StockListingChangeServiceTests: XCTestCase {
             exchangeRateToGBP: Decimal(1) / 100, marketPriceAsOf: day(1),
             executedAt: day(1), in: context
         )) {
-            guard case .delisted = $0 as? InvestmentPurchaseError else {
+            guard let error = $0 as? InvestmentPurchaseError, case .delisted = error else {
                 return XCTFail("Unexpected error: \($0)")
             }
         }
@@ -112,11 +115,11 @@ final class StockListingChangeServiceTests: XCTestCase {
 
     func testChangesMustBeInOrderAndUndoneLatestFirst() throws {
         let stock = makeStock("OLD")
-        try service.changeTicker(of: stock, to: "NEW", effectiveDate: date, in: context)
+        try service.changeTicker(of: stock, to: "NEW", providerInstrumentID: "77", effectiveDate: date, in: context)
         let first = try XCTUnwrap(firstEvent())
 
         XCTAssertThrowsError(
-            try service.changeTicker(of: stock, to: "NEXT", effectiveDate: date, in: context)
+            try service.changeTicker(of: stock, to: "NEXT", providerInstrumentID: "77", effectiveDate: date, in: context)
         ) { XCTAssertEqual($0 as? StockListingChangeError, .beforeEarlierChange) }
 
         try service.delist(stock, effectiveDate: day(1), in: context)
@@ -131,7 +134,7 @@ final class StockListingChangeServiceTests: XCTestCase {
         _ = try importer.importDailyPrices(
             [price(100, on: day(-1))], for: stock, sourceIdentifier: "test", in: context
         )
-        try service.changeTicker(of: stock, to: "NEW", effectiveDate: date, in: context)
+        try service.changeTicker(of: stock, to: "NEW", providerInstrumentID: "77", effectiveDate: date, in: context)
 
         _ = try importer.importDailyPrices(
             [price(999, on: day(-1)), price(110, on: date)],
@@ -151,6 +154,38 @@ final class StockListingChangeServiceTests: XCTestCase {
         XCTAssertEqual(try context.fetch(request).map { $0.closePrice?.intValue }, [100, 110])
         XCTAssertEqual(stock.marketDividendEvents?.count ?? 0, 0)
         XCTAssertEqual(stock.stockSplitEvents?.count ?? 0, 0)
+    }
+
+    func testPricesCannotBeImportedAfterADelisting() async throws {
+        let stock = makeStock("GONE")
+        try service.delist(stock, effectiveDate: date, in: context)
+
+        do {
+            // The refusal comes before any request, so the key is never used.
+            _ = try await MarketDataSyncService().synchronise(
+                stock: stock, from: day(-5), through: date,
+                using: LondonStrategicEdgeProvider(apiKey: "unused"), in: context
+            )
+            XCTFail("Expected the import to be refused")
+        } catch {
+            guard let syncError = error as? MarketDataSyncError, case .delisted = syncError else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+        }
+    }
+
+    func testANewTickerMustMatchSymbolAndCurrency() {
+        let instruments = [
+            LondonStrategicEdgeInstrument(symbol: "NEWER", name: "Other", pairID: 1, isActive: true),
+            LondonStrategicEdgeInstrument(symbol: "NEW", name: "New plc", pairID: 2, isActive: true)
+        ]
+
+        XCTAssertEqual(
+            StockListingChangeService.match(for: "new", currencyCode: "GBX", in: instruments)?.pairID, 2
+        )
+        XCTAssertNil(
+            StockListingChangeService.match(for: "NEW", currencyCode: "USD", in: instruments)
+        )
     }
 
     private func day(_ offset: Int) -> Date {
