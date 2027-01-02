@@ -242,6 +242,27 @@ final class StockListingChangeServiceTests: XCTestCase {
         XCTAssertEqual(provider.requestedStarts, [changedOn])
     }
 
+    func testABackdatedBuyBeforeATickerChangeCanBePriced() async throws {
+        let stock = makeStock("OLD")
+        _ = try MarketDataImportService().importDailyPrices(
+            [price(100, on: day(-20))], for: stock, sourceIdentifier: "test", in: context
+        )
+        try service.changeTicker(of: stock, to: "NEW", providerInstrumentID: "77",
+                                 effectiveDate: date, in: context)
+
+        // The stub returns one price on the first day requested.
+        _ = try await MarketDataSyncService().synchronise(
+            stock: stock, from: day(-5), through: day(-5),
+            using: RangeRecordingProvider(), in: context
+        )
+
+        let request: NSFetchRequest<DailyPriceBar> = DailyPriceBar.fetchRequest()
+        request.sortDescriptors = [NSSortDescriptor(key: "tradingDate", ascending: true)]
+        let bars = try context.fetch(request)
+        XCTAssertEqual(bars.map(\.tradingDate), [day(-20), day(-5)])
+        XCTAssertEqual(bars.map { $0.closePrice?.intValue }, [100, 1])
+    }
+
     private func day(_ offset: Int) -> Date {
         calendar.date(byAdding: .day, value: offset, to: date)!
     }
