@@ -105,6 +105,7 @@ struct MarketDataImportService {
         }
 
         try validate(points, expectedCurrencyCode: stockCurrency)
+        let points = points.filter { !stock.predatesTickerChange($0.tradingDate) }
 
         // If every imported quote is in pence, retain that unit on the
         // instrument as well so later syncs can use it when metadata is absent.
@@ -201,6 +202,7 @@ struct MarketDataImportService {
         }
 
         try validateDividendEvents(events)
+        let events = events.filter { !stock.predatesTickerChange($0.exDate) }
 
         let earliestDate = events.map(\.exDate).min()
         let latestDate = events.map(\.exDate).max()
@@ -339,6 +341,7 @@ struct MarketDataImportService {
             }
         }
 
+        let events = events.filter { !stock.predatesTickerChange($0.effectiveDate) }
         let earliestDate = events.map(\.effectiveDate).min()
         let latestDate = events.map(\.effectiveDate).max()
         let existing: [StockSplitEvent]
