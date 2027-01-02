@@ -46,6 +46,7 @@ struct CorporateActionsSyncView: View {
                 NavigationLink("Add Dividend Manually") { ManualDividendView() }
                 NavigationLink("Add Stock Split Manually") { ManualStockSplitView() }
                 NavigationLink("Record Cash Acquisition") { CashAcquisitionView() }
+                NavigationLink("Ticker Change or Delisting") { StockListingChangeView() }
                 NavigationLink("Manage Manual Entries") { ManualCorporateActionsView() }
             }
 
@@ -515,6 +516,8 @@ struct ManualCorporateActionsView: View {
             } header: {
                 Text("Manual cash acquisitions")
             }
+
+            ManualListingChangesSection()
 
             if let message {
                 Section {
