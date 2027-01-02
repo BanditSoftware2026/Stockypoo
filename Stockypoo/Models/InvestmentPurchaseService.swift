@@ -9,9 +9,12 @@ enum InvestmentPurchaseError: Error, LocalizedError {
     case insufficientCash(required: Decimal, available: Decimal)
     case missingIdentity
     case beforePortfolioStartDate
+    case delisted
 
     var errorDescription: String? {
         switch self {
+        case .delisted:
+            return "This investment has been delisted and cannot be bought."
         case .archivedPortfolio:
             return "An archived portfolio cannot make new purchases."
         case .invalidQuantity:
@@ -59,6 +62,10 @@ struct InvestmentPurchaseService {
 
         guard !portfolio.isArchived else {
             throw InvestmentPurchaseError.archivedPortfolio
+        }
+        if let delistingDate = stock.delistingDate,
+           UTCDateBoundary.localCalendarDayAsUTC(for: executedAt) >= delistingDate {
+            throw InvestmentPurchaseError.delisted
         }
         guard quantity > .zero else {
             throw InvestmentPurchaseError.invalidQuantity
