@@ -361,21 +361,9 @@ struct BuyInvestmentView: View {
 
                 if forceRefresh || isOutdated {
                     do {
-                        let provider: MarketDataProvider
-
-                        if stock.londonStrategicEdgeMarket != nil {
-                            guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
-                                  !apiKey.isEmpty else {
-                                throw MarketPriceLoadError.missingCredential
-                            }
-                            provider = LondonStrategicEdgeProvider(apiKey: apiKey)
-                        } else {
-                            guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
-                                  !apiKey.isEmpty else {
-                                throw MarketPriceLoadError.missingCredential
-                            }
-                            provider = TwelveDataProvider(apiKey: apiKey)
-                        }
+                        let provider = try LondonStrategicEdgeProvider.forPrices(
+                            hasListing: stock.hasLondonStrategicEdgeListing
+                        )
 
                         let endDate = purchaseDate
                         let startDate = Calendar.current.date(
