@@ -1,0 +1,175 @@
+import Foundation
+import CoreData
+
+enum StockListingEventType: String {
+    case tickerChange
+    case delisting
+}
+
+extension Stock {
+    private var listingHistory: [StockListingEvent] {
+        (listingEvents as? Set<StockListingEvent>).map(Array.init) ?? []
+    }
+
+    var delistingDate: Date? {
+        listingHistory
+            .first { $0.typeRawValue == StockListingEventType.delisting.rawValue }?
+            .effectiveDate
+    }
+
+    var isDelisted: Bool { delistingDate != nil }
+
+    var latestTickerChangeDate: Date? {
+        listingHistory
+            .filter { $0.typeRawValue == StockListingEventType.tickerChange.rawValue }
+            .compactMap(\.effectiveDate)
+            .max()
+    }
+}
+
+enum StockListingChangeError: LocalizedError, Equatable {
+    case futureDate
+    case invalidSymbol
+    case symbolInUse
+    case alreadyDelisted
+    case beforeEarlierChange
+    case tradesAfterDelisting
+    case notLatestChange
+
+    var errorDescription: String? {
+        switch self {
+        case .futureDate: return "Record the change on or after the day it takes effect."
+        case .invalidSymbol: return "Enter a new ticker that differs from the current one."
+        case .symbolInUse: return "Another investment in this market already uses that ticker."
+        case .alreadyDelisted: return "This investment is already delisted."
+        case .beforeEarlierChange: return "The date must be after the previous ticker change."
+        case .tradesAfterDelisting: return "There are trades on or after this date. Check the delisting date."
+        case .notLatestChange: return "Remove this investment's later changes first."
+        }
+    }
+}
+
+/// Records manual ticker changes and delistings. Holdings and history stay
+/// attached to the same Stock, so quantities, cash and tax are unaffected.
+struct StockListingChangeService {
+    var localCalendar: Calendar = .current
+
+    func changeTicker(
+        of stock: Stock,
+        to newSymbol: String,
+        companyName: String = "",
+        effectiveDate: Date,
+        in context: NSManagedObjectContext
+    ) throws {
+        let symbol = newSymbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let date = try validatedDate(effectiveDate, for: stock)
+        guard !symbol.isEmpty, symbol != stock.symbol?.uppercased() else {
+            throw StockListingChangeError.invalidSymbol
+        }
+        guard try !isSymbolTaken(symbol, excluding: stock, in: context) else {
+            throw StockListingChangeError.symbolInUse
+        }
+
+        let event = makeEvent(.tickerChange, for: stock, on: date, in: context)
+        event.newSymbol = symbol
+        stock.symbol = symbol
+        let name = companyName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty { stock.companyName = name }
+        // The old provider ID may still point at the old listing.
+        stock.providerInstrumentID = ""
+        try save(context)
+    }
+
+    /// Stops purchases and price updates. Existing holdings can still be sold.
+    func delist(_ stock: Stock, effectiveDate: Date, in context: NSManagedObjectContext) throws {
+        let date = try validatedDate(effectiveDate, for: stock)
+        let trades: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
+        trades.predicate = NSPredicate(format: "stock == %@ AND executedAt >= %@", stock, date as NSDate)
+        guard try context.count(for: trades) == 0 else {
+            throw StockListingChangeError.tradesAfterDelisting
+        }
+
+        _ = makeEvent(.delisting, for: stock, on: date, in: context)
+        stock.isActive = false
+        stock.isWatchlisted = false
+        try save(context)
+    }
+
+    /// Undoes the most recent change for a stock.
+    func remove(_ event: StockListingEvent, in context: NSManagedObjectContext) throws {
+        guard let stock = event.stock, let date = event.effectiveDate else { return }
+        let others = (stock.listingEvents as? Set<StockListingEvent> ?? []).subtracting([event])
+        // A delisting is always last: nothing can be recorded after it.
+        let isLatest = event.typeRawValue == StockListingEventType.delisting.rawValue
+            || others.allSatisfy {
+                $0.typeRawValue != StockListingEventType.delisting.rawValue
+                    && ($0.effectiveDate ?? .distantPast) < date
+            }
+        guard isLatest else { throw StockListingChangeError.notLatestChange }
+
+        if event.typeRawValue == StockListingEventType.delisting.rawValue {
+            stock.isActive = true
+            stock.isWatchlisted = event.wasWatchlisted
+        } else if let oldSymbol = event.oldSymbol {
+            guard try !isSymbolTaken(oldSymbol, excluding: stock, in: context) else {
+                throw StockListingChangeError.symbolInUse
+            }
+            stock.symbol = oldSymbol
+            stock.companyName = event.oldCompanyName ?? stock.companyName
+            stock.providerInstrumentID = event.oldProviderInstrumentID ?? ""
+        }
+        event.stock = nil
+        context.delete(event)
+        try save(context)
+    }
+
+    private func validatedDate(_ selected: Date, for stock: Stock) throws -> Date {
+        guard !stock.isDelisted else { throw StockListingChangeError.alreadyDelisted }
+        let date = UTCDateBoundary.localCalendarDayAsUTC(for: selected, localCalendar: localCalendar)
+        let today = UTCDateBoundary.localCalendarDayAsUTC(for: Date(), localCalendar: localCalendar)
+        guard date <= today else { throw StockListingChangeError.futureDate }
+        if let previous = stock.latestTickerChangeDate, date <= previous {
+            throw StockListingChangeError.beforeEarlierChange
+        }
+        return date
+    }
+
+    private func isSymbolTaken(
+        _ symbol: String,
+        excluding stock: Stock,
+        in context: NSManagedObjectContext
+    ) throws -> Bool {
+        let request: NSFetchRequest<Stock> = Stock.fetchRequest()
+        request.predicate = NSPredicate(format: "symbol ==[c] %@ AND SELF != %@", symbol, stock)
+        return try context.fetch(request).contains {
+            $0.londonStrategicEdgeMarket == stock.londonStrategicEdgeMarket
+        }
+    }
+
+    private func makeEvent(
+        _ type: StockListingEventType,
+        for stock: Stock,
+        on date: Date,
+        in context: NSManagedObjectContext
+    ) -> StockListingEvent {
+        let event = StockListingEvent(context: context)
+        event.id = UUID()
+        event.typeRawValue = type.rawValue
+        event.effectiveDate = date
+        event.oldSymbol = stock.symbol
+        event.oldCompanyName = stock.companyName
+        event.oldProviderInstrumentID = stock.providerInstrumentID
+        event.wasWatchlisted = stock.isWatchlisted
+        event.stock = stock
+        return event
+    }
+
+    private func save(_ context: NSManagedObjectContext) throws {
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            throw error
+        }
+    }
+}
