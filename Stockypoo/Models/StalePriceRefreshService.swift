@@ -48,8 +48,8 @@ struct StalePriceRefreshService {
 
     /// As above, with the provider chosen for the stock.
     func importHistory(for stock: Stock, in context: NSManagedObjectContext) async throws {
-        let instrumentID = await context.perform { stock.providerInstrumentID }
-        let provider = try provider(forInstrumentID: instrumentID)
+        let hasListing = await context.perform { stock.hasLondonStrategicEdgeListing }
+        let provider = try provider(hasListing: hasListing)
         try await importHistory(for: stock, using: provider, in: context)
     }
 
@@ -62,14 +62,14 @@ struct StalePriceRefreshService {
         in context: NSManagedObjectContext
     ) async throws {
         let lastDay = UTCDateBoundary.localCalendarDayAsUTC(for: endDate, localCalendar: localCalendar)
-        let (stockID, instrumentID) = await context.perform {
-            (stock.objectID, stock.providerInstrumentID)
+        let (stockID, hasListing) = await context.perform {
+            (stock.objectID, stock.hasLondonStrategicEdgeListing)
         }
         try await synchroniseAndSave(
             stockID,
             from: startDate,
             through: lastDay,
-            using: try provider(forInstrumentID: instrumentID),
+            using: try provider(hasListing: hasListing),
             in: context
         )
     }
@@ -90,11 +90,11 @@ struct StalePriceRefreshService {
         request.sortDescriptors = [NSSortDescriptor(key: "symbol", ascending: true)]
 
         // Read managed object values on the context's queue.
-        let stocks: [(stockID: NSManagedObjectID, symbol: String?, instrumentID: String?)]
+        let stocks: [(stockID: NSManagedObjectID, symbol: String?, hasListing: Bool)]
         do {
             stocks = try await context.perform {
                 try context.fetch(request).map {
-                    (stockID: $0.objectID, symbol: $0.symbol, instrumentID: $0.providerInstrumentID)
+                    (stockID: $0.objectID, symbol: $0.symbol, hasListing: $0.hasLondonStrategicEdgeListing)
                 }
             }
         } catch {
@@ -105,13 +105,13 @@ struct StalePriceRefreshService {
         let firstDay = utcCalendar.date(byAdding: .day, value: -30, to: lastDay)!
         var failures: [String] = []
 
-        for (stockID, symbol, instrumentID) in stocks {
+        for (stockID, symbol, hasListing) in stocks {
             do {
                 try await synchroniseAndSave(
                     stockID,
                     from: firstDay,
                     through: lastDay,
-                    using: try provider(forInstrumentID: instrumentID),
+                    using: try provider(hasListing: hasListing),
                     in: context
                 )
             } catch {
@@ -162,33 +162,39 @@ struct StalePriceRefreshService {
         NSManagedObjectContext.mergeChanges(fromRemoteContextSave: changes, into: [context])
     }
 
-    /// Matches the provider choice made by the buy and sell screens.
-    private func provider(forInstrumentID instrumentID: String?) throws -> MarketDataProvider {
+    private func provider(hasListing: Bool) throws -> MarketDataProvider {
         if let providerOverride { return providerOverride }
+        return try LondonStrategicEdgeProvider.forPrices(hasListing: hasListing)
+    }
+}
 
-        let usesLondonStrategicEdge = Int64(instrumentID ?? "") != nil
+extension Stock {
+    /// Whether London Strategic Edge can identify this investment's prices.
+    var hasLondonStrategicEdgeListing: Bool {
+        londonStrategicEdgeMarket != nil || Int64(providerInstrumentID ?? "") != nil
+    }
+}
 
-        if usesLondonStrategicEdge {
-            guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
-                  !apiKey.isEmpty else {
-                throw StalePriceRefreshError.missingCredential("London Strategic Edge")
-            }
-            return LondonStrategicEdgeProvider(apiKey: apiKey)
-        }
-
-        guard let apiKey = try MarketDataCredentialStore.credential(for: .twelveData),
+extension LondonStrategicEdgeProvider {
+    /// The one price provider used by refreshes and the buy and sell screens.
+    static func forPrices(hasListing: Bool) throws -> LondonStrategicEdgeProvider {
+        guard hasListing else { throw StalePriceRefreshError.unsupportedMarket }
+        guard let apiKey = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
               !apiKey.isEmpty else {
-            throw StalePriceRefreshError.missingCredential("Twelve Data")
+            throw StalePriceRefreshError.missingCredential("London Strategic Edge")
         }
-        return TwelveDataProvider(apiKey: apiKey)
+        return LondonStrategicEdgeProvider(apiKey: apiKey)
     }
 }
 
 enum StalePriceRefreshError: LocalizedError {
     case missingCredential(String)
+    case unsupportedMarket
 
     var errorDescription: String? {
         switch self {
+        case .unsupportedMarket:
+            return "London Strategic Edge has no market for this investment."
         case .missingCredential(let provider):
             return "Add a \(provider) API key in Provider Settings."
         }
