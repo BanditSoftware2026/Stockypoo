@@ -204,7 +204,6 @@ struct MarketDataImportService {
         }
 
         try validateDividendEvents(events)
-        let events = events.filter { !stock.predatesTickerChange($0.exDate) }
 
         let earliestDate = events.map(\.exDate).min()
         let latestDate = events.map(\.exDate).max()
@@ -251,7 +250,12 @@ struct MarketDataImportService {
         var insertedCount = 0
         var updatedCount = 0
 
+        // Before a ticker change, a stored day is kept as it is. Only days
+        // with nothing stored are filled, whatever the source or currency.
+        let keptDates = Set(existingEvents.compactMap(\.exDate).filter(stock.predatesTickerChange))
+
         for dividend in events.sorted(by: { $0.exDate < $1.exDate }) {
+            if keptDates.contains(dividend.exDate) { continue }
             let key = DividendEventKey(
                 exDate: dividend.exDate,
                 eventTypeRawValue: dividend.eventTypeRawValue,
@@ -343,7 +347,6 @@ struct MarketDataImportService {
             }
         }
 
-        let events = events.filter { !stock.predatesTickerChange($0.effectiveDate) }
         let earliestDate = events.map(\.effectiveDate).min()
         let latestDate = events.map(\.effectiveDate).max()
         let existing: [StockSplitEvent]
@@ -385,12 +388,24 @@ struct MarketDataImportService {
         // would multiply the share count twice.
         let manualDates = try ManualStockSplitService.dates(for: stock, in: context)
 
+        // Before a ticker change, a stored split is kept as it is. Adding a
+        // second copy of it would multiply the share count twice.
+        let keptDates = (stock.stockSplitEvents as? Set<StockSplitEvent> ?? [])
+            .compactMap(\.effectiveDate)
+            .filter(stock.predatesTickerChange)
+
         var inserted = 0
         var updated = 0
         for split in events.sorted(by: { $0.effectiveDate < $1.effectiveDate }) {
             if manualDates.contains(where: {
                 ManualStockSplitService.isSameSplit($0, split.effectiveDate)
             }) {
+                continue
+            }
+            if stock.predatesTickerChange(split.effectiveDate),
+               keptDates.contains(where: {
+                   ManualStockSplitService.isSameSplit($0, split.effectiveDate)
+               }) {
                 continue
             }
             let stored: StockSplitEvent
