@@ -283,6 +283,22 @@ final class StockListingChangeServiceTests: XCTestCase {
         XCTAssertEqual(splits.compactMap { $0.numerator?.intValue }.sorted(), [2, 3])
     }
 
+    @MainActor
+    func testAnUnsupportedMarketHasNoFallbackProvider() async throws {
+        let stock = Stock(context: context, symbol: "ABC", companyName: "ABC",
+                          exchangeCode: "XETRA", countryCode: "DE", currencyCode: "EUR")
+        try context.save()
+
+        do {
+            try await StalePriceRefreshService().importHistory(for: stock, from: date, in: context)
+            XCTFail("Expected the refresh to be refused")
+        } catch {
+            guard let refusal = error as? StalePriceRefreshError, case .unsupportedMarket = refusal else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+        }
+    }
+
     private func day(_ offset: Int) -> Date {
         calendar.date(byAdding: .day, value: offset, to: date)!
     }
