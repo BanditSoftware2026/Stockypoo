@@ -53,7 +53,7 @@ enum StockListingChangeError: LocalizedError, Equatable {
         case .notActive: return "Only an investment in the active catalogue can be delisted."
         case .alreadyDelisted: return "This investment is already delisted."
         case .beforeEarlierChange: return "The date must be after the previous ticker change."
-        case .tradesAfterDelisting: return "There are trades on or after this date. Check the delisting date."
+        case .tradesAfterDelisting: return "There are purchases on or after this date. Check the delisting date."
         case .notLatestChange: return "Remove this investment's later changes first."
         }
     }
@@ -117,8 +117,8 @@ struct StockListingChangeService {
         guard stock.isActive else { throw StockListingChangeError.notActive }
         let trades: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
         trades.predicate = NSPredicate(
-            format: "stock == %@ AND executedAt >= %@ AND statusRawValue == %@",
-            stock, date as NSDate, TransactionStatus.completed.rawValue
+            format: "stock == %@ AND executedAt >= %@ AND statusRawValue == %@ AND tradeTypeRawValue == %@",
+            stock, date as NSDate, TransactionStatus.completed.rawValue, TradeType.buy.rawValue
         )
         guard try context.count(for: trades) == 0 else {
             throw StockListingChangeError.tradesAfterDelisting
