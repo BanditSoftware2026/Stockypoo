@@ -64,7 +64,8 @@ struct StalePriceRefreshService {
         guard !stockIDs.isEmpty else { return [] }
 
         let request: NSFetchRequest<Stock> = Stock.fetchRequest()
-        request.predicate = NSPredicate(format: "id IN %@", Array(stockIDs))
+        request.predicate = NSPredicate(format: "id IN %@ AND SUBQUERY(listingEvents, $e, $e.typeRawValue == %@).@count == 0",
+                                        Array(stockIDs), StockListingEventType.delisting.rawValue)
         request.sortDescriptors = [NSSortDescriptor(key: "symbol", ascending: true)]
 
         // Read managed object values on the context's queue.
