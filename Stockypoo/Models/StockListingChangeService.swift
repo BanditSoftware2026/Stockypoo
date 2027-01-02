@@ -37,6 +37,7 @@ enum StockListingChangeError: LocalizedError, Equatable {
     case futureDate
     case invalidSymbol
     case symbolInUse
+    case instrumentNotFound
     case alreadyDelisted
     case notActive
     case beforeEarlierChange
@@ -47,6 +48,7 @@ enum StockListingChangeError: LocalizedError, Equatable {
         switch self {
         case .futureDate: return "Record the change on or after the day it takes effect."
         case .invalidSymbol: return "Enter a new ticker that differs from the current one."
+        case .instrumentNotFound: return "London Strategic Edge has no matching ticker in this market and currency."
         case .symbolInUse: return "Another investment in this market already uses that ticker."
         case .notActive: return "Only an investment in the active catalogue can be delisted."
         case .alreadyDelisted: return "This investment is already delisted."
@@ -62,9 +64,28 @@ enum StockListingChangeError: LocalizedError, Equatable {
 struct StockListingChangeService {
     var localCalendar: Calendar = .current
 
+    /// The provider's listing for a new ticker. A different quote currency is
+    /// refused because stored prices and holdings assume the current one.
+    static func match(
+        for symbol: String,
+        currencyCode: String,
+        in instruments: [LondonStrategicEdgeInstrument]
+    ) -> LondonStrategicEdgeInstrument? {
+        func unit(_ code: String) -> String {
+            let upper = code.uppercased()
+            return LondonStrategicEdgeInstrument.isSterling(upper) ? CurrencyCode.gbp : upper
+        }
+        let wanted = symbol.trimmingCharacters(in: .whitespacesAndNewlines)
+        return instruments.first {
+            $0.symbol.caseInsensitiveCompare(wanted) == .orderedSame
+                && unit($0.currencyCode) == unit(currencyCode)
+        }
+    }
+
     func changeTicker(
         of stock: Stock,
         to newSymbol: String,
+        providerInstrumentID: String,
         companyName: String = "",
         effectiveDate: Date,
         in context: NSManagedObjectContext
@@ -83,8 +104,7 @@ struct StockListingChangeService {
         stock.symbol = symbol
         let name = companyName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !name.isEmpty { stock.companyName = name }
-        // The old provider ID may still point at the old listing.
-        stock.providerInstrumentID = ""
+        stock.providerInstrumentID = providerInstrumentID
         try save(context)
     }
 
