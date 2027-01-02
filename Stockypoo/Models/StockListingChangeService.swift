@@ -19,6 +19,12 @@ extension Stock {
 
     var isDelisted: Bool { delistingDate != nil }
 
+    /// Data before a ticker change belongs to the old listing, so an import
+    /// under the new ticker must not add to it or overwrite it.
+    func predatesTickerChange(_ date: Date) -> Bool {
+        latestTickerChangeDate.map { date < $0 } ?? false
+    }
+
     var latestTickerChangeDate: Date? {
         listingHistory
             .filter { $0.typeRawValue == StockListingEventType.tickerChange.rawValue }
@@ -32,6 +38,7 @@ enum StockListingChangeError: LocalizedError, Equatable {
     case invalidSymbol
     case symbolInUse
     case alreadyDelisted
+    case notActive
     case beforeEarlierChange
     case tradesAfterDelisting
     case notLatestChange
@@ -41,6 +48,7 @@ enum StockListingChangeError: LocalizedError, Equatable {
         case .futureDate: return "Record the change on or after the day it takes effect."
         case .invalidSymbol: return "Enter a new ticker that differs from the current one."
         case .symbolInUse: return "Another investment in this market already uses that ticker."
+        case .notActive: return "Only an investment in the active catalogue can be delisted."
         case .alreadyDelisted: return "This investment is already delisted."
         case .beforeEarlierChange: return "The date must be after the previous ticker change."
         case .tradesAfterDelisting: return "There are trades on or after this date. Check the delisting date."
@@ -83,8 +91,13 @@ struct StockListingChangeService {
     /// Stops purchases and price updates. Existing holdings can still be sold.
     func delist(_ stock: Stock, effectiveDate: Date, in context: NSManagedObjectContext) throws {
         let date = try validatedDate(effectiveDate, for: stock)
+        // Undo restores an active stock, so only an active one can be delisted.
+        guard stock.isActive else { throw StockListingChangeError.notActive }
         let trades: NSFetchRequest<TradeTransaction> = TradeTransaction.fetchRequest()
-        trades.predicate = NSPredicate(format: "stock == %@ AND executedAt >= %@", stock, date as NSDate)
+        trades.predicate = NSPredicate(
+            format: "stock == %@ AND executedAt >= %@ AND statusRawValue == %@",
+            stock, date as NSDate, TransactionStatus.completed.rawValue
+        )
         guard try context.count(for: trades) == 0 else {
             throw StockListingChangeError.tradesAfterDelisting
         }
