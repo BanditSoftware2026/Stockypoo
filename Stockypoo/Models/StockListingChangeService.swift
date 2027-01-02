@@ -20,7 +20,7 @@ extension Stock {
     var isDelisted: Bool { delistingDate != nil }
 
     /// Data before a ticker change belongs to the old listing, so an import
-    /// under the new ticker must not add to it or overwrite it.
+    /// under the new ticker must not overwrite it.
     func predatesTickerChange(_ date: Date) -> Bool {
         latestTickerChangeDate.map { date < $0 } ?? false
     }
