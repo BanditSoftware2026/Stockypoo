@@ -17,6 +17,7 @@ struct StockListingChangeView: View {
     @State private var newName = ""
     @State private var message: String?
     @State private var isConfirming = false
+    @State private var isSaving = false
 
     private var selectedStock: Stock? { stocks.first { $0.objectID == stockID } }
 
@@ -60,29 +61,38 @@ struct StockListingChangeView: View {
                 Text(message).font(.footnote)
             }
         }
+        // Nothing can be edited while the new ticker is looked up.
+        .disabled(isSaving)
         .navigationTitle("Listing Change")
         .alert("Confirm listing change", isPresented: $isConfirming) {
-            Button("Confirm") { save() }
+            Button("Confirm") { Task { await save() } }
             Button("Cancel", role: .cancel) { }
         } message: {
             Text("You can remove it later from Manage Manual Entries.")
         }
     }
 
-    private func save() {
-        guard let stock = selectedStock else { return }
+    private func save() async {
+        guard !isSaving, let stock = selectedStock else { return }
         guard DataActivityCoordinator.shared.beginActivity() else {
             message = DataActivityCoordinator.clearingMessage
             return
         }
-        defer { DataActivityCoordinator.shared.endActivity() }
+        isSaving = true
+        defer {
+            isSaving = false
+            DataActivityCoordinator.shared.endActivity()
+        }
         do {
             let service = StockListingChangeService()
             if type == .delisting {
                 try service.delist(stock, effectiveDate: effectiveDate, in: context)
             } else {
+                let listing = try await instrument(for: newSymbol, replacing: stock)
                 try service.changeTicker(
-                    of: stock, to: newSymbol, companyName: newName,
+                    of: stock, to: listing.symbol,
+                    providerInstrumentID: listing.providerInstrumentID,
+                    companyName: newName,
                     effectiveDate: effectiveDate, in: context
                 )
             }
@@ -93,6 +103,29 @@ struct StockListingChangeView: View {
         } catch {
             message = error.localizedDescription
         }
+    }
+
+    private func instrument(
+        for symbol: String,
+        replacing stock: Stock
+    ) async throws -> LondonStrategicEdgeInstrument {
+        guard let key = try MarketDataCredentialStore.credential(for: .londonStrategicEdge),
+              !key.isEmpty else {
+            throw StalePriceRefreshError.missingCredential("London Strategic Edge")
+        }
+        guard let market = stock.londonStrategicEdgeMarket else {
+            throw StockListingChangeError.instrumentNotFound
+        }
+        let found = try await LondonStrategicEdgeProvider(apiKey: key).instruments(
+            withSymbol: symbol.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
+            market: market
+        )
+        guard let match = StockListingChangeService.match(
+            for: symbol, currencyCode: stock.currencyCode ?? "", in: found
+        ) else {
+            throw StockListingChangeError.instrumentNotFound
+        }
+        return match
     }
 }
 
