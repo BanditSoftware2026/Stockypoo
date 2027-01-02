@@ -292,6 +292,8 @@ struct MarketDataImportService {
         var deletedCount = 0
         for stored in staleEvents where !events.isEmpty {
             guard let exDate = stored.exDate else { continue }
+            // A new ticker may not carry the old ticker's history.
+            if let changed = stock.latestTickerChangeDate, exDate < changed { continue }
             let key = DividendEventKey(
                 exDate: exDate,
                 eventTypeRawValue: stored.eventTypeRawValue ?? "cash",
@@ -413,6 +415,7 @@ struct MarketDataImportService {
         var deleted = 0
         for stored in staleEvents where !events.isEmpty {
             guard let date = stored.effectiveDate else { continue }
+            if let changed = stock.latestTickerChangeDate, date < changed { continue }
             if !incomingDates.contains(date) {
                 context.delete(stored)
                 deleted += 1
