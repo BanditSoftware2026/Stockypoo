@@ -5,6 +5,31 @@ import CoreData
 final class StockListingChangeServiceTests: XCTestCase {
     private var controller: PersistenceController!
     private var context: NSManagedObjectContext { controller.container.viewContext }
+
+private final class RangeRecordingProvider: MarketDataProvider {
+    let identifier = "listing-change-test-provider"
+    var requestedStarts: [Date] = []
+
+    func fetchDailyPrices(
+        for instrument: MarketDataInstrument,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataPricePoint] {
+        requestedStarts.append(startDate)
+        return [MarketDataPricePoint(
+            tradingDate: startDate, openPrice: 1, highPrice: 1, lowPrice: 1,
+            closePrice: 1, adjustedClosePrice: nil, volume: 0, currencyCode: "GBX"
+        )]
+    }
+
+    func fetchDividendEvents(
+        for instrument: MarketDataInstrument,
+        from startDate: Date,
+        through endDate: Date
+    ) async throws -> [MarketDataDividendEvent] {
+        []
+    }
+}
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
@@ -185,6 +210,35 @@ final class StockListingChangeServiceTests: XCTestCase {
         )
         XCTAssertNil(
             StockListingChangeService.match(for: "NEW", currencyCode: "USD", in: instruments)
+        )
+    }
+
+    func testATickerChangeMakesTheNextSyncRequestTheWholeRangeAgain() async throws {
+        let stock = makeStock("OLD")
+        let provider = RangeRecordingProvider()
+        func sync() async throws {
+            _ = try await MarketDataSyncService().synchronise(
+                stock: stock, from: day(-10), through: day(5), using: provider, in: context
+            )
+        }
+        try await sync()
+
+        try service.changeTicker(of: stock, to: "NEW", providerInstrumentID: "77",
+                                 effectiveDate: date, in: context)
+        try await sync()
+
+        XCTAssertEqual(provider.requestedStarts, [day(-10), day(-10)])
+    }
+
+    func testOnlyAnActiveListingIsMatched() {
+        let inactive = LondonStrategicEdgeInstrument(symbol: "NEW", name: "Old line", pairID: 1, isActive: false)
+        let active = LondonStrategicEdgeInstrument(symbol: "NEW", name: "New plc", pairID: 2, isActive: true)
+
+        XCTAssertEqual(
+            StockListingChangeService.match(for: "NEW", currencyCode: "GBX", in: [inactive, active])?.pairID, 2
+        )
+        XCTAssertNil(
+            StockListingChangeService.match(for: "NEW", currencyCode: "GBX", in: [inactive])
         )
     }
 
