@@ -181,16 +181,23 @@ struct LondonStrategicEdgeProvider: MarketDataProvider, MarketDataStockSplitProv
         // The LSE catalogue supports exact-symbol lookup separately from its
         // general q search. Retry ticker-like queries through that route so
         // symbols containing punctuation, such as BP. and RR., are found.
-        let exactResponse: PairSearchResponse = try await requestJSON(
+        return try await instruments(withSymbol: cleanedQuery, market: market)
+    }
+
+    /// Exact-symbol lookup in one market's pair catalogue.
+    func instruments(
+        withSymbol symbol: String,
+        market: LondonStrategicEdgeMarket
+    ) async throws -> [LondonStrategicEdgeInstrument] {
+        let response: PairSearchResponse = try await requestJSON(
             path: "/v3/pairs",
             queryItems: [
                 URLQueryItem(name: "market", value: market.rawValue),
-                URLQueryItem(name: "symbol", value: cleanedQuery),
+                URLQueryItem(name: "symbol", value: symbol),
                 URLQueryItem(name: "limit", value: "50")
             ]
         )
-
-        return (exactResponse.pairs ?? []).compactMap { Self.instrument(from: $0, market: market) }
+        return (response.pairs ?? []).compactMap { Self.instrument(from: $0, market: market) }
     }
 
     // MARK: Market data
